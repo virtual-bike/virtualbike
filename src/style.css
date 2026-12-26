@@ -345,6 +345,7 @@ label svg,
   font-weight: 650;
 }
 #paceGap,
+#tv.active,
 #partners.active,
 #syncNew {
   color: var(--acid);
@@ -355,6 +356,7 @@ label svg,
 #panel .line button {
   justify-content: center;
 }
+#tv.active,
 #partners.active {
   border-color: #cbff5980;
 }
@@ -869,4 +871,17 @@ input[type='checkbox'] {
   .mini {
     width: 180px;
   }
+}
+@media (max-width: 365px) {
+  .views {
+    gap: 4px;
+  }
+  .views button,
+  .weather {
+    width: 32px;
+  }
+}
+#openTV small,
+#mirrorTV small {
+  white-space: normal;
 }

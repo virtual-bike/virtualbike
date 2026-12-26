@@ -2,6 +2,7 @@ import './style.css'
 import {
   createIcons,
   Activity,
+  Airplay,
   Bike,
   Bluetooth,
   Camera,
@@ -44,6 +45,7 @@ import { RideGroup, paceIndex, replayIndex } from './group.ts'
 import { fromStrava, importFile, type StravaRide } from './activities.ts'
 import { Ride, encodeFit, type Activity as Session } from './ride.ts'
 import { Trainer } from './trainer.ts'
+import { tvDisplay } from './tv.ts'
 import { profile, map } from './charts.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -51,6 +53,7 @@ const icons = () =>
   createIcons({
     icons: {
       Activity,
+      Airplay,
       Bike,
       Bluetooth,
       Camera,
@@ -230,6 +233,7 @@ function hud() {
   text('grade', sample(course, s).grade.toFixed(1) + '%')
   profile($('profile'), course, s)
   map($('map'), course, s, zoom, scene.geography.values(), group.riders)
+  tv.update()
 }
 function seek(metres: number) {
   if (ride.id || running) return
@@ -246,6 +250,7 @@ function buttons() {
   $('toggle').innerHTML =
     `<i data-lucide="${running ? 'pause' : 'play'}"></i>${running ? 'Pause' : ride.id ? 'Resume' : 'Start ride'}`
   $('end').hidden = !ride.id && !running
+  tv.update()
   icons()
 }
 function setCourse(c: Course) {
@@ -322,6 +327,60 @@ on('full', () =>
 on('camera', () =>
   toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][scene.camera()]),
 )
+const tv = tvDisplay(
+  $<HTMLCanvasElement>('scene'),
+  () => ({
+    status: running ? 'Riding' : ride.id ? 'Paused' : at ? 'Preview' : 'Ready',
+    watts: $('watts').textContent!,
+    speed: $('speed').textContent!,
+    cadence: $('cadence').textContent!,
+    grade: $('grade').textContent!,
+    time: $('time').textContent!,
+    distance: (position() / 1000).toFixed(2),
+    progress: clamp(position() / course.length, 0, 1),
+    credit: $('mapCredit').hidden ? '' : '© OpenStreetMap contributors',
+  }),
+  () => scene.invalidate(),
+  toggle,
+  toast,
+)
+function television() {
+  if (tv.mirrored) return tv.close()
+  panel(
+    'TV display',
+    tv.active
+      ? `<p>Share <b>VirtualBike TV</b> from Control Center → Screen Mirroring on your Mac, or move it to an extended display. Keep this ride visible on your Mac.</p>
+        <button class="primary" id="showTV">Show TV window</button>
+        <button class="outline" id="stopTV">Close TV window</button>
+        <small>Stop AirPlay separately in Control Center.</small>`
+      : `<label>AirPlay from a Mac</label>
+        <p>Connect your Mac and TV to the same Wi-Fi. In <b>Control Center → Screen Mirroring</b>, select your Apple TV or AirPlay TV.</p>
+        ${tv.supportsWindow ? entry('openTV', 'airplay', 'Open TV window', 'Share only VirtualBike TV or drag it to an extended display. Keep this ride visible on your Mac.') : ''}
+        ${entry('mirrorTV', 'maximize', 'Mirror this window', 'Choose screen mirroring on your Mac. Press T to leave the TV layout.')}
+        <small>AirPlay starts and stops in Control Center. Your trainer stays connected to this browser.</small>`,
+  )
+  if (tv.active) {
+    on('showTV', () => {
+      modal.close()
+      tv.open(true)
+    })
+    on('stopTV', () => {
+      tv.close()
+      modal.close()
+    })
+  } else {
+    if (tv.supportsWindow)
+      on('openTV', () => {
+        tv.open(true)
+        modal.close()
+      })
+    on('mirrorTV', () => {
+      modal.close()
+      tv.open(false)
+    })
+  }
+}
+on('tv', television)
 function partners() {
   if (running) pause()
   panel(
@@ -380,6 +439,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'ArrowUp') adjust(10)
   if (e.code === 'ArrowDown') adjust(-10)
   if (e.code === 'KeyP' && !e.repeat) partners()
+  if (e.code === 'KeyT' && !e.repeat) television()
   if (e.code === 'KeyC') $('camera').click()
   if (e.code === 'KeyF' && !e.repeat) {
     scene.setLook(looks[(looks.indexOf(scene.look) + 1) % looks.length])
@@ -647,7 +707,7 @@ function settings() {
  ${looks.map((name) => `<option>${name}</option>`).join('')}
  </select></div>
  <small>Press F on the road to compare filters without pausing.</small>
- <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
+ <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const quality = $<HTMLSelectElement>('quality')

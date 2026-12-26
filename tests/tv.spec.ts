@@ -1,0 +1,65 @@
+import { test, expect } from '@playwright/test'
+
+test('TV window receives video and live ride data without the private UI', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.goto('/')
+  await page.locator('#tv').click()
+  const popup = page.waitForEvent('popup')
+  await page.locator('#openTV').click()
+  const tv = await popup
+  tv.on('pageerror', (err) => errors.push(err.message))
+  await expect(tv).toHaveTitle('VirtualBike TV')
+  const video = tv.locator('video')
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.videoWidth), { timeout: 20000 })
+    .toBeGreaterThan(0)
+  await expect(tv.locator('canvas, #modal, #history, #trainer')).toHaveCount(0)
+  const stat = (name: string) => tv.locator('[data-stat="' + name + '"]')
+  await expect(stat('status')).toHaveText('Ready')
+  await page.locator('#plus').click()
+  await expect(stat('watts')).toHaveText('190')
+  await page.locator('#toggle').click()
+  await expect(stat('status')).toHaveText('Riding')
+  await expect(stat('speed')).not.toHaveText('0.0', { timeout: 15000 })
+  await page.locator('#toggle').click()
+  await expect(stat('status')).toHaveText('Paused')
+  await expect(stat('time')).toHaveText(await page.locator('#time').innerText())
+  await page.locator('#toggle').click()
+  await tv.close()
+  await expect(page.locator('#tv')).not.toHaveClass(/active/)
+  await expect(page.locator('#toggle')).toHaveText('Pause')
+  await page.keyboard.press('t')
+  const again = page.waitForEvent('popup')
+  await page.locator('#openTV').click()
+  const second = await again
+  await page.locator('#tv').click()
+  const closed = second.waitForEvent('close')
+  await page.locator('#stopTV').click()
+  await closed
+  await expect(page.locator('#tv')).not.toHaveClass(/active/)
+  expect(errors).toEqual([])
+})
+
+test('blocked TV window offers a same-window layout that preserves the ride', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.open = () => null
+  })
+  await page.goto('/')
+  await page.keyboard.press('t')
+  await page.locator('#openTV').click()
+  await expect(page.locator('#error')).toContainText('Allow pop-ups')
+  await page.locator('#mirrorTV').click()
+  await expect(page.locator('header')).toBeHidden()
+  await expect(page.locator('.tv-view')).toBeVisible()
+  await page.locator('#tvRide').click()
+  await expect(page.locator('#tvRide')).toHaveText('Pause')
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('[data-stat="watts"]')).toHaveText('190')
+  await page.keyboard.press('t')
+  await expect(page.locator('.tv-view')).toHaveCount(0)
+  await expect(page.locator('header')).toBeVisible()
+  await expect(page.locator('#toggle')).toHaveText('Pause')
+  await expect(page.locator('#watts')).toHaveText('190')
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+})

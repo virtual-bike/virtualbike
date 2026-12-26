@@ -24,10 +24,20 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 | F | Cycle camera filters without pausing |
 | P or the two-person button | Configure other cyclists, a pace rider or a recorded opponent |
 | W or weather menu | Switch weather during a ride |
+| T or AirPlay button | Open TV display options or leave the mirrored TV layout |
 | Flag | Finish and save the ride |
 | History | Sync Strava, import an activity, compare rides, download FIT or upload a virtual ride |
 
 The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
+
+## Ride on a TV with AirPlay
+
+Run VirtualBike and pair your trainer on the Mac. Put the Mac and Apple TV or AirPlay-compatible TV on the same Wi-Fi network. Press **T** or select the AirPlay icon beside the camera. Choose a layout based on the [display options available on your Mac](https://support.apple.com/guide/mac-help/mchld7e543a0/mac).
+
+- **Open TV window** keeps the controls, map, and dialogs on your Mac. In **Control Center → Screen Mirroring**, select your TV and share the **VirtualBike TV** window if offered. You can also extend the desktop, drag the TV window onto the TV and select **Fullscreen** there. Keep the original ride window visible. The TV window reuses the 3D canvas at up to 30 fps.
+- **Mirror this window** works if sharing a single window is unavailable or the browser blocks pop-ups. Select the TV in **Control Center → Screen Mirroring** and mirror your Mac screen. This shares the whole screen, including notifications. Move the pointer to reveal controls. Use **Space** to start or pause and **T** to return to the regular layout.
+
+The TV shows elapsed time, power, speed, cadence, grade, distance and course progress. Close the TV window or leave the mirrored layout to continue riding on your Mac. Stop AirPlay in Control Center. VirtualBike does not discover receivers or control the AirPlay connection.
 
 ## Ride with others
 
