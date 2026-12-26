@@ -29,12 +29,4 @@ jobs:
       - run: npm pack
       - run: npm run test:package
       - name: Publish using npm trusted publishing
-        run: |
-          registry=https://registry.npmjs.org
-          status=$(curl -sS -o /dev/null -w '%{http_code}' "$registry/virtualbike")
-          if [ "$status" = 404 ]; then
-            echo "::warning::First publication requires an npm maintainer. See docs/wiki/Development.md."
-            exit 0
-          fi
-          test "$status" = 200
-          npm publish "virtualbike-${GITHUB_REF_NAME#v}.tgz" --registry "$registry" --access public
+        run: npm publish "virtualbike-${GITHUB_REF_NAME#v}.tgz" --registry https://registry.npmjs.org --access public
