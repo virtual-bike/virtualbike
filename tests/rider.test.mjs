@@ -24,7 +24,7 @@ async function model(name) {
 
 test('the hands stay on the hoods and shoes follow the pedals throughout a full crank rotation', async () => {
   const root = new Group()
-  const rider = await model('cyclist')
+  const rider = await model('racer')
   const bike = await model('road-bicycle')
   const pose = rigCyclist(root, rider, bike)
   const at = (name) => root.getObjectByName(name).getWorldPosition(new Vector3())
@@ -75,14 +75,13 @@ test('the hands stay on the hoods and shoes follow the pedals throughout a full 
 
 test('the fitted kit keeps a complete skin and replaces the stock helmet', async () => {
   const root = new Group()
-  const modelScene = await model('cyclist')
+  const modelScene = await model('racer')
   const rider = modelScene.getObjectByName('cyclist')
-  const originalCount = rider.geometry.attributes.position.count
   const pose = rigCyclist(root, modelScene, await model('road-bicycle'))
   pose(0.69, 3)
-  const { position, normal, skinIndex, skinWeight, fit, uv } = rider.geometry.attributes
-  assert.ok(position.count > originalCount)
-  for (const attribute of [normal, skinIndex, skinWeight, fit, uv])
+  const { position, normal, skinIndex, skinWeight, fit } = rider.geometry.attributes
+  assert.ok(position.count > 20000)
+  for (const attribute of [normal, skinIndex, skinWeight, fit])
     assert.equal(attribute.count, position.count)
   for (let i = 0; i < position.count; i++) {
     let sum = 0
@@ -112,14 +111,18 @@ test('the bike shares vertices across views and restores the original side geome
   const body = bike.getObjectByName('body')
   const geometry = body.geometry,
     original = geometry.index
-  const change = bikeDetail(bike)
+  const athlete = (await model('racer')).getObjectByName('cyclist')
+  const full = athlete.geometry.index
+  const change = bikeDetail(bike, athlete)
   change(false)
+  assert.ok(athlete.geometry.index.count < full.count / 2)
   const reduced = geometry.index
   assert.ok(reduced.count < original.count)
   assert.equal(reduced.count % 3, 0)
   for (const i of reduced.array) assert.ok(i < geometry.attributes.position.count)
   change(true)
   assert.equal(geometry.index, original)
+  assert.equal(athlete.geometry.index, full)
   change(false)
   assert.equal(geometry.index, reduced)
 })

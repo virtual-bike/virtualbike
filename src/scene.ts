@@ -6,6 +6,10 @@ import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
 import { optics } from './optics.ts'
 import type { Look } from './film.ts'
 import { FrameBudget, qualitySetting, type Quality } from './quality.ts'
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { selectGroundCover } from './planting.ts'
+import { nearTrees } from './trees.ts'
 import { cyclist } from './rider.ts'
 import { sample, direction, clamp, type Course, type Tile } from './world.ts'
 
@@ -63,8 +67,22 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(57, 1, 0.08, 3400)
+  // One finite group of bundled models shares the texture worker pool.
+  const ktx = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)
+  const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder)
+  const models: Promise<unknown>[] = []
+  function load(path: string) {
+    const model = loader.loadAsync(path)
+    models.push(model)
+    return model
+  }
+  const updateTrees = nearTrees(scene, load)
   const sky = horizon(),
-    bike = cyclist(renderer, warn)
+    bike = cyclist(load, warn)
+  void Promise.allSettled(models).then(() => {
+    ktx.dispose()
+    dirty = true
+  })
   const sun = new T.DirectionalLight(0xffe1b2, 5.25)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(budget.shadowSize)
@@ -118,11 +136,14 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   function cull(group: T.Group, p: T.Vector3) {
     group.traverse((o) => {
       if (!(o instanceof T.Mesh)) return
-      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
-      const d = o.geometry.boundingBox.distanceToPoint(p)
+      const bounds = o instanceof T.InstancedMesh ? o : o.geometry
+      if (!bounds.boundingBox) bounds.computeBoundingBox()
+      const d = bounds.boundingBox!.distanceToPoint(p)
       if (!detail.has(o)) detail.set(o, o.castShadow)
       const range = o.userData.range ?? 268
       o.visible = d < range
+      if (o.visible && o instanceof T.InstancedMesh)
+        selectGroundCover(o, p, heading, budget.quality === 'eco', mode)
       o.castShadow = d < 85 && detail.get(o)!
     })
   }
@@ -226,6 +247,7 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       for (const [t, obj] of tiles) if (obj && geography.has(t)) cull(obj, base)
       lastCull = s
     }
+    updateTrees(base, budget.quality === 'eco', refreshVisibility, dt)
     const a = direction(course, s, 3),
       ahead = direction(course, s + 2, 12)
     const diff = ahead - heading

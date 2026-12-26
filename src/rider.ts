@@ -2,9 +2,7 @@ import * as T from 'three'
 import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 import { headgear } from './helmet.ts'
 import { dress } from './kit.ts'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 const v = (...a: number[]) => new T.Vector3(...a)
 const quat = () => new T.Quaternion()
 const turn = (x: number, y = 0, z = 0) => quat().setFromEuler(new T.Euler(x, y, z))
@@ -97,7 +95,7 @@ export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
     rear = part('wheel_R'),
     front = part('wheel_F')
   const body = bone('cyclist') as T.SkinnedMesh
-  dress(body, head)
+  dress(body)
   headgear(head)
   paintFrame(part('body') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>)
   // Cache the IK chains before posing the pelvis or the spine.
@@ -166,9 +164,9 @@ export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
   }
 }
 
-// Only rigid parts change detail. The near and far index buffers share
+// The near and far index buffers share
 // vertex data. No skeletons or contact points are recalculated on a cut.
-export function bikeDetail(bike: T.Group) {
+export function bikeDetail(bike: T.Group, body?: T.SkinnedMesh) {
   const levels: { geometry: T.BufferGeometry; near: T.BufferAttribute; far: T.BufferAttribute }[] =
     []
   const seen = new Set<T.BufferGeometry>()
@@ -196,6 +194,22 @@ export function bikeDetail(bike: T.Group) {
     const far = new T.BufferAttribute(p.count <= 65535 ? Uint16Array.from(indices) : indices, 1)
     levels.push({ geometry, near: index, far })
   })
+  if (body) {
+    // Keep the clothing seams and re-use the exact same weights and bones.
+    const geometry = body.geometry,
+      near = geometry.index!
+    const p = geometry.attributes.position
+    const [indices] = MeshoptSimplifier.simplify(
+      Uint32Array.from(near.array),
+      p.array as Float32Array,
+      3,
+      Math.floor(near.count * 0.14) * 3,
+      0.002,
+      ['LockBorder'],
+    )
+    const far = new T.BufferAttribute(p.count <= 65535 ? Uint16Array.from(indices) : indices, 1)
+    levels.push({ geometry, near, far })
+  }
   let close: boolean | undefined
   return (side: boolean) => {
     if (side === close) return
@@ -204,22 +218,20 @@ export function bikeDetail(bike: T.Group) {
   }
 }
 
-export function cyclist(renderer: T.WebGLRenderer, warn: (s: string) => void) {
+export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string) => void) {
   const root = new T.Group()
-  const ktx = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)
-  const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder)
   let animate = (phase: number, s: number) => {}
   let detail = (side: boolean) => {}
   let phase = 0.42
   let ready = false
-  Promise.all(['cyclist', 'road-bicycle'].map((n) => loader.loadAsync('/art/' + n + '.glb')))
+  Promise.all(['racer', 'road-bicycle'].map((n) => load('/art/' + n + '.glb')))
     .then(async ([person, bicycle]) => {
       const model = person.scene,
         bike = bicycle.scene
       animate = rigCyclist(root, model, bike)
       if (MeshoptSimplifier.supported) {
         await MeshoptSimplifier.ready
-        detail = bikeDetail(bike)
+        detail = bikeDetail(bike, model.getObjectByName('cyclist') as T.SkinnedMesh)
       }
       ready = true
     })
@@ -227,7 +239,6 @@ export function cyclist(renderer: T.WebGLRenderer, warn: (s: string) => void) {
       console.error(e)
       warn('Rider model failed to load. Try refreshing the page.')
     })
-    .finally(() => ktx.dispose())
   function update(dt: number, cadence: number, distance: number, side = false) {
     detail(side)
     phase += (cadence * dt * Math.PI) / 30

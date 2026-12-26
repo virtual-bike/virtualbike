@@ -39,7 +39,7 @@ Open **Settings → Graphics**. Opening Settings pauses your ride. Save your sel
 
 Adaptive lowers the 3D resolution during sustained slowdowns and restores it gradually. Power saver also skips light scattering and screen-space contact shading. Try it on battery or an integrated GPU. High detail keeps a fixed resolution for the current window and is intended for faster GPUs. Actual frame rates depend on the route and device.
 
-Near the road, trees have solid trunks and branches with layers of foliage. Distant trees use pre-rendered images. The side camera shows the full bicycle mesh. Other views share its vertices with a simplified mesh. The renderer reuses the scene depth for lighting and skips unchanged frames when stopped.
+The nearest [trees](docs/trees.md) use 3D models, with up to eight in full detail or four in Power saver outside transitions. Grass, ferns and flowers use instanced geometry. The side camera shows the full [rider](tools/rider/README.md) and bicycle. Other views share their vertices with simplified meshes. The renderer reuses the scene depth for lighting and skips unchanged frames when stopped.
 
 ### Camera filters
 
@@ -95,7 +95,7 @@ Direct GPX and Ride with GPS imports use the track geometry and filtered elevati
 
 The [Seattle builder](tools/geo/README.md) converts part of a GPX track or Ride with GPS route into a separate world. Its example uses the section beginning 9.78 km into route 42329875. Ride 3.68 km along the lake and up S Juneau Street for about 51 m of ascent. After building, open [Lake Washington Boulevard](http://127.0.0.1:5173/?world=lake-washington) or select it under **Routes**. **Lake Washington Loop** still imports the entire track with generated scenery.
 
-The tool samples the road from a 1 m USGS elevation model. The browser streams a 4 m terrain grid, mapped shorelines, individual tree locations, street centerlines and building footprints. Tree species, building heights, roofs, facades, road markings and the distant skyline are artistic approximations. The Seattle provider covers a limited area. Other regions can use the [same format](docs/world-format.md#geographic-environments) with their own data providers. The map and its cache stay local. Check the [source terms](tools/geo/README.md#data-provenance-and-reuse) before sharing a generated world.
+The tool samples the road from a 1 m USGS elevation model. The browser streams a 4 m terrain grid, mapped shorelines, individual tree locations, street centerlines and building footprints. The renderer fits [six building styles](docs/buildings.md) to those footprints. Tree species, building heights, roofs, facades, road markings and the distant skyline are artistic approximations. The Seattle provider covers a limited area. Other regions can use the [same format](docs/world-format.md#geographic-environments) with their own data providers. The map and its cache stay local. Check the [source terms](tools/geo/README.md#data-provenance-and-reuse) before sharing a generated world.
 
 ### Make a world
 

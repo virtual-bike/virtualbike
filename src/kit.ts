@@ -1,152 +1,10 @@
 import * as T from 'three'
 
-const { smoothstep: smooth, lerp: mix } = T.MathUtils
-// Mesh islands in the shipped tevy LOD0, including vertices duplicated at
-// texture seams. Keep the source file untouched and retain the original UVs.
-const Face = 0,
-  Arm = 1,
-  Leg = 2,
-  Bib = 3,
-  Shoe = 4,
-  Jersey = 5,
-  Helmet = 6,
-  Hair = 7
-const islands = [
-  [120, Bib],
-  [2364, Face],
-  [5058, Arm],
-  [5876, Leg],
-  [6491, Face],
-  [8600, Shoe],
-  [11078, Bib],
-  [15077, Jersey],
-  [17042, Helmet],
-  [19134, Hair],
-  [19546, Face],
-  [19657, Arm],
-  [19661, Leg],
-  [19664, Shoe],
-  [19712, Bib],
-  [19727, Jersey],
-  [19736, Helmet],
-  [19748, Hair],
-]
-function clothingMap(count: number) {
-  if (count !== islands.at(-1)![0]) throw Error('Expected cyclist LOD0 geometry')
-  const parts = new Uint8Array(count)
-  let from = 0
-  for (const [to, id] of islands) {
-    parts.fill(id, from, to)
-    from = to
-  }
-  return parts
-}
-
-export function dress(mesh: T.SkinnedMesh, head: T.Object3D) {
-  const g = mesh.geometry
-  const { position, skinIndex, skinWeight } = g.attributes
-  const parts = clothingMap(position.count)
-  const headIndex = mesh.skeleton.bones.indexOf(head as T.Bone)
-  const bind = mesh.skeleton.boneInverses[headIndex]
-  const hipIndex = mesh.skeleton.bones.findIndex((b) => b.name === 'hips')
-  const fromHead = bind.clone().invert()
-  const fit = new Float32Array(position.count * 4)
-  const point = new T.Vector3()
-  // Blend towards one bone, preserving relative weights of the others.
-  function pin(i: number, bone: number, amount: number) {
-    if (amount <= 0) return
-    let slot = 0
-    for (let j = 0; j < 4; j++) {
-      if (skinIndex.getComponent(i, j) === bone) {
-        slot = j
-        break
-      }
-      if (skinWeight.getComponent(i, j) < skinWeight.getComponent(i, slot)) slot = j
-    }
-    skinIndex.setComponent(i, slot, bone)
-    for (let j = 0; j < 4; j++)
-      skinWeight.setComponent(i, j, mix(skinWeight.getComponent(i, j), +(j === slot), amount))
-  }
-  const idx = g.index!.array
-  const triangles: number[] = []
-  for (let i = 0; i < idx.length; i += 3) {
-    if (parts[idx[i]] !== Helmet) triangles.push(idx[i], idx[i + 1], idx[i + 2])
-  }
-  g.setIndex(triangles)
-
-  for (let i = 0; i < position.count; i++) {
-    point.fromBufferAttribute(position, i).applyMatrix4(bind)
-    const { x, y, z } = point
-    const side = Math.sign(x),
-      a = Math.abs(x),
-      id = parts[i]
-    fit.set([x, y, z, id], i * 4)
-    if (id === Face && y > -0.102 && z > 0.017 && y < 0.005 && a < 0.07) {
-      pin(i, headIndex, smooth(y, -0.102, -0.061) * smooth(z, 0.017, 0.057))
-    }
-    if ((id === Bib || id === Jersey) && y < -0.465 && y > -0.8) {
-      const hem = smooth(-y, 0.465, 0.58) * (1 - smooth(-y, 0.665, 0.8))
-      pin(i, hipIndex, hem * (1 - smooth(z, -0.05, 0.071)) * 0.86)
-    }
-    if (id === Leg && y < -1.385) {
-      // Keep the cuff inside the shoe collar as the foot rotates.
-      const taper = smooth(-y, 1.385, 1.433)
-      point.y -= 0.036 * taper
-      point.x = mix(x, 0.103 * side, 0.3 * taper)
-      point.z = mix(z, 0.006, 0.26 * taper)
-    }
-    if ((id === Face || id === Hair) && y > 0.053) {
-      point.y -= 0.027 * smooth(y, 0.053, 0.16)
-    }
-    if (id === Hair) {
-      // Tuck loose hair underneath the retention cradle.
-      const w = smooth(-z, 0.077, 0.113)
-      point.z = mix(z, -0.083 + (z + 0.115) * 0.42, w)
-      point.y += w * 0.74 * Math.max(0.034 - y, 0)
-    }
-    if (id === Jersey || id === Bib) {
-      const waist = smooth(-y, 0.26, 0.43) * (1 - smooth(-y, 0.54, 0.68))
-      const seat = smooth(-y, 0.48, 0.66) * (1 - smooth(-y, 0.71, 0.91))
-      point.x *= 1 + waist * 0.065 - seat * 0.118
-      point.z += seat * 0.014 * smooth(-z, 0, 0.1)
-      if (id === Jersey) {
-        const front = smooth(z, 0.04, 0.155) * (1 - smooth(a, 0.11, 0.16))
-        point.z -= 0.034 * front
-        const pocket =
-          smooth(-y, 0.424, 0.445) * (1 - smooth(-y, 0.547, 0.581)) * smooth(-z, 0.014, 0.063)
-        point.z -= 0.014 * pocket
-        const belt = smooth(-y, 0.3, 0.47) * (1 - smooth(-y, 0.57, 0.615))
-        point.z += 0.0034 * belt * Math.sin(158 * y + 6 * Math.sin(a * 19))
-        point.z -= 0.005 * smooth(-z, 0.02, 0.1) * smooth(-y, 0.48, 0.58)
-        if (a > 0.18) {
-          const ease = smooth(a - y, 0.412, 0.511)
-          const d = (a + y) * 0.5
-          point.x += side * d * 0.112 * ease
-          point.y += d * 0.112 * ease
-          point.z += (z - 0.016) * 0.12 * ease
-        }
-      }
-    }
-    if (id === Arm) {
-      if (a - y < 0.55) {
-        point.x -= side * (a + y) * 0.043
-        point.y -= (a + y) * 0.043
-        point.z -= (z - 0.016) * 0.09
-      }
-      const strength = smooth(a - y, 0.561, 0.613) * (1 - smooth(a - y, 0.66, 0.74))
-      const taper = smooth(a - y, 0.7, 0.774) * (1 - smooth(a - y, 0.83, 0.91))
-      const axis = (a + y) * 0.5
-      point.x += side * axis * (0.196 * strength - 0.104 * taper)
-      point.y += axis * (0.196 * strength - 0.104 * taper)
-      point.z += (z - 0.021) * (0.164 * strength - 0.11 * taper)
-    }
-    point.applyMatrix4(fromHead)
-    position.setXYZ(i, point.x, point.y, point.z)
-  }
-  g.setAttribute('fit', new T.BufferAttribute(fit, 4))
-  refineLimbs(g)
-  mesh.normalizeSkinWeights()
-  g.computeBoundingSphere()
+export function dress(mesh: T.SkinnedMesh) {
+  const fit = mesh.geometry.attributes._fit
+  if (!fit) throw Error('Expected fitted race kit')
+  mesh.geometry.setAttribute('fit', fit)
+  mesh.geometry.deleteAttribute('_fit')
   const material = mesh.material as T.MeshStandardMaterial
   material.roughnessMap = null
   material.metalnessMap = null
@@ -173,100 +31,6 @@ export function dress(mesh: T.SkinnedMesh, head: T.Object3D) {
   }
 }
 
-// Round the elbows and knees once in bind space. Split each shared edge
-// only once, with the midpoint offset derived from its two tangent planes.
-// Hands and shoe soles keep their original contact surfaces.
-function refineLimbs(g: T.BufferGeometry) {
-  const src = g.attributes,
-    count = src.position.count
-  const index = g.index!.array,
-    edges = new Map<number, number>()
-  const faces: number[] = []
-  const split = (a: number, b: number) => {
-    const key = Math.min(a, b) * count + Math.max(a, b)
-    let i = edges.get(key)
-    if (i === undefined) {
-      i = count + edges.size
-      edges.set(key, i)
-    }
-    return i
-  }
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i],
-      b = index[i + 1],
-      c = index[i + 2]
-    const partId = src.fit.getW(a)
-    if (partId !== Arm && partId !== Leg) {
-      faces.push(a, b, c)
-      continue
-    }
-    const ab = split(a, b),
-      bc = split(b, c),
-      ca = split(c, a)
-    faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
-  }
-  const size = count + edges.size
-  const attr = (key: string, n: number) => {
-    const original = src[key]
-    const a = new T.BufferAttribute(
-      key === 'skinIndex' ? new Uint16Array(size * n) : new Float32Array(size * n),
-      n,
-    )
-    for (let i = 0; i < count; i++)
-      for (let j = 0; j < n; j++) a.setComponent(i, j, original.getComponent(i, j))
-    return a
-  }
-  const position = attr('position', 3),
-    normal = attr('normal', 3),
-    uv = attr('uv', 2),
-    fit = attr('fit', 4)
-  const skinIndex = attr('skinIndex', 4),
-    skinWeight = attr('skinWeight', 4)
-  const p = new T.Vector3(),
-    q = p.clone(),
-    n = p.clone(),
-    m = p.clone(),
-    delta = p.clone()
-  for (const [key, i] of edges) {
-    const a = Math.floor(key / count),
-      b = key % count
-    for (const data of [uv, fit])
-      for (let j = 0; j < data.itemSize; j++)
-        data.setComponent(i, j, (data.getComponent(a, j) + data.getComponent(b, j)) * 0.5)
-    p.fromBufferAttribute(position, a)
-    q.fromBufferAttribute(position, b)
-    n.fromBufferAttribute(normal, a)
-    m.fromBufferAttribute(normal, b)
-    delta.subVectors(q, p)
-    p.lerp(q, 0.5)
-    const lift =
-      fit.getW(i) === Leg
-        ? 0.125
-        : 0.125 * (1 - smooth(Math.abs(fit.getX(i)) - fit.getY(i), 0.88, 0.995))
-    p.addScaledVector(n, -lift * n.dot(delta)).addScaledVector(m, lift * m.dot(delta))
-    position.setXYZ(i, p.x, p.y, p.z)
-    n.add(m).normalize()
-    normal.setXYZ(i, n.x, n.y, n.z)
-    const bones = new Map<number, number>()
-    for (const j of [a, b])
-      for (let k = 0; k < 4; k++) {
-        const bone = skinIndex.getComponent(j, k),
-          weight = skinWeight.getComponent(j, k)
-        if (weight) bones.set(bone, (bones.get(bone) ?? 0) + weight * 0.5)
-      }
-    Array.from(bones)
-      .sort((l, r) => r[1] - l[1])
-      .slice(0, 4)
-      .forEach(([bone, weight], k) => {
-        skinIndex.setComponent(i, k, bone)
-        skinWeight.setComponent(i, k, weight)
-      })
-  }
-  for (const [name, data] of Object.entries({ position, normal, uv, fit, skinIndex, skinWeight }))
-    g.setAttribute(name, data)
-  g.setIndex(faces)
-}
-
 const helpers = `
 float band(float x,float radius){
  float w=clamp(.65*fwidth(x),.00015,.006);
@@ -283,23 +47,28 @@ float mark(vec2 p){
  return max(max(right,left)*step(-.506+.90*abs(x),y),tail)*step(y,.34);
 }
 `
-// The fourth channel of vFit carries the mesh island ID defined above.
+// The fourth component identifies the pattern piece baked by tools/rider.
 const fabric = `
  float part=vFit.w;
  float x=abs(vFit.x),y=vFit.y,z=vFit.z;
  float arm=x-y;
- vec3 original=diffuseColor.rgb, ink=vec3(.009,.013,.024), pearl=vec3(.9,.868,.78), ember=vec3(1.,.079,.023);
+ vec3 original=vec3(.332,.158,.082), ink=vec3(.009,.013,.024), pearl=vec3(.9,.868,.78), ember=vec3(1.,.079,.023);
  vec3 cloth=ink;
  if(part<.5){
-   cloth=original*vec3(1.39,1.27,1.22)+vec3(.015,.006,.003);
+   float beard=(1.-smoothstep(-.043,-.011,y))*smoothstep(.016,.074,z);
+   cloth=original*mix(vec3(1.),vec3(.46,.52,.61),beard);
+   cloth*=.48+.52*smoothstep(-.099,-.038,y);
+   float lip=length(vec2(x*.63,y+.034));
+   if(z>.083)cloth=mix(cloth,vec3(.25,.071,.051),1.-smoothstep(.008,.019,lip));
+   cloth*=1.-.4*smoothstep(.01,.04,y);
  }else if(part<1.5){
-   cloth=original*vec3(1.39,1.27,1.22)+vec3(.015,.006,.003);
-   if(arm>1.0&&arm<1.184){
+   cloth=original;
+   if(arm>.956&&arm<1.184){
      cloth=mix(ink,vec3(.041,.049,.07),smoothstep(.98,1.16,arm));
      cloth=mix(cloth,pearl,band(arm-1.019,.005));
    }
  }else if(part<2.5){
-   cloth=original*vec3(1.39,1.27,1.22)+vec3(.015,.006,.003);
+   cloth=original;
    if(y< -1.20){
     float rib=atan(z,x-.095)*36.;
     float detail=cos(rib)*(1.-smoothstep(.75,3.,fwidth(rib)));
@@ -357,7 +126,13 @@ const fabric = `
      if(vFit.x>.017)cloth=mix(cloth,pearl,mark(vec2(vFit.x-.073,y+.211)/.055));
    }
    if(y<-.564)cloth=ink;
- }else cloth=original;
+   if(y>-.145 && x<.127)cloth*=.84+.16*smoothstep(-.145,-.105,y);
+ }else if(part<7.5)cloth=vec3(.031,.017,.013);
+ else {
+    cloth=mix(vec3(.58,.044,.018),ink,smoothstep(.14,.22,y));
+    cloth=mix(cloth,pearl,band(y-.82,.042));
+    if(z>1.)cloth=ink;
+ }
  // Fine knit, curved side panels and tension lines at the waist.
  if((part>2.5&&part<3.5)||(part>4.5&&part<5.5)){
     float fold=178.*y+7.*sin(15.*x)+14.*z;

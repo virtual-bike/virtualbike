@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoadsideTrees } from './trees.ts'
+import { habitat, scatterVerge, GroundCover } from './planting.ts'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { roadIndex, type RoadIndex } from './geography.ts'
 import { direction, sample, type Course } from './world.ts'
@@ -46,12 +47,9 @@ const asphalt = texture('asphalt_01.jpg'),
   earth = texture('rocky_terrain_03.jpg'),
   stone = texture('mossy_rock.jpg'),
   canopy = texture('canopy.webp'),
-  understory = texture('understory.webp'),
   wood = texture('fine_grained_wood.jpg')
-for (const t of [canopy, understory]) {
-  t.anisotropy = 1
-  t.wrapS = t.wrapT = T.ClampToEdgeWrapping
-}
+canopy.anisotropy = 1
+canopy.wrapS = canopy.wrapT = T.ClampToEdgeWrapping
 const panorama = texture('aurora.png')
 panorama.wrapT = T.ClampToEdgeWrapping
 panorama.wrapS = T.MirroredRepeatWrapping
@@ -286,9 +284,11 @@ class PlantCards {
       g,
       b,
     )
-    const u = (slot % 4) * 0.25,
-      v = (slot >> 2) * 0.5
-    this.uvs.push(u, v, u + 0.25, v, u + 0.25, v + 0.5, u, v + 0.5)
+    // Leave a gutter around each tile so mip filtering does not pull in
+    // neighbouring silhouettes at a distance.
+    const u = (slot % 4) * 0.25 + 0.003,
+      v = (slot >> 2) * 0.5 + 0.006
+    this.uvs.push(u, v, u + 0.244, v, u + 0.244, v + 0.488, u, v + 0.488)
     this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
   build(map: T.Texture) {
@@ -302,11 +302,20 @@ class PlantCards {
       new T.MeshBasicMaterial({
         map,
         side: T.DoubleSide,
-        alphaTest: 0.21,
+        alphaTest: 0.31,
         vertexColors: true,
       }),
     )
-    if (map === understory) mesh.userData.range = 80
+    // A small negative mip bias keeps distant branch detail visible
+    // when the source tile covers only a few dozen pixels on screen.
+    mesh.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+        diffuseColor*=texture2D(map,vMapUv,-1.6);
+      `,
+      )
+    }
     mesh.castShadow = map === canopy
     return mesh
   }
@@ -315,12 +324,11 @@ class PlantCards {
 type TreeKind = 'pine' | 'leaf' | 'shrub'
 const species = { pine: [3, 4, 3, 2, 3, 4], leaf: [0, 1, 7, 0, 1, 5, 7], shrub: [6, 7, 6] }
 const herbs = [0, 2, 5, 1, 5, 3, 6, 1, 4, 5, 0, 2, 5, 7]
-// Each group shares a single pair of textures. Indexed card geometry also
-// supplies the shadow pass with identical silhouettes at no shader patch cost.
+// Use 3D geometry close to the road and a shared canopy atlas for the back of the forest.
 export function createGrove() {
   const roadside = new RoadsideTrees()
   const trees = new PlantCards(),
-    plants = new PlantCards()
+    plants = new GroundCover()
   const pick = (list: number[], angle: number) =>
     list[Math.floor(Math.abs(angle * 71)) % list.length]
   return {
@@ -333,6 +341,10 @@ export function createGrove() {
       kind: TreeKind = 'pine',
       near = false,
     ) {
+      if (kind === 'shrub' && near) {
+        plants.add(p, 7, h, w, angle, tint.g)
+        return
+      }
       if (near && h > 3.8 && kind !== 'shrub') {
         roadside.tree(p, h, w, angle, tint, kind === 'pine')
         return
@@ -341,17 +353,26 @@ export function createGrove() {
       trees.add(slot, p, h, w, angle, tint, 0.55)
       trees.add(slot, p, h, w, angle + Math.PI / 2, tint, 0.44)
     },
+    verge(
+      start: number,
+      end: number,
+      side: number,
+      reach: number,
+      point: (d: number, t: number) => T.Vector3,
+    ) {
+      scatterVerge(start, end, side, reach, (s, d, slot, h, w, angle, light) => {
+        plants.add(point(d, (s - start) / (end - start)), slot, h, w, angle, light)
+      })
+    },
     tuft(p: T.Vector3, h: number, w: number, angle: number, tint: T.Color) {
       const slot = pick(herbs, angle)
-      const width = slot === 1 ? w * 0.52 : w
-      plants.add(slot, p, h, width, angle, tint, 0.28)
-      plants.add(slot, p, h * 0.92, width, angle + Math.PI / 2, tint, 0.22)
+      plants.add(p, slot, h, w, angle, tint.g)
     },
     build() {
       const group = new T.Group()
       roadside.build(group)
       if (trees.indices.length) group.add(trees.build(canopy))
-      if (plants.indices.length) group.add(plants.build(understory))
+      plants.build(group)
       return group
     },
   }
@@ -542,6 +563,7 @@ export function scenery(c: Course, start: number, end: number) {
       ? color('#ffe9d6').multiplyScalar(1.86)
       : color('#bde9ba').multiplyScalar(light * 1.17)
   }
+  const stems: T.Vector3[] = []
   const at = roadside(c)
   let last = at(start)
   for (let s = start; s < end; s += 2) {
@@ -573,21 +595,16 @@ export function scenery(c: Course, start: number, end: number) {
       if (reach > 1 && side === -1 && Math.cos(s / 64 + 0.3) > -0.6) fence.panel(last, cur)
 
       const place = (d: number) => base(last, d).lerp(base(cur, d), rng())
-      const density = 0.5 + 0.5 * Math.sin(s * 0.073 + side)
-      for (let i = 0; i < 13 + 5 * density; i++) {
-        const d = 0.37 + rng() ** 1.7 * (side > 0 ? 5.6 : 2.1)
-        const h = Math.min(0.34 + rng() ** 2 * 0.66, d * 0.92)
-        if (d + h > reach) continue
-        const p = place(d)
-        const sun = color('#fff8d9').multiplyScalar(1.12 + 0.85 * rng())
-        grove.tuft(p, h, Math.min(h * 1.55, 1.8 * d), rng() * Math.PI, sun)
-      }
+      const density = habitat(s, side, 18, 13)
+      grove.verge(s, cur.s, side, Math.min(reach, side === 1 ? 6 : 2.45), (d, t) =>
+        base(last, d).lerp(base(cur, d), t),
+      )
       if ((side > 0 && rng() < 0.66) || rng() < 0.11) {
         const d = 2.15 + rng() * 5
         if (d + 2.7 < reach)
           rocks.add(place(d), Math.min(d * 0.46, 0.3 + rng() ** 2 * (side > 0 ? 1.52 : 0.61)), rng)
       }
-      if (rng() < density * (side > 0 ? 0.95 : 0.48)) {
+      if (rng() < density * (side > 0 ? 0.62 : 0.24)) {
         const d = 1.65 + rng() * (side > 0 ? 5.4 : 1.8)
         const p = place(d),
           h = 0.7 + rng() * 1.75
@@ -600,33 +617,33 @@ export function scenery(c: Course, start: number, end: number) {
             rng() * Math.PI,
             color('#f7ffbd').multiplyScalar(0.85 + rng() * 0.8),
             'shrub',
+            true,
           )
       }
-      if (s % 4 === 0) {
-        const tree = (d: number, h: number, kind: TreeKind) => {
-          const p = place(d)
-          p.y -= 0.45
-          const shade = color(kind === 'pine' ? '#dcefee' : '#fff8d7').multiplyScalar(
-            0.84 + rng() * 0.73,
-          )
-          const width = h * ((kind === 'pine' ? 0.33 : 0.48) + rng() * 0.23)
-          if (d + width / 2 < reach)
-            grove.tree(p, h, Math.min(width, d * 1.9), rng() * Math.PI, shade, kind, d < 14)
-        }
-        if (side === 1) {
-          for (const d of [
-            4 + rng() * 4,
-            10 + rng() * 6,
-            17 + rng() * 8,
-            26 + rng() * 10,
-            36 + rng() * 12,
-          ]) {
-            if (rng() < 0.08) continue
-            const broadleaf = d < 17 && rng() < 0.28 + 0.52 * density
-            tree(d, broadleaf ? 4 + rng() * 8 : 7 + rng() * 14, broadleaf ? 'leaf' : 'pine')
-          }
-        } else if (Math.sin(s / 34 + 2.38) > 0.72 && rng() < 0.51)
-          tree(3.4 + rng() * 5, 7 + rng() * 9, rng() < 0.42 ? 'leaf' : 'pine')
+      // Sample the whole hillside. Nearby seeds share a habitat, but have
+      // different ages and crown widths. Shoreline gaps preserve lake views.
+      const woods = random(Math.imul(Math.floor(s), 79639) + side * 257193)
+      const count = side === 1 ? 3 + (woods() < 0.42 ? 1 : 0) : 1
+      for (let j = 0; j < count; j++) {
+        const d = side === 1 ? 3.65 + woods() * 44 : 3.6 + woods() * 4.8
+        const station = s + woods() * (cur.s - s)
+        const cover = habitat(station + d * 0.58, side, 23, 9)
+        const thicket = habitat(station - d * 0.81, side, 7.5, 18)
+        const chance =
+          side === 1 ? 0.25 + cover * 0.81 + thicket * 0.28 : Math.max(0, cover - 0.66) * 0.97
+        if (woods() > chance || d > reach) continue
+        const p = base(last, d).lerp(base(cur, d), (station - s) / (cur.s - s))
+        if (stems.some((q) => q.distanceToSquared(p) < 7)) continue
+        const broadleaf = d < 19 && woods() < 0.22 + 0.65 * density
+        const age = 0.18 + 0.52 * thicket + 0.67 * woods()
+        const h = broadleaf ? 3.9 + age * 6.35 : 6.6 + age * 10.75
+        const width = Math.min(h * ((broadleaf ? 0.49 : 0.29) + woods() * 0.18), d * 1.28)
+        if (d + width * 0.65 >= reach) continue
+        stems.push(p)
+        if (stems.length > 14) stems.shift()
+        p.y -= 0.32
+        const shade = color(broadleaf ? '#fff6cf' : '#ebf9f1').multiplyScalar(1.08 + woods() * 0.72)
+        grove.tree(p, h, width, woods() * Math.PI, shade, broadleaf ? 'leaf' : 'pine', d < 14)
       }
     }
     last = cur
