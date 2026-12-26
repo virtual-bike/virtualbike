@@ -14,7 +14,7 @@ VirtualBike contributors release the original project artwork and Pine Ridge dat
 | rocky_terrain_03.jpg | [Poly Haven Rocky Terrain 03](https://polyhaven.com/a/rocky_terrain_03), 1K diffuse | CC0 |
 | mossy_rock.jpg | [Poly Haven Mossy Rock](https://polyhaven.com/a/mossy_rock), 1K diffuse | CC0 |
 
-The rider pose, pedal animation, and joint constraints are computed at runtime. The browser renders the panoramic background behind a three-dimensional foreground.
+The renderer fits the jersey, bib and shoes to the shipped cyclist mesh and refines its limb geometry when it loads. The helmet shell and mirrored shield are original procedural models. The vertex groups in [kit.ts](../src/kit.ts) follow the exact LOD0 vertex order. Rebuild the group table if replacing or re-exporting the cyclist. The rider pose, pedal animation, and joint constraints are computed at runtime. The browser renders the panoramic background behind a three-dimensional foreground.
 
 The UI uses Inter and Barlow Condensed under the SIL Open Font License and Lucide icons under the ISC and MIT licenses. Three.js provides the GLTF loader, Meshopt decoder, and Basis Universal transcoder. See the installed packages for license notices. No Ride with GPS track or private ride data is bundled.
 

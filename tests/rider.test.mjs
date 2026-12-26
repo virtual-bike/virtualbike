@@ -15,7 +15,10 @@ async function model(name) {
   }))
   const bytes = fs.readFileSync('public/art/' + name + '.glb')
   return (
-    await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '')
+    await loader.parseAsync(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+      '',
+    )
   ).scene
 }
 
@@ -38,7 +41,10 @@ test('the hands stay on the hoods and shoes follow the pedals throughout a full 
       new Vector3(0, -1, 0),
     ).intersectObject(bike.getObjectByName(part), true)[0]
     assert.ok(riderSurface && bicycleSurface, part + ' has no contact surface')
-    assert.ok(riderSurface.point.distanceTo(bicycleSurface.point) < 0.003, part + ' misses the rider')
+    assert.ok(
+      riderSurface.point.distanceTo(bicycleSurface.point) < 0.003,
+      part + ' misses the rider',
+    )
   }
   for (const side of ['L', 'R']) {
     const sign = side === 'L' ? -1 : 1
@@ -64,5 +70,36 @@ test('the hands stay on the hoods and shoes follow the pedals throughout a full 
         assert.ok(offset.distanceTo(offsets.get(joint)) < 0.001, joint + ' drifted at step ' + i)
       }
     }
+  }
+})
+
+test('the fitted kit keeps a complete skin and replaces the stock helmet', async () => {
+  const root = new Group()
+  const modelScene = await model('cyclist')
+  const rider = modelScene.getObjectByName('cyclist')
+  const originalCount = rider.geometry.attributes.position.count
+  const pose = rigCyclist(root, modelScene, await model('road-bicycle'))
+  pose(0.69, 3)
+  const { position, normal, skinIndex, skinWeight, fit, uv } = rider.geometry.attributes
+  assert.ok(position.count > originalCount)
+  for (const attribute of [normal, skinIndex, skinWeight, fit, uv])
+    assert.equal(attribute.count, position.count)
+  for (let i = 0; i < position.count; i++) {
+    let sum = 0
+    for (let j = 0; j < 4; j++) {
+      assert.ok(skinIndex.getComponent(i, j) < rider.skeleton.bones.length)
+      sum += skinWeight.getComponent(i, j)
+    }
+    assert.ok(Math.abs(sum - 1) < 1e-5)
+  }
+  for (const i of rider.geometry.index.array) {
+    assert.ok(i < position.count)
+    assert.notEqual(fit.getW(i), 6)
+  }
+  const helmet = modelScene.getObjectByName('head').children.filter((c) => c.isMesh)
+  assert.ok(helmet.some((m) => m.material.isShaderMaterial))
+  for (const item of helmet) {
+    item.geometry.computeBoundingSphere()
+    assert.ok(Number.isFinite(item.geometry.boundingSphere.radius))
   }
 })
