@@ -39,13 +39,13 @@ If someone leaves during the countdown, everyone returns to the lobby. If the ho
 
 ## Deploy on Railway
 
-1. [Fork VirtualBike](https://github.com/virtual-bike/virtualbike/fork) into your GitHub account.
-2. Open [Railway → New Project](https://railway.com/new), choose **GitHub Repo**, select your fork and click **Deploy Now**. Use the repository root. No trainer or Strava credentials are needed.
-3. In the service's **Settings → Networking**, select **Generate Domain**. Open the HTTPS address and [host a race](#host-a-race). Send friends the invitation from that site.
+1. Open the [VirtualBike template](https://railway.com/new/template/5SKtpA), sign in to Railway and select **Deploy**. There is no repository to fork, software to install or variable to fill in.
+2. Once the deployment succeeds, open the web address on the **virtualbike** service. Bookmark it to [host another race](#host-a-race) later.
+3. Select **Copy invite link** and send it to your friends. Only the host needs a Railway account.
 
-[Railway's GitHub guide](https://docs.railway.com/quick-start) covers repository access. The [template configuration](../../.railway/railway.ts) selects Railpack, runs `npm run build` and `npm start`, and checks `/healthz`. Keep a single replica because rooms live in memory. Restarting or redeploying clears them.
+**Hosting charges can continue after the room expires.** For a single session, delete the project in Railway's project settings afterwards. If you plan to keep the site, you can enable [serverless sleep](https://docs.railway.com/deployments/serverless) in the service settings.
 
-**Room expiry closes the race.** The Railway service remains deployed. [Serverless sleep](https://docs.railway.com/deployments/serverless) is enabled for inactivity. Check your Railway dashboard and remove the service if you only wanted one session.
+The template creates an HTTPS domain automatically. Keep a single replica because rooms live in memory. Restarting or redeploying clears them. Maintainers can refer to the [source project configuration](../../.railway/railway.ts).
 
 ## Run a shared server
 

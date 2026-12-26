@@ -39,13 +39,13 @@
 
 ## 部署到 Railway
 
-1. 将 [VirtualBike 复刻到自己的 GitHub 账号](https://github.com/virtual-bike/virtualbike/fork)。
-2. 打开 [Railway 新建项目](https://railway.com/new)，选择 **GitHub Repo**，选中刚才复刻的仓库，点击 **Deploy Now**。保留仓库根目录，无需填写骑行台或 Strava 凭据。
-3. 在服务的 **Settings → Networking** 中点击 **Generate Domain**。打开生成的 HTTPS 网址，[创建房间](#创建房间)并分享邀请链接。
+1. 房主打开 [VirtualBike 模板](https://railway.com/new/template/5SKtpA)，登录 Railway，点击 **Deploy**。无需复制仓库、填写变量或安装软件。
+2. 等待部署成功，点击 **virtualbike** 服务下的网址。收藏这个网址，以后可以直接用它[创建房间](#创建房间)。
+3. 点击 **复制邀请链接**，发给好友。好友不需要 Railway 账号。
 
-仓库授权步骤见 [Railway 官方指南](https://docs.railway.com/quick-start)。[模板配置](../../.railway/railway.ts) 指定 Railpack 构建，执行 `npm run build` 和 `npm start`，并通过 `/healthz` 检查服务。房间数据保存在内存中，请保留一个服务副本。重启或重新部署会清空房间。
+**房间到期后，服务仍可能计费。** 只玩一次时，赛后在 Railway 项目设置中删除项目。计划长期使用时，可在服务设置中开启[空闲休眠](https://docs.railway.com/deployments/serverless)。
 
-**房间到期时比赛结束，Railway 服务仍保留。** 模板已开启[空闲休眠](https://docs.railway.com/deployments/serverless)。如果只想玩一场，赛后请到 Railway 控制台确认并移除不再需要的服务。
+模板会自动生成 HTTPS 网址。请保留一个服务副本，重启或重新部署会清空房间。维护者可参考[创建模板时用的配置](../../.railway/railway.ts)。
 
 ## 自己部署
 

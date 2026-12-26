@@ -1721,7 +1721,14 @@ main:not(.ready) #startHint,
   min-width: 0;
   margin: 4px 0;
 }
-#raceRegion {
+#localHost {
+  margin: 8px 0;
+}
+#localHost a {
+  color: var(--acid);
+  white-space: nowrap;
+}
+#raceRegion span {
   opacity: 1;
   color: var(--mute);
 }

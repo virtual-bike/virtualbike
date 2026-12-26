@@ -4,13 +4,15 @@
 
 在浏览器里体验 3D 骑行。导入自己的路线 **单人骑行**，或邀请好友参加 **2–10 人在线对战**。两种模式都支持 Wahoo KICKR 等蓝牙 FTMS 骑行台，也可以用模拟功率试骑。
 
+[![在 Railway 部署](https://railway.com/button.svg)](https://railway.com/new/template/5SKtpA)
+
+**房主**点击上方按钮部署一次，打开生成的网址，选择 **更多 → 好友对战 → 创建房间**。**好友**只需打开邀请链接。[部署与费用说明](docs/wiki/Racing.zh-CN.md#部署到-railway) · [自建服务器](docs/wiki/Racing.zh-CN.md#自己部署)
+
 ![Lake Aurora 出发界面，显示距离、爬升和开始骑行按钮](docs/lake-aurora-group.zh-CN.jpg)
 
 ![小雨中的华盛顿湖环线，跟车视角下的林荫弯道](docs/lake-washington-rain.zh-CN.jpg)
 
 ## 快速开始
-
-**加入比赛**时，直接打开好友发来的链接。想自己**创建比赛**，可以[从 GitHub 部署到 Railway](docs/wiki/Racing.zh-CN.md#部署到-railway)，也可以[自建服务器](docs/wiki/Racing.zh-CN.md#自己部署)。
 
 在本机运行需要 Node.js 22.18 或更高版本，以及支持 WebGL 2 并开启硬件加速的浏览器。
 

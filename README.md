@@ -4,13 +4,15 @@
 
 Ride in 3D in your browser. **Ride solo** on your own routes or **race online with 2–10 riders**. Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power.
 
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/5SKtpA)
+
+**Hosts** deploy once, open the new site and select **More → Race friends → Create room**. **Friends** just open the invite link. [Setup and costs](docs/wiki/Racing.md#deploy-on-railway) · [Self-hosting](docs/wiki/Racing.md#run-a-shared-server)
+
 ![Lake Aurora with route distance, ascent and the Start ride button](docs/lake-aurora-group.jpg)
 
 ![Chase camera on Lake Washington Loop in light rain](docs/lake-washington-rain.jpg)
 
 ## Quick start
-
-**Join a race** by opening a friend's invite link. **Host a race** with [Railway's GitHub deployment](docs/wiki/Racing.md#deploy-on-railway) or [your own server](docs/wiki/Racing.md#run-a-shared-server).
 
 To run locally, use Node.js 22.18+ and a browser with WebGL 2 and hardware acceleration.
 

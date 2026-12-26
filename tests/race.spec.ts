@@ -94,6 +94,16 @@ test('the host picks a timed course before creating, and guests can paste the fu
     await page.goto('/')
     await page.click('#tools summary')
     await page.click('#race')
+    await expect(page.locator('#localHost a')).toHaveAttribute(
+      'href',
+      'https://railway.com/new/template/5SKtpA',
+    )
+    await expect(page.locator('#localHost')).toBeVisible()
+    await page.locator('#raceOptions summary').click()
+    await page.fill('#raceServer', 'https://ride.example.org')
+    await expect(page.locator('#localHost')).toBeHidden()
+    await page.fill('#raceServer', new URL(page.url()).origin)
+    await page.locator('#raceOptions summary').click()
     await page.selectOption('#initialCourse', 'climb')
     await page.selectOption('#raceDuration', '120')
     await page.click('#createRace')
@@ -105,7 +115,7 @@ test('the host picks a timed course before creating, and guests can paste the fu
     await guest.click('#guestMode')
     await guest.fill('#joinCode', await page.inputValue('#invite'))
     await guest.fill('#raceName', 'Guest')
-    await guest.click('#joinRace')
+    await guest.press('#raceName', 'Enter')
     await expect(guest.locator('#roomCourse')).toContainText('2 km')
     await expect(guest.locator('#raceCourse')).toBeHidden()
     await expect(page.locator('#rosterTitle')).toContainText('2 / 10')

@@ -136,12 +136,24 @@ export function raceClient(hooks: Hooks) {
     button('joinRace').hidden = !join
     error.textContent = ''
     el('raceHosting').hidden = join
+    if (!join) hostingHint()
   }
   function device() {
     const paired = hooks.profile().trainer
     el('raceSource').textContent = t(paired ? 'Trainer paired' : 'Simulator')
     button('racePair').hidden = paired
   }
+  function hostingHint() {
+    let onDevice = false
+    try {
+      onDevice = local(serverURL(server.value.trim()))
+    } catch {
+      // Validate incomplete addresses when the user submits.
+    }
+    el('localHost').hidden = !onDevice
+    el('raceRegion').hidden = onDevice
+  }
+  server.oninput = hostingHint
   function open() {
     name.value =
       localStorage.getItem('raceName') || t('Rider {0}', Math.floor(Math.random() * 900 + 100))
@@ -266,7 +278,9 @@ export function raceClient(hooks: Hooks) {
               ? t('Waiting for the host.')
               : ''
             : s.riders.length < 2
-              ? t('Share the link to invite friends.')
+              ? el('localInvite').hidden
+                ? t('Share the link to invite friends.')
+                : ''
               : start.disabled
                 ? t('Wait for all riders to be ready.')
                 : ''
@@ -429,6 +443,13 @@ export function raceClient(hooks: Hooks) {
   }
   button('createRace').onclick = () => connect(false)
   button('joinRace').onclick = () => connect(true)
+  for (const field of [code, name, server]) {
+    field.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing || event.repeat) return
+      event.preventDefault()
+      button(button('joinRace').hidden ? 'createRace' : 'joinRace').click()
+    })
+  }
   button('copyInvite').onclick = async () => {
     try {
       await navigator.clipboard.writeText(invite.value)

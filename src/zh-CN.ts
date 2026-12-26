@@ -13,8 +13,9 @@ export const zh: Readonly<Record<string, string>> = {
   'Copy invite link': '复制邀请链接',
   'Invite link': '邀请链接',
   'Link copied': '链接已复制',
-  'This server is local. Use a shared server to invite friends online.':
-    '当前服务器仅限本机。请填写共享服务器地址，再邀请异地好友。',
+  'This room only works on this computer.': '此房间仅限本机。',
+  'Host online with Railway ↗': '用 Railway 创建线上比赛站点 ↗',
+  'This link only works on this computer.': '此链接只能在这台电脑上打开。',
   'Start race': '开始比赛',
   'Leave room': '退出房间',
   'Simulator · Pair a trainer before joining to use real power.':

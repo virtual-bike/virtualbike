@@ -197,7 +197,16 @@
               <option value="120">2 hours</option>
             </select>
           </div>
-          <div class="line"><label>Region</label><span id="raceRegion">Automatic</span></div>
+          <div class="line" id="raceRegion"><label>Region</label><span>Automatic</span></div>
+          <small id="localHost" hidden>
+            This room only works on this computer.
+            <a
+              href="https://railway.com/new/template/5SKtpA"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Host online with Railway ↗</a
+            >
+          </small>
         </div>
         <div class="line" id="raceProfile">
           <label for="raceName">Your name</label
@@ -230,9 +239,7 @@
           ><button class="outline" id="copyInvite">Copy invite link</button>
         </div>
         <input id="invite" aria-label="Invite link" readonly hidden />
-        <small id="localInvite" hidden
-          >This server is local. Use a shared server to invite friends online.</small
-        >
+        <small id="localInvite" hidden>This link only works on this computer.</small>
         <div id="rosterTitle"></div>
         <div id="roster"></div>
         <p id="roomTip"></p>
