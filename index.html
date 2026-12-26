@@ -61,8 +61,26 @@
           <button aria-label="Zoom in" id="zin"><i data-lucide="plus"></i></button
           ><button aria-label="Zoom out" id="zout"><i data-lucide="minus"></i></button>
         </div>
+        <a
+          id="mapCredit"
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden
+          >© OpenStreetMap contributors</a
+        >
       </section>
       <div class="views">
+        <div class="glass weather">
+          <span id="weatherIcon"></span><span id="conditions"></span
+          ><i data-lucide="chevron-down"></i>
+          <select
+            id="weather"
+            title="Weather (W)"
+            aria-label="Weather"
+            aria-keyshortcuts="W"
+          ></select>
+        </div>
         <button class="glass" id="camera" title="Change camera (C)" aria-label="Change camera">
           <i data-lucide="camera"></i></button
         ><button class="glass" id="full" title="Fullscreen" aria-label="Fullscreen">

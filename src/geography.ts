@@ -18,6 +18,7 @@ export type Environment = {
   waterLevelM: number
   tiles: Tile[]
   attribution: string
+  bridges?: { startM: number; endM: number }[]
   roadNames?: { startM: number; name: string }[]
 }
 
@@ -34,6 +35,19 @@ export function parseEnvironment(value: unknown): Environment | undefined {
     env?.kind === 'geographic' && finite(env.waterLevelM) && typeof env.attribution === 'string',
   )
   valid(Array.isArray(env.tiles) && env.tiles.length > 0 && env.tiles.length <= 10000)
+  if (env.bridges !== undefined)
+    valid(
+      Array.isArray(env.bridges) &&
+        env.bridges.length <= 10000 &&
+        env.bridges.every(
+          (span, i, list) =>
+            finite(span?.startM) &&
+            finite(span?.endM) &&
+            span.startM >= 0 &&
+            span.endM > span.startM &&
+            (!i || list[i - 1].endM <= span.startM),
+        ),
+    )
   if (env.roadNames !== undefined)
     valid(
       Array.isArray(env.roadNames) &&
@@ -121,6 +135,19 @@ export function elevation(t: Terrain, x: number, z: number) {
   )
 }
 
+export function bridgeAt(env: Environment | undefined, s: number) {
+  const spans = env?.bridges
+  if (!spans) return
+  let lo = 0,
+    hi = spans.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (spans[mid].endM <= s) lo = mid + 1
+    else hi = mid
+  }
+  if (lo < spans.length && spans[lo].startM <= s) return spans[lo]
+}
+
 // Index subsegments so both the terrain cut and roadside clearance use the
 // same nearest position even where the road crosses a grid cell diagonally.
 export function roadIndex(c: Course) {
@@ -170,7 +197,7 @@ export function roadIndex(c: Course) {
 }
 export type RoadIndex = ReturnType<typeof roadIndex>
 
-export function gradeTerrain(tile: Terrain, nearest: RoadIndex): Terrain {
+export function gradeTerrain(tile: Terrain, nearest: RoadIndex, env?: Environment): Terrain {
   const heights = tile.heights.map((h, i) => {
     const r = nearest(
       tile.x + (i % tile.cols) * tile.step,
@@ -178,6 +205,13 @@ export function gradeTerrain(tile: Terrain, nearest: RoadIndex): Terrain {
     )
     const f = clamp((r.edge - 1.05 * tile.step) / Math.max(5, tile.step * 1.5), 0, 1)
     if (f === 1) return h
+    // Keep rivers and underpasses below the deck. A short transition
+    // at the abutments joins the road bed to the native bank elevation.
+    const bridge = bridgeAt(env, r.s)
+    if (bridge && h < r.y - 0.16) {
+      const u = clamp(Math.min(r.s - bridge.startM, bridge.endM - r.s) / 6, 0, 1)
+      return h + (r.y - 0.16 - h) * (1 - u) * (1 - f * f * (3 - 2 * f))
+    }
     // Blend the native terrain into a shallow bed below the ride surface.
     return r.y - 0.16 + (h - r.y + 0.16) * f * f * (3 - 2 * f)
   })

@@ -149,7 +149,13 @@ export function section(c: Course, s: number) {
 
 // Markings use the same triangles and depth as the surface. vMapUv is measured
 // in metres across and along the road. Keep the origin local on long courses.
-export function roadSurface(c: Course, start: number, end: number, step = 2) {
+export function roadSurface(
+  c: Course,
+  start: number,
+  end: number,
+  step: number,
+  weather: T.Vector4,
+) {
   const geometry = new T.BufferGeometry()
   const positions: number[] = [],
     uv: number[] = [],
@@ -178,6 +184,7 @@ export function roadSurface(c: Course, start: number, end: number, step = 2) {
     side: T.DoubleSide,
   })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.weather = { value: weather }
     shader.uniforms.aggregate = { value: earth }
     shader.vertexShader =
       'attribute vec2 profile; varying vec2 roadProfile;\n' +
@@ -186,7 +193,7 @@ export function roadSurface(c: Course, start: number, end: number, step = 2) {
         '#include <uv_vertex>\nroadProfile=profile;',
       )
     shader.fragmentShader =
-      'uniform sampler2D aggregate; varying vec2 roadProfile;\n' +
+      'uniform vec4 weather; uniform sampler2D aggregate; varying vec2 roadProfile;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -208,6 +215,7 @@ export function roadSurface(c: Course, start: number, end: number, step = 2) {
  vec3 gravel=vec3(1.25,.89,.56)*(.14+.95*grit+.3*grain-.036*polish);
  vec3 base=mix(tar,gravel,max(roadProfile.y,dust*.83));
 
+ base*=1.-weather.z*.43;
  // Fade paint once the projected line is smaller than a pixel.
  float aa=max(.005,fwidth(p.x));
  float stripe=1.-smoothstep(.055-aa,.055+aa,abs(edge-.245));
@@ -217,6 +225,20 @@ export function roadSurface(c: Course, start: number, end: number, step = 2) {
  base=mix(base,vec3(.97,.96,.86),stripe*wear*step(1.75,w));
  diffuseColor.rgb=mix(base,vec3(1.,.64,.12),middle*wear);
  `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+ if(weather.z>0.){
+   // Wet aggregate reflects more sky at grazing angles. Stretch the broken
+   // sheen along the wheel tracks without a second reflection pass.
+   float film=texture2D(aggregate,p*vec2(.37,.075)).g;
+   float coverage=smoothstep(.065,.245,film+.055*polish-.18*grain);
+   float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+   float sheen=weather.z*(.15+.55*coverage+.12*polish)*(1.-dust)*(1.-.89*roadProfile.y);
+   outgoingLight=mix(outgoingLight,vec3(.37,.45,.54),sheen*pow(grazing,3.));
+ }
+ #include <opaque_fragment>`,
         )
         .replace(
           '#include <specularmap_fragment>',
@@ -543,7 +565,7 @@ function roadside(c: Course) {
   }
 }
 
-export function scenery(c: Course, start: number, end: number) {
+export function scenery(c: Course, start: number, end: number, weather: T.Vector4) {
   const scene = new T.Group(),
     ground = new Batch(),
     rocks = new Outcrops(),
@@ -650,7 +672,13 @@ export function scenery(c: Course, start: number, end: number) {
   }
   const stones = rocks.mesh()
   stones.userData.range = 160
-  scene.add(meadow(ground), roadSurface(c, start, end), grove.build(), stones, fence.mesh())
+  scene.add(
+    meadow(ground),
+    roadSurface(c, start, end, 2, weather),
+    grove.build(),
+    stones,
+    fence.mesh(),
+  )
   scene.traverse((node) => {
     if (node instanceof T.Mesh) atmosphere(node.material)
   })

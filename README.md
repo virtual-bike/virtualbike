@@ -1,6 +1,6 @@
 # VirtualBike
 
-Ride a GPX track, a Ride with GPS route, or a community-built world in a browser. The local prototype includes a power simulator, Bluetooth FTMS trainer support, four camera views, a route map, an elevation profile, local ride history, and FIT export.
+Ride a GPX track, a Ride with GPS route, or a community-built world in a browser. The local prototype includes a power simulator, Bluetooth FTMS trainer support, four camera views, adjustable weather, a route map, an elevation profile, local ride history, and FIT export.
 
 ![Lake Aurora in VirtualBike](docs/ride.png)
 
@@ -22,6 +22,7 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 | Up / Down | Adjust simulated power in 10 W steps |
 | C or camera button | Cycle through chase, first person, wide and side views |
 | F | Cycle camera filters without pausing |
+| W or weather menu | Switch weather during a ride |
 | Flag | Finish and save the ride |
 | History | Reopen a summary, download FIT, or upload to Strava |
 
@@ -40,6 +41,12 @@ Open **Settings → Graphics**. Opening Settings pauses your ride. Save your sel
 Adaptive lowers the 3D resolution during sustained slowdowns and restores it gradually. Power saver also skips light scattering and screen-space contact shading. Try it on battery or an integrated GPU. High detail keeps a fixed resolution for the current window and is intended for faster GPUs. Actual frame rates depend on the route and device.
 
 The nearest [trees](docs/trees.md) use 3D models, with up to eight in full detail or four in Power saver outside transitions. Grass, ferns and flowers use instanced geometry. The side camera shows the full [rider](tools/rider/README.md) and bicycle. Other views share their vertices with simplified meshes. The renderer reuses the scene depth for lighting and skips unchanged frames when stopped.
+
+### Weather
+
+Use the weather menu beside the camera button or press **W** to cycle through **Clear**, **Overcast**, **Light rain**, **Rain** and **Fog**. The light, visibility and wet road surface change gradually. Rain streaks move in 3D and disappear behind closer objects. Power saver draws half as many drops. Weather only affects the view. It leaves trainer resistance, simulated speed, elevation and FIT data unchanged.
+
+The browser remembers manual selections. Open [Lake Aurora in light rain](http://127.0.0.1:5173/?weather=light-rain) to try a temporary override. Links accept `clear`, `overcast`, `light-rain`, `rain` and `fog` on any course.
 
 ### Camera filters
 
@@ -91,11 +98,18 @@ Open **Routes** or click the course name.
 
 Direct GPX and Ride with GPS imports use the track geometry and filtered elevation. The mountains, water, vegetation, roadside terrain, and minimap contours are illustrative. Elevation gain can differ from the source because sampling and smoothing differ. Tight switchbacks, bridges, intersections, and route sections that overlap can have visible clipping.
 
-### Rebuild a real stretch of Lake Washington Boulevard
+### Ride Lake Washington
 
-The [Seattle builder](tools/geo/README.md) converts part of a GPX track or Ride with GPS route into a separate world. Its example uses the section beginning 9.78 km into route 42329875. Ride 3.68 km along the lake and up S Juneau Street for about 51 m of ascent. After building, open [Lake Washington Boulevard](http://127.0.0.1:5173/?world=lake-washington) or select it under **Routes**. **Lake Washington Loop** still imports the entire track with generated scenery.
+The [Seattle map builder](tools/geo/README.md) creates two local worlds from Ride with GPS route 42329875. After building, choose the entry marked **Local 3D terrain** under **Routes** or open one of these links.
 
-The tool samples the road from a 1 m USGS elevation model. The browser streams a 4 m terrain grid, mapped shorelines, individual tree locations, street centerlines and building footprints. The renderer fits [six building styles](docs/buildings.md) to those footprints. Tree species, building heights, roofs, facades, road markings and the distant skyline are artistic approximations. The Seattle provider covers a limited area. Other regions can use the [same format](docs/world-format.md#geographic-environments) with their own data providers. The map and its cache stay local. Check the [source terms](tools/geo/README.md#data-provenance-and-reuse) before sharing a generated world.
+| World | Ride |
+| --- | --- |
+| [Lake Washington Loop](http://127.0.0.1:5173/?world=lake-washington-loop) · [Light rain](http://127.0.0.1:5173/?world=lake-washington-loop&weather=light-rain) | One lap of about 77.36 km with 588 m of ascent and 804 terrain tiles. Try the lakefront around 10.5 km, Juanita Drive around 53 km and Montlake Bridge around 76.4 km. |
+| [Lake Washington Boulevard](http://127.0.0.1:5173/?world=lake-washington) | A 3.68 km sample beginning 9.78 km into the original track, with about 51 m of climbing up to S Juneau Street. |
+
+The loop uses USGS elevation, King County tree and shoreline data, and road and building geometry from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The browser streams nearby 320 m tiles with a 4 m terrain grid. Road elevations come from a 1 m ground model with smoothing and interpolation across gaps and bridge approaches. Lap closure and corner smoothing shorten the raw track slightly. Bridge decks, street names, building heights, [facades](docs/buildings.md), tree species and the skyline are approximate. The **Ride with GPS** entry still loads the source track with generated scenery.
+
+Generated worlds and caches stay local. Review the [source terms](tools/geo/README.md#data-provenance-and-reuse) before sharing any map. Other regions can use the [same world format](docs/world-format.md#geographic-environments) with their own data sources.
 
 ### Make a world
 

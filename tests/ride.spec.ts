@@ -64,7 +64,8 @@ test('preview a geographic world without moving the ride or changing its start',
   const environment = {
     kind: 'geographic',
     waterLevelM: -2,
-    attribution: 'Test data',
+    attribution: '© OpenStreetMap contributors',
+    bridges: [{ startM: 90, endM: 150 }],
     tiles: [{ path: 'terrain/test.json', positionM: [0, 0, -100], radiusM: 200 }],
     roadNames: [
       { startM: 0, name: 'Lakeside' },
@@ -128,6 +129,7 @@ test('preview a geographic world without moving the ride or changing its start',
   const tile = page.waitForResponse('**/terrain/test.json')
   await page.getByText('Local world').click()
   await tile
+  await expect(page.locator('#mapCredit')).toBeVisible()
   await expect(page.locator('#street')).toHaveText('Lakeside')
   await page.locator('#preview').fill('115')
   await expect(page.locator('#street')).toHaveText('Hill Street')
@@ -200,5 +202,33 @@ test('camera filters work during a ride and persist without float render targets
   await page.locator('#close').click()
   await page.keyboard.press('f')
   await expect(page.locator('#toast')).toHaveText('Cinema filter')
+  expect(errors).toEqual([])
+})
+
+test('weather changes during a ride and persists separately from a link override', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.goto('/')
+  const weather = page.getByRole('combobox', { name: 'Weather' })
+  await expect(weather).toHaveValue('clear')
+  await page.locator('#toggle').click()
+  await weather.selectOption('light-rain')
+  await expect(page.locator('#conditions')).toHaveText('Light rain')
+  await expect(page.locator('#time')).not.toHaveText('00:00', { timeout: 30000 })
+  await page.keyboard.press('w')
+  await expect(weather).toHaveValue('rain')
+  await expect(page.locator('#toggle')).toContainText('Pause')
+  await expect(page.locator('#watts')).toHaveText('180')
+  await page.goto('/?weather=fog')
+  await expect(weather).toHaveValue('fog')
+  await page.goto('/')
+  await expect(weather).toHaveValue('rain')
+  await weather.selectOption('clear')
+  await expect(page.locator('#conditions')).toHaveText('Clear')
   expect(errors).toEqual([])
 })

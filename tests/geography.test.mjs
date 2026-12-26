@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { localWorlds } from '../server/worlds.mjs'
 import {
   parseEnvironment,
+  bridgeAt,
   parseTerrain,
   gradeTerrain,
   elevation,
@@ -97,5 +98,19 @@ test('local world library ignores incomplete builds and rejects private paths an
     '/../demo/world.json',
   ]) {
     assert.equal(await run(path), false)
+  }
+})
+
+test('bridge spans keep lower terrain below the road and reject reversed or overlapping spans', () => {
+  const span = { startM: 80, endM: 120 }
+  const env = parseEnvironment({ ...environment, bridges: [span] })
+  assert.equal(bridgeAt(env, 79), undefined)
+  assert.equal(bridgeAt(env, 80), span)
+  assert.equal(bridgeAt(env, 120), undefined)
+  const road = () => ({ edge: -3, s: 100, y: 16 })
+  assert.equal(gradeTerrain(terrain, road, env).heights[0], 1)
+  assert.equal(gradeTerrain(terrain, road).heights[0], 15.84)
+  for (const bridges of [[span, span], [{ startM: 2, endM: 1 }], [{}], [{ startM: -1, endM: 1 }]]) {
+    assert.throws(() => parseEnvironment({ ...environment, bridges }))
   }
 })

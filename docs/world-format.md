@@ -82,12 +82,15 @@ A builder can supply map features separately from the rideable road network. Add
     "waterLevelM": 2,
     "attribution": "Example survey",
     "roadNames": [{"startM": 0, "name": "Lake Road"}],
+    "bridges": [{"startM": 20, "endM": 60}],
     "tiles": [{"path": "terrain/0.json", "positionM": [0, 0, 0], "radiusM": 226.3}]
   }
 }
 ```
 
 Each reference locates a tile by its center and horizontal bounding radius for streaming. Coordinates **inside** the tile are already in world meters. Do not add the tile center to them. Use distinct JSON paths for up to 10,000 tiles. The optional `roadNames` entries are ordered by increasing ride distance in meters from the start, including elevation change. Use these labels only when the distances apply to every route in that world.
+
+An optional `bridges` array marks deck intervals in the same distance units. Each interval includes `startM` and excludes `endM`. Supply up to 10,000 non-overlapping intervals in ascending order with `0 ≤ startM < endM`. The renderer replaces roadside planting with a curb and guardrail and preserves lower terrain under each deck. Set the road elevation to the deck height in `roads.json`. These spans affect scenery only and must apply to all routes in the world.
 
 A minimal grid with optional features looks like this. Real worlds should cover the whole road corridor, preferably with at least 265 m of surrounding terrain.
 

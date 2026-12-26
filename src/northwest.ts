@@ -2,7 +2,14 @@ import { buildings } from './buildings.ts'
 import { Surface } from './surface.ts'
 import * as T from 'three'
 import { clamp, type Course } from './world.ts'
-import { gradeTerrain, elevation, type Terrain, type RoadIndex } from './geography.ts'
+import {
+  bridgeAt,
+  type Environment,
+  gradeTerrain,
+  elevation,
+  type Terrain,
+  type RoadIndex,
+} from './geography.ts'
 import { roadSurface, createGrove, section, atmosphere } from './landscape.ts'
 
 const textures = new Map<string, T.Texture>()
@@ -169,8 +176,9 @@ function streets(t: Terrain, nearest: RoadIndex) {
   return surface.mesh(texture('asphalt_01.jpg'))
 }
 
-export function buildTerrain(raw: Terrain, nearest: RoadIndex, level: number) {
-  const t = gradeTerrain(raw, nearest)
+export function buildTerrain(raw: Terrain, nearest: RoadIndex, env: Environment) {
+  const level = env.waterLevelM
+  const t = gradeTerrain(raw, nearest, env)
   const group = new T.Group(),
     grove = createGrove(),
     maples = new Surface()
@@ -239,9 +247,51 @@ export function buildTerrain(raw: Terrain, nearest: RoadIndex, level: number) {
   return blended(group)
 }
 
-export function geoRoad(c: Course, start: number, end: number) {
+// A continuous curb and painted steel rail share a single shadow-casting
+// mesh per chunk. Use course distance for the spacing across chunk seams.
+type Section = ReturnType<typeof section>
+const concrete = new T.Color('#a5a39b'),
+  steel = new T.Color('#456367'),
+  highlight = new T.Color('#809697')
+function bridgeSide(deck: Surface, a: Section, b: Section, side: number) {
+  const point = (p: Section, d: number, y: number) => p.pos(side * (p.w + d), y)
+  function beam(x: number, w: number, y: number, h: number, color: T.Color, top = color) {
+    const at = (p: Section) => [
+      point(p, x, y),
+      point(p, x, y + h),
+      point(p, x + w, y + h),
+      point(p, x + w, y),
+    ]
+    const u = at(a),
+      v = at(b)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      deck.quad(u[i], u[j], v[j], v[i], i === 1 ? top : color)
+    }
+  }
+  beam(-a.w, a.w + 1.05, -0.62, 0.59, concrete)
+  beam(0.04, 0.97, -0.03, 0.17, concrete)
+  beam(0.74, 0.14, 1.19, 0.095, steel, highlight)
+  for (const y of [0.38, 0.65, 0.92]) beam(0.78, 0.055, y, 0.047, steel, highlight)
+  if (a.s % 2 === 0) {
+    const corners = [
+      [0.73, 0],
+      [0.89, 0],
+      [0.89, 0.15],
+      [0.73, 0.15],
+    ].map(([d, t]) => point(a, d, 0.14).lerp(point(b, d, 0.14), t))
+    const up = new T.Vector3(0, 1.05, 0)
+    corners.forEach((p, i) => {
+      const q = corners[(i + 1) % 4]
+      deck.quad(p, q, q.clone().add(up), p.clone().add(up), steel)
+    })
+  }
+}
+
+export function geoRoad(c: Course, start: number, end: number, weather: T.Vector4) {
   const group = new T.Group(),
     shoulder = new Surface(),
+    deck = new Surface(),
     grove = createGrove()
   const stone = new T.Color('#fff1c7'),
     verge = new T.Color('#aeca85'),
@@ -250,6 +300,10 @@ export function geoRoad(c: Course, start: number, end: number) {
   for (let s = start + 1; ; s++) {
     const b = section(c, Math.min(s, end))
     for (const side of [-1, 1]) {
+      if (bridgeAt(c.environment, (a.s + b.s) * 0.5)) {
+        bridgeSide(deck, a, b, side)
+        continue
+      }
       const at = (p: typeof a, d: number, h: number) => p.pos((p.w + d) * side, h)
       shoulder.quad(
         at(a, 0, -0.004),
@@ -275,8 +329,13 @@ export function geoRoad(c: Course, start: number, end: number) {
     if (s >= end) break
     a = b
   }
+  if (deck.pos.length) {
+    const mesh = deck.mesh()
+    mesh.castShadow = true
+    group.add(mesh)
+  }
   group.add(
-    roadSurface(c, start, end, 1),
+    roadSurface(c, start, end, 1, weather),
     shoulder.mesh(texture('grass_ground.jpg')),
     grass.mesh(texture('northwest/leafy-grass.jpg')),
     grove.build(),

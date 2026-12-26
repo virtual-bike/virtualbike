@@ -332,6 +332,43 @@ label svg,
   bottom: 132px;
   gap: 9px;
 }
+.weather {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 44px;
+  gap: 8px;
+  padding: 0 12px;
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 12px;
+}
+.weather:focus-within {
+  outline: 2px solid var(--acid);
+}
+#weather {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#weatherIcon {
+  display: flex;
+  color: var(--acid);
+}
+.weather > svg {
+  width: 15px;
+}
+#mapCredit {
+  font-size: 10px;
+  line-height: 18px;
+  margin-left: 8px;
+  color: var(--mute);
+}
+.mini:has(#mapCredit:not([hidden])) #street {
+  bottom: 24px;
+}
 .views button,
 #end {
   width: 44px;
@@ -688,6 +725,21 @@ input[type='checkbox'] {
     bottom: auto;
     top: 100px;
   }
+  .mini:has(#mapCredit:not([hidden])) {
+    width: 164px;
+  }
+  main:has(#mapCredit:not([hidden])) .views {
+    top: 136px;
+  }
+  .weather {
+    padding: 0;
+    justify-content: center;
+  }
+  #conditions,
+  .weather > svg {
+    display: none;
+  }
+  .weather,
   .views button {
     height: 35px;
     width: 35px;

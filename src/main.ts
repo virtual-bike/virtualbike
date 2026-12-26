@@ -6,6 +6,11 @@ import {
   Bluetooth,
   Camera,
   Check,
+  Sun,
+  Cloud,
+  CloudDrizzle,
+  CloudRain,
+  CloudFog,
   ChevronDown,
   ChevronRight,
   Download,
@@ -29,6 +34,7 @@ import {
 } from 'lucide'
 import { alpine, clamp, geo, parseGPX, sample, type Choice, type Course } from './world.ts'
 import { qualitySetting } from './quality.ts'
+import { conditions, forecasts, readWeather, type Weather } from './weather.ts'
 import { looks, readLook } from './film.ts'
 import { createScene } from './scene.ts'
 import { api, hub, localWorld, ridge, installed, library } from './load.ts'
@@ -45,6 +51,11 @@ const icons = () =>
       Bluetooth,
       Camera,
       Check,
+      Sun,
+      Cloud,
+      CloudDrizzle,
+      CloudRain,
+      CloudFog,
       ChevronDown,
       ChevronRight,
       Download,
@@ -121,7 +132,29 @@ modal.onclose = () => {
 modal.onclick = (e) => {
   if (e.target === modal && e.clientX < modal.getBoundingClientRect().left) modal.close()
 }
-const scene = createScene($('scene'), toast)
+const weather = $<HTMLSelectElement>('weather')
+const initialWeather = readWeather(
+  new URLSearchParams(location.search).get('weather') ?? localStorage.getItem('weather'),
+)
+const scene = createScene($('scene'), toast, initialWeather)
+for (const key of conditions) weather.add(new Option(forecasts[key].label, key))
+function showWeather(name: Weather) {
+  weather.value = name
+  const { label, icon } = forecasts[name]
+  text('conditions', label)
+  $('weatherIcon').innerHTML = `<i data-lucide="${icon}"></i>`
+  icons()
+}
+showWeather(initialWeather)
+function changeWeather(name: Weather) {
+  showWeather(name)
+  scene.setWeather(name)
+  localStorage.setItem('weather', name)
+}
+weather.onchange = () => {
+  changeWeather(readWeather(weather.value))
+  weather.blur()
+}
 let course: Course = alpine(),
   ride = new Ride(course),
   running = false,
@@ -192,6 +225,7 @@ function buttons() {
 function setCourse(c: Course) {
   scene.reset(c)
   course = c
+  $('mapCredit').hidden = !c.environment?.attribution.includes('OpenStreetMap')
   at = 0
   preview.max = String(Math.ceil(course.length))
   preview.value = '0'
@@ -262,6 +296,11 @@ on('camera', () =>
 on('rideNav', () => modal.close())
 window.addEventListener('keydown', (e) => {
   if (modal.open || e.altKey || e.metaKey || e.ctrlKey) return
+  if (e.code === 'KeyW' && !e.repeat) {
+    changeWeather(conditions[(weather.selectedIndex + 1) % conditions.length])
+    toast(weather.selectedOptions[0].text)
+  }
+  if (e.target === weather) return
   if (e.code === 'Space') {
     e.preventDefault()
     if (!e.repeat) toggle()
@@ -332,7 +371,12 @@ function routes() {
     'Routes',
     '<div id="installed"></div>' +
       entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Fictional alpine coast') +
-      entry('lake', 'route', 'Lake Washington Loop', '77.6 km · Ride with GPS') +
+      entry(
+        'lake',
+        'route',
+        'Lake Washington Loop',
+        '77.6 km · Ride with GPS · Generated scenery',
+      ) +
       entry('ridge', 'map', 'Pine Ridge', '3 routes · Sample world') +
       `<hr><label for="rw">Ride with GPS</label><div class="field"><input id="rw" placeholder="Route URL or ID"><button id="rwLoad">Import</button></div>
  <label for="hf">Hugging Face dataset</label><div class="field"><input id="hf" placeholder="owner/world or dataset URL"><button id="hfLoad">Load</button></div>
@@ -347,13 +391,20 @@ function routes() {
   void library()
     .then((items) => {
       if (!list.isConnected) return
+      items.sort(
+        (a, b) => Number(b.id === 'lake-washington-loop') - Number(a.id === 'lake-washington-loop'),
+      )
       list.innerHTML = items
         .map((item, i) =>
           entry(
             'world' + i,
             'map',
             item.name,
-            item.geographic ? 'Local · 3D terrain' : 'Local world',
+            item.id === 'lake-washington-loop'
+              ? 'Full loop · Local 3D terrain'
+              : item.geographic
+                ? 'Local · 3D terrain'
+                : 'Local world',
           ),
         )
         .join('')
@@ -523,7 +574,7 @@ function settings() {
  ${looks.map((name) => `<option>${name}</option>`).join('')}
  </select></div>
  <small>Press F on the road to compare filters without pausing.</small>
- <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>C · Cycle camera views</p><hr>
+ <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const quality = $<HTMLSelectElement>('quality')

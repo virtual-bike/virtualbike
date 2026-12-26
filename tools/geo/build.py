@@ -163,38 +163,55 @@ def road_names(samples, streets):
         pretty = " ".join(
             w.title() if w not in {"NE", "NW", "SE", "SW"} else w for w in name.split()
         )
+        if not name.isupper():
+            pretty = name
         if not changes or changes[-1]["name"] != pretty:
             changes.append({"startM": round(float(s[run[0]]), 1), "name": pretty})
     return changes
 
 
 def populate(tiles, db, bounds, origin, samples, lake):
+    footprints = (
+        (shape, None)
+        for f in db.features(BUILDINGS, bounds, "OBJECTID")
+        for shape in parts(polygon(f, origin), shp.Polygon)
+    )
+    named = [
+        (f["attributes"]["ONSTREET"], shp.LineString((np.array(path) - origin) * [1, -1]))
+        for f in db.features(STREETS, bounds, "ONSTREET", "STATUS='INSVC'")
+        for path in f["geometry"]["paths"]
+    ]
+    shoulder = shp.LineString(samples[:, [1, 3]]).buffer(WIDTH / 2 + 2)
+    add_features(
+        tiles, origin, shoulder, lake, footprints, [line for _, line in named], db.trees(bounds)
+    )
+    return road_names(samples, named)
+
+
+def add_features(tiles, origin, shoulder, lake, footprints, roads, canopy):
+    """Assign whole buildings and trees by center, clip streets at tile edges."""
+
     def tile(x, z):
         return tiles.get((math.floor(x / SIZE) * SIZE, math.floor(z / SIZE) * SIZE))
 
-    shoulder = shp.LineString(samples[:, [1, 3]]).buffer(WIDTH / 2 + 2)
     shp.prepare(shoulder)
     buildings = []
-    for feature in db.features(BUILDINGS, bounds, "OBJECTID"):
-        for shape in parts(polygon(feature, origin), shp.Polygon):
-            if shape.area < 14 or shoulder.intersects(shape):
-                continue
-            c = shape.centroid
-            entry = tile(c.x, c.y)
-            if entry:
-                # These are footprint polygons. Estimate stories, never treat them as measured.
-                h = 3.6 if shape.area < 85 else 6.3 if shape.area < 360 else 9.4
-                entry["buildings"].append({"ring": ring(shape.simplify(0.5)), "height": h})
-                buildings.append(shape)
+    for shape, height in footprints:
+        if shape.area < 14 or shoulder.intersects(shape):
+            continue
+        c = shape.centroid
+        entry = tile(c.x, c.y)
+        if entry:
+            h = height or (3.6 if shape.area < 85 else 6.3 if shape.area < 360 else 9.4)
+            entry["buildings"].append({"ring": ring(shape.simplify(0.5)), "height": h})
+            buildings.append(shape)
 
     streets = []
-    named = []
-    for feature in db.features(STREETS, bounds, "ONSTREET", "STATUS='INSVC'"):
-        for path in feature["geometry"]["paths"]:
-            street = shp.LineString((np.array(path) - origin) * [1, -1])
-            named.append((feature["attributes"]["ONSTREET"], street))
-            street = street.simplify(0.5).difference(shoulder)
-            streets.extend(parts(street, shp.LineString))
+    for street in roads:
+        street = street.simplify(0.5)
+        if shoulder.intersects(street):
+            street = street.difference(shoulder)
+        streets.extend(parts(street, shp.LineString))
     index = shp.STRtree(streets)
     for (x, z), entry in tiles.items():
         square = shp.box(x, z, x + SIZE, z + SIZE)
@@ -204,7 +221,7 @@ def populate(tiles, db, bounds, origin, samples, lake):
                     entry["streets"].append(np.asarray(line.coords).round(2).tolist())
 
     trees = []
-    for f in db.trees(bounds):
+    for f in canopy:
         attr, p = f["attributes"], f["geometry"]
         h = round(attr["Height"] * 0.3048, 1)
         if h < 2.5 or h > 90:
@@ -216,7 +233,7 @@ def populate(tiles, db, bounds, origin, samples, lake):
             tree.append("deciduous" if intensity < 120 else "conifer")
         trees.append(tree)
     if not trees:
-        return road_names(samples, named)
+        return
     points = shp.points([t[:2] for t in trees])
     exclude = shp.intersects(shoulder, points) | shp.intersects(lake, points)
     for features, margin in [(buildings, 0.5), (streets, 2.8)]:
@@ -226,7 +243,6 @@ def populate(tiles, db, bounds, origin, samples, lake):
         entry = tile(*tree[:2])
         if entry and not hidden:
             entry["trees"].append(tree)
-    return road_names(samples, named)
 
 
 def build(db, points, start, length, output, name, route_source):
@@ -263,7 +279,37 @@ def build(db, points, start, length, output, name, route_source):
         write_json(output / path, data)
         refs.append({"path": path, "positionM": [x + SIZE // 2, 0, z + SIZE // 2], "radiusM": 300})
     write_json(output / "roads.json", roads)
-    credits = [
+    credits = geographic_credits(route_source)
+    credits.append(
+        {
+            "author": "City of Seattle · Building Outlines 2023 and Seattle Streets",
+            "files": ["world.json", "terrain/*"],
+            "license": "No accuracy warranty. Review dataset terms before redistribution.",
+            "source": "https://data.seattle.gov/",
+            "datasets": [
+                "https://www.arcgis.com/home/item.html?id=1ea2f226716e417e8a554476f4337c51",
+                "https://www.arcgis.com/home/item.html?id=f91318f1cc43489fb0e7aca2fde22899",
+            ],
+        }
+    )
+    save_manifest(output, name, lon, lat, refs, level, labels, credits, "City of Seattle")
+    dy = np.diff(samples[:, 2])
+    grades = dy * 100 / np.diff(samples[:, 0])
+    print(
+        f"{output}: {samples[-1, 0]:.1f} m, {dy[dy > 0].sum():.1f} m gain, "
+        f"grades {grades.min():.1f} to {grades.max():.1f}%, lake {level:.2f} m, {len(tiles)} tiles"
+    )
+    for field in ["trees", "streets", "buildings", "water"]:
+        print(
+            field,
+            sum(len(t[field]) for t in tiles.values()),
+            "max/tile",
+            max(len(t[field]) for t in tiles.values()),
+        )
+
+
+def geographic_credits(route_source):
+    return [
         {
             "author": "Route author",
             "files": ["world.json", "roads.json"],
@@ -286,17 +332,12 @@ def build(db, points, start, length, output, name, route_source):
                 "https://www.arcgis.com/home/item.html?id=2a4c8808713946d8ac22e9b7b27b284f",
             ],
         },
-        {
-            "author": "City of Seattle · Building Outlines 2023 and Seattle Streets",
-            "files": ["world.json", "terrain/*"],
-            "license": "No accuracy warranty. Review dataset terms before redistribution.",
-            "source": "https://data.seattle.gov/",
-            "datasets": [
-                "https://www.arcgis.com/home/item.html?id=1ea2f226716e417e8a554476f4337c51",
-                "https://www.arcgis.com/home/item.html?id=f91318f1cc43489fb0e7aca2fde22899",
-            ],
-        },
     ]
+
+
+def save_manifest(
+    output, name, lon, lat, refs, level, labels, credits, source, bridges=None, edges=("road",)
+):
     manifest = {
         "formatVersion": "0.1",
         "id": output.name,
@@ -308,7 +349,13 @@ def build(db, points, start, length, output, name, route_source):
             "heightM": 0,
             "verticalDatum": "NAVD88",
         },
-        "routes": [{"id": "outbound", "name": name, "steps": [{"edge": "road", "reverse": False}]}],
+        "routes": [
+            {
+                "id": "outbound",
+                "name": name,
+                "steps": [{"edge": key, "reverse": False} for key in edges],
+            }
+        ],
         "tiles": [],
         "credits": credits,
         "environment": {
@@ -316,23 +363,12 @@ def build(db, points, start, length, output, name, route_source):
             "waterLevelM": level,
             "tiles": refs,
             "roadNames": labels,
-            "attribution": "USGS 3DEP · King County · City of Seattle",
+            "attribution": "USGS 3DEP · King County · " + source,
         },
     }
+    if bridges:
+        manifest["environment"]["bridges"] = bridges
     write_json(output / "world.json", manifest)
-    dy = np.diff(samples[:, 2])
-    grades = dy * 100 / np.diff(samples[:, 0])
-    print(
-        f"{output}: {samples[-1, 0]:.1f} m, {dy[dy > 0].sum():.1f} m gain, "
-        f"grades {grades.min():.1f} to {grades.max():.1f}%, lake {level:.2f} m, {len(tiles)} tiles"
-    )
-    for field in ["trees", "streets", "buildings", "water"]:
-        print(
-            field,
-            sum(len(t[field]) for t in tiles.values()),
-            "max/tile",
-            max(len(t[field]) for t in tiles.values()),
-        )
 
 
 def main():

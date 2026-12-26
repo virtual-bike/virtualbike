@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { horizon, scenery } from './landscape.ts'
 import { parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
 import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
+import { precipitation, weatherState, readWeather, type Weather } from './weather.ts'
 import { optics } from './optics.ts'
 import type { Look } from './film.ts'
 import { FrameBudget, qualitySetting, type Quality } from './quality.ts'
@@ -54,13 +55,19 @@ async function tileMesh(c: Course, t: Tile) {
   mesh.position.set(...t.positionM)
   return mesh
 }
-export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void) {
+export function createScene(
+  canvas: HTMLCanvasElement,
+  warn: (s: string) => void,
+  initialWeather = readWeather(localStorage.getItem('weather')),
+) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: false,
     powerPreference: 'default',
   })
-  const pipeline = optics(renderer)
+  const weather = weatherState(initialWeather)
+  const rain = precipitation()
+  const pipeline = optics(renderer, weather.values)
   const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
   const sunDir = new T.Vector3()
   renderer.shadowMap.enabled = true
@@ -97,7 +104,8 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias = 0.012
   sun.shadow.bias = -0.00012
-  scene.add(sky, bike.root, new T.HemisphereLight(0xcce5ff, 0xb9aeaa, 1.31), sun, sun.target)
+  const hemi = new T.HemisphereLight(0xcce5ff, 0xb9aeaa, 1.31)
+  scene.add(sky, bike.root, hemi, sun, sun.target, rain.drops)
   scene.fog = new T.FogExp2(0xe4d8bb, 0.0049)
   const chunk = new Map<number, T.Group>(),
     tiles = new Map<Tile, T.Group | null>()
@@ -179,7 +187,7 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
         const bytes = await c.source!(tile.path)
         if (c !== course || !tiles.has(tile)) return
         const raw = parseTerrain(JSON.parse(new TextDecoder().decode(bytes)))
-        obj = buildTerrain(raw, nearest!, c.environment!.waterLevelM)
+        obj = buildTerrain(raw, nearest!, c.environment!)
         geography.set(tile, raw)
         mapRevision++
       } else obj = await tileMesh(c, tile)
@@ -199,8 +207,16 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       dirty = true
     }
   }
+  let idleTime = 0
   function update(s: number, dt: number, rpm: number) {
-    if (!dirty && s === lastDistance && !rpm) return
+    if (!dirty && s === lastDistance && !rpm) {
+      if (!weather.active) return
+      idleTime += dt
+      if (idleTime < 1 / 20 - 0.001) return
+      dt = idleTime
+    }
+    idleTime = 0
+    const speed = dt > 0 ? clamp((s - lastDistance) / dt, 0, 24) : 0
     // Mesh bounds are static between tile loads and chunk changes.
     let refreshVisibility = dirty || Math.abs(s - lastCull) >= 2
     dirty = false
@@ -220,29 +236,30 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
         course,
         key === 0 ? -60 : key * 120,
         (key + 1) * 120 >= course.length ? course.length + 60 : (key + 1) * 120,
+        weather.values,
       )
       scene.add(obj)
       chunk.set(key, obj)
       refreshVisibility = true
     }
-    const queue: { tile: Tile; d: number }[] = []
-    for (const tile of visibleTiles) {
-      const [x, , z] = tile.positionM
-      const d = Math.hypot(x - p.x, z - p.z) - tile.radiusM
-      const range = tile.path.endsWith('.json') ? 240 : 350
-      if (d > range + 100 && tiles.has(tile)) {
-        const obj = tiles.get(tile)
-        if (obj) dispose(obj)
-        tiles.delete(tile)
-        if (geography.delete(tile)) mapRevision++
-      } else if (d < range && !tiles.has(tile) && !pending.has(tile)) queue.push({ tile, d })
-    }
-    queue.sort((a, b) => a.d - b.d)
-    for (const { tile } of queue) {
-      if (loading >= 3) break
-      void stream(course, tile)
-    }
     if (refreshVisibility) {
+      const queue: { tile: Tile; d: number }[] = []
+      for (const tile of visibleTiles) {
+        const [x, , z] = tile.positionM
+        const d = Math.hypot(x - p.x, z - p.z) - tile.radiusM
+        const range = tile.path.endsWith('.json') ? 240 : 350
+        if (d > range + 100 && tiles.has(tile)) {
+          const obj = tiles.get(tile)
+          if (obj) dispose(obj)
+          tiles.delete(tile)
+          if (geography.delete(tile)) mapRevision++
+        } else if (d < range && !tiles.has(tile) && !pending.has(tile)) queue.push({ tile, d })
+      }
+      queue.sort((a, b) => a.d - b.d)
+      for (const { tile } of queue) {
+        if (loading >= 3) break
+        void stream(course, tile)
+      }
       chunk.forEach((obj) => cull(obj, base))
       for (const [t, obj] of tiles) if (obj && geography.has(t)) cull(obj, base)
       lastCull = s
@@ -292,10 +309,19 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
     else sunDir.set(-54, 24, -39)
     sun.position.copy(base).add(sunDir)
     sun.target.position.copy(base)
+    weather.advance(dt)
+    const cloud = weather.values.x
+    sun.intensity = 5.25 * (1 - 0.95 * cloud)
+    hemi.intensity = 1.31 + 1.38 * cloud
+    rain.update(weather.values.w, dt, budget.quality === 'eco', forward, speed)
     pipeline.draw(scene, camera, sunDir)
   }
   return {
     budget,
+    setWeather(name: Weather) {
+      weather.set(name)
+      dirty = true
+    },
     get look() {
       return pipeline.look
     },

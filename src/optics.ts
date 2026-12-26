@@ -48,6 +48,9 @@ void main(){
  gl_FragColor=vec4(light*.125,ray*.095*strength*strength);
 }`
 const resolve = `
+uniform vec4 weather;
+uniform mat3 skyRay;
+uniform sampler2D clouds;
 uniform sampler2D lightBuffer;
 uniform highp sampler3D filmCube;
 vec3 smoothEdge(vec3 center,float d){
@@ -119,6 +122,25 @@ void main(){
  }
  #endif
  vec2 uv=coord-.5;
+ if(weather.x>0.){
+   vec3 dir=normalize(skyRay*vec3(uv*2.,-1.));
+   float distant=smoothstep(105.,260.,d);
+   float veil=1.-exp(-weather.y*min(205.,d)*.01);
+   vec3 mist=vec3(.365,.434,.496)*(1.-.27*weather.w);
+   c=mix(c,vec3(luma(c)),weather.x*(.21+.51*distant));
+   c*=mix(vec3(1.),vec3(.84,.94,1.02),weather.x);
+   c=mix(c,mist,veil*(1.-.32*distant));
+   if(distant>0.){
+     // Project a continuous cloud deck above both panoramas. Let the
+     // photographic shoreline and mountain silhouettes show through.
+     vec2 p=dir.xz/(.18+max(0.,dir.y));
+     float n=.52*textureLod(clouds,p*.037,0.).r+.31*textureLod(clouds,p*.112,0.).r
+       +.17*textureLod(clouds,p*.29,0.).r;
+     vec3 deck=mist*(1.48+.64*(n-.5)-.48*dir.y);
+     float cover=smoothstep(.0,.21,dir.y);
+     c=mix(c,deck,distant*weather.x*mix(.12,1.,cover));
+   }
+ }
  if(!classic){
    c*=cinema?1.05-.64*dot(uv,uv):1.02-.23*dot(uv,uv);
    vec3 shaped=sqrt(c/(c+${shaper}));
@@ -140,7 +162,18 @@ void main(){
  #include <colorspace_fragment>
 }`
 
-export function optics(renderer: T.WebGLRenderer) {
+export function optics(renderer: T.WebGLRenderer, weather: T.Vector4) {
+  const noise = new Uint8Array(128 * 128)
+  let seed = 405
+  for (let i = 0; i < noise.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    noise[i] = seed >>> 24
+  }
+  const clouds = new T.DataTexture(noise, 128, 128, T.RedFormat)
+  clouds.wrapS = clouds.wrapT = T.RepeatWrapping
+  clouds.minFilter = clouds.magFilter = T.LinearFilter
+  clouds.needsUpdate = true
+  const skyRay = new T.Matrix3()
   // Packed HDR retains bright reflections at four bytes per pixel, the
   // same storage as RGBA8. WebGL 2 without float targets keeps sRGB8.
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
@@ -167,6 +200,9 @@ export function optics(renderer: T.WebGLRenderer) {
     return texture
   }
   const uniforms = {
+    weather: { value: weather },
+    clouds: { value: clouds },
+    skyRay: { value: skyRay },
     classic: { value: look === 'Classic' },
     cinema: { value: look === 'Cinema' },
     filmCube: { value: cube(look) },
@@ -220,11 +256,17 @@ export function optics(renderer: T.WebGLRenderer) {
       clip.set(camera.near, 1 - camera.near / camera.far)
       renderer.setRenderTarget(frame)
       renderer.render(scene, camera)
+      skyRay.setFromMatrix4(camera.matrixWorld)
+      const projection = camera.projectionMatrix.elements
+      for (let i = 0; i < 3; i++) {
+        skyRay.elements[i] /= projection[0]
+        skyRay.elements[i + 3] /= projection[5]
+      }
       if (!economy) {
         sun.copy(direction).add(camera.position).applyMatrix4(camera.matrixWorldInverse)
         if (sun.z < -0.01) {
           sun.applyMatrix4(camera.projectionMatrix)
-          sun.set(0.5 * sun.x + 0.5, 0.5 * sun.y + 0.5, 1)
+          sun.set(0.5 * sun.x + 0.5, 0.5 * sun.y + 0.5, 1 - weather.x)
         } else sun.set(0, 0, 0)
         renderer.setRenderTarget(light)
         mesh.material = rays
