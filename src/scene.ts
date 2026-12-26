@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { horizon, scenery } from './landscape.ts'
+import { horizon, scenery, section } from './landscape.ts'
 import { parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
 import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
 import { precipitation, weatherState, readWeather, type Weather } from './weather.ts'
@@ -11,6 +11,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { selectGroundCover } from './planting.ts'
 import { nearTrees } from './trees.ts'
+import { laneOffset, type RideGroup } from './group.ts'
 import { cyclist } from './rider.ts'
 import { sample, direction, clamp, type Course, type Tile } from './world.ts'
 
@@ -90,6 +91,7 @@ export function createScene(
     ktx.dispose()
     dirty = true
   })
+  for (const rider of bike.companions) scene.add(rider.root)
   const sun = new T.DirectionalLight(0xffe1b2, 5.25)
   sun.castShadow = true
   sun.shadow.mapSize.setScalar(budget.shadowSize)
@@ -208,7 +210,11 @@ export function createScene(
     }
   }
   let idleTime = 0
-  function update(s: number, dt: number, rpm: number) {
+  let groupTime = 0
+  function update(s: number, dt: number, rpm: number, group?: RideGroup) {
+    const riderDt = group ? clamp(group.time - groupTime, 0, 0.25) : 0
+    groupTime = group?.time ?? 0
+    if (riderDt && !rpm && s === lastDistance) dirty = true
     if (!dirty && s === lastDistance && !rpm) {
       if (!weather.active) return
       idleTime += dt
@@ -281,6 +287,24 @@ export function createScene(
     )
     bike.root.visible = mode !== 1
     bike.update(dt, rpm, s, mode === 3)
+    for (const [i, r] of bike.companions.entries()) {
+      const other = group?.riders[i]
+      const gap = (other?.distance ?? 0) - s
+      r.root.visible = !!other?.active && gap >= -3.5 && gap < 85
+      if (!other || !r.root.visible) continue
+      const q = sample(course, other.distance)
+      const yaw = direction(course, q.s, 3)
+      const turn = direction(course, q.s + 2, 10) - yaw
+      const lateral = laneOffset(other, q.width, gap, group!.riders)
+      r.root.position.copy(section(course, other.distance).pos(lateral, 0.002))
+      r.root.rotation.set(
+        Math.atan(q.grade / 100),
+        -yaw,
+        -clamp(Math.sin(turn) * 0.5, -0.23, 0.23),
+        'YXZ',
+      )
+      bike.updateCompanion(i, riderDt, other.rpm, q.s)
+    }
     const forward = new T.Vector3(Math.sin(heading), 0, -Math.cos(heading))
     const distance = mode === 1 ? 0 : mode === 2 ? 10.4 : 6.25
     camera.position.copy(bike.root.position).addScaledVector(forward, -distance)
@@ -318,6 +342,9 @@ export function createScene(
   }
   return {
     budget,
+    invalidate() {
+      dirty = true
+    },
     setWeather(name: Weather) {
       weather.set(name)
       dirty = true

@@ -332,6 +332,37 @@ label svg,
   bottom: 132px;
   gap: 9px;
 }
+#gaps {
+  position: absolute;
+  right: 0;
+  bottom: 54px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  white-space: nowrap;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+#paceGap,
+#partners.active,
+#syncNew {
+  color: var(--acid);
+}
+#ghostGap {
+  color: #61d5ff;
+}
+#panel .line button {
+  justify-content: center;
+}
+#partners.active {
+  border-color: #cbff5980;
+}
+#replay,
+#syncNew {
+  width: 100%;
+  justify-content: center;
+}
 .weather {
   display: flex;
   align-items: center;
@@ -730,6 +761,12 @@ input[type='checkbox'] {
   }
   main:has(#mapCredit:not([hidden])) .views {
     top: 136px;
+  }
+  #gaps {
+    bottom: auto;
+    top: 42px;
+    font-size: 11px;
+    padding: 7px;
   }
   .weather {
     padding: 0;

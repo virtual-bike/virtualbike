@@ -19,12 +19,13 @@ export function localApi(port = 5173) {
   const home = config(homedir() + '/.env.local'),
     local = config('.env.local')
   const get = (k) => process.env[k] || local[k] || home[k]
-  const id = get('STRAVA_CLIENT_ID'),
+  let id = get('STRAVA_CLIENT_ID'),
     secret = get('STRAVA_CLIENT_SECRET')
   const key = get('RWGPS_API_KEY'),
     token = get('RWGPS_AUTH_TOKEN')
   const strava = 'https://www.strava.com'
-  let state, account
+  let state, account, refresh
+  const listed = new Map()
   const pending = new Map()
   async function exchange(fields) {
     const response = await fetch(strava + '/oauth/token', {
@@ -33,7 +34,10 @@ export function localApi(port = 5173) {
       signal: AbortSignal.timeout(15000),
     })
     if (!response.ok) throw Error()
-    account = await response.json()
+    const data = await response.json()
+    if (!data?.access_token || !data.refresh_token || !Number.isFinite(data.expires_at))
+      throw Error()
+    return data
   }
   return async (req, res, next) => {
     if (!req.url?.startsWith('/api/')) return next()
@@ -61,15 +65,27 @@ export function localApi(port = 5173) {
           state.origin !== origin
         )
           return fail('Invalid or expired Strava authorization.')
+        const request = state
         state = null
-        if (!q.get('code') || !q.get('scope')?.split(',').includes('activity:write'))
-          return fail('Strava upload permission was not granted. Return to VirtualBike and retry.')
-        await exchange({
+        const scopes = q.get('scope')?.split(',') || []
+        const read = scopes.includes('activity:read') || scopes.includes('activity:read_all')
+        const write = scopes.includes('activity:write')
+        if (!q.get('code') || !(request.upload ? write : read))
+          return fail('Permission was declined. Return to VirtualBike to retry.')
+        const data = await exchange({
           grant_type: 'authorization_code',
           code: q.get('code'),
           redirect_uri: redirect,
         })
-        res.writeHead(200, { 'Content-Type': 'text/html', 'Referrer-Policy': 'no-referrer' })
+        listed.clear()
+        pending.clear()
+        refresh = null
+        account = { ...data, read, write }
+        res.writeHead(200, {
+          'Cache-Control': 'no-store',
+          'Content-Type': 'text/html',
+          'Referrer-Policy': 'no-referrer',
+        })
         return res.end(
           '<p>Strava connected. You can close this tab.</p><script>window.close()</script>',
         )
@@ -104,23 +120,36 @@ export function localApi(port = 5173) {
         const { route: r } = await response.json()
         return send(200, { name: r.name, points: r.track_points.map(({ x, y, e }) => [x, y, e]) })
       }
+      // Pick up newly added credentials without restarting a working trainer bridge.
+      if (path === '/api/status' && (!id || !secret)) {
+        const homeVars = config(homedir() + '/.env.local'),
+          project = config('.env.local')
+        id ||= project.STRAVA_CLIENT_ID || homeVars.STRAVA_CLIENT_ID
+        secret ||= project.STRAVA_CLIENT_SECRET || homeVars.STRAVA_CLIENT_SECRET
+      }
       if (path === '/api/status')
         return send(200, {
           rwgps: !!(key && token),
           configured: !!(id && secret),
           connected: !!account,
+          canRead: !!account?.read,
+          canUpload: !!account?.write,
         })
       if (!id || !secret)
         return fail('Set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET in .env.local and restart.')
       if (path === '/api/strava/connect') {
-        state = { nonce: randomUUID(), expires: Date.now() + 600000, origin }
+        const upload = q.get('mode') === 'upload'
+        const scopes = []
+        if (!upload || account?.read) scopes.push('activity:read')
+        if (upload || account?.write) scopes.push('activity:write')
+        state = { upload, nonce: randomUUID(), expires: Date.now() + 600000, origin }
         return send(200, {
           url:
             strava +
             '/oauth/authorize?' +
             new URLSearchParams({
               client_id: id,
-              scope: 'activity:write',
+              scope: scopes.join(','),
               response_type: 'code',
               redirect_uri: redirect,
               state: state.nonce,
@@ -129,13 +158,93 @@ export function localApi(port = 5173) {
       }
       if (!account) return fail('Connect Strava first.')
       if (path === '/api/strava/disconnect' && req.method === 'POST') {
-        account = null
+        state = account = refresh = null
+        listed.clear()
         pending.clear()
         return send(200, { ok: true })
       }
-      if (account.expires_at < Date.now() / 1000 + 60)
-        await exchange({ grant_type: 'refresh_token', refresh_token: account.refresh_token })
-      const headers = { Authorization: 'Bearer ' + account.access_token }
+      const session = account
+      if (session.expires_at < Date.now() / 1000 + 60) {
+        // Refresh tokens rotate. Share a single exchange across overlapping reads.
+        refresh ??= exchange({ grant_type: 'refresh_token', refresh_token: session.refresh_token })
+          .then((data) => Object.assign(session, data))
+          .finally(() => {
+            if (account === session) refresh = null
+          })
+        await refresh
+        if (account !== session) return fail('Strava session changed.', 401)
+      }
+      const headers = { Authorization: 'Bearer ' + session.access_token }
+      if (path === '/api/strava/rides' || path === '/api/strava/streams') {
+        if (!session.read) return fail('Authorize activity reading in Strava.', 403)
+        const list = path.endsWith('/rides')
+        const page = q.get('page') ?? '1'
+        const activity = q.get('id')
+        if (list ? !/^[1-9]\d{0,3}$/.test(page) : !listed.has(activity))
+          return fail('Select a ride from your Strava activity list.')
+        const url = list
+          ? '/athlete/activities?per_page=30&page=' + page
+          : '/activities/' +
+            activity +
+            '/streams?keys=time,distance,altitude,watts,cadence,latlng,velocity_smooth&key_by_type=true'
+        const r = await fetch(strava + '/api/v3' + url, {
+          headers,
+          signal: AbortSignal.timeout(20000),
+          redirect: 'error',
+        })
+        if (account !== session) return fail('Strava session changed.', 401)
+        if (r.status === 429) return fail('Strava request limit reached. Try again later.', 429)
+        if (r.status === 401 || r.status === 403) {
+          session.read = false
+          return fail('Reconnect Strava to grant activity access.', r.status)
+        }
+        if (!r.ok)
+          return fail('This Strava activity is unavailable or has no recorded samples.', 502)
+        const data = await r.json()
+        if (account !== session) return fail('Strava session changed.', 401)
+        if (list) {
+          const rides = []
+          for (const item of data) {
+            if (!/Ride$/.test(item.sport_type || item.type) || !Number.isSafeInteger(item.id))
+              continue
+            const ride = {
+              id: String(item.id),
+              name: String(item.name || 'Strava ride').slice(0, 100),
+              start: Date.parse(item.start_date),
+              distance: item.distance,
+              seconds: item.elapsed_time,
+              gain: item.total_elevation_gain,
+            }
+            if (
+              !Number.isFinite(ride.start) ||
+              !(ride.distance > 0 && ride.seconds > 0) ||
+              item.manual
+            )
+              continue
+            listed.set(ride.id, ride)
+            rides.push(ride)
+          }
+          return send(200, { rides, more: data.length === 30 })
+        }
+        const streams = {}
+        for (const key of [
+          'time',
+          'distance',
+          'altitude',
+          'watts',
+          'cadence',
+          'latlng',
+          'velocity_smooth',
+        ]) {
+          const series = data[key]?.data
+          if (Array.isArray(series)) {
+            if (series.length > 150000) return fail('Ride exceeds 150,000 samples.')
+            streams[key] = series
+          }
+        }
+        return send(200, { ride: listed.get(activity), streams })
+      }
+      if (!session.write) return fail('Authorize Strava uploads first.', 403)
       if (path === '/api/strava/upload' && req.method === 'POST') {
         const external = q.get('ride')
         if (!/^[a-f0-9-]{36}$/.test(external)) return fail('Invalid ride.')

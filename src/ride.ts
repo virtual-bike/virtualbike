@@ -1,4 +1,4 @@
-import { clamp, sample, type Course } from './world.ts'
+import { clamp, sample, type Sample, type Course } from './world.ts'
 
 export type RecordPoint = {
   t: number
@@ -15,7 +15,19 @@ export type Activity = {
   points: RecordPoint[]
   gain: number
   avg: number
+  source?: 'Strava' | 'FIT' | 'GPX' | 'TCX'
+  hasPower?: boolean
+  hasCadence?: boolean
+  track?: (number | null)[][]
 }
+
+export function roadSpeed(speed: number, p: Sample, watts: number, kg: number, step: number) {
+  const mass = kg + 9
+  const drive = (0.97 * watts) / Math.max(speed, 2.6)
+  const drag = 0.205 * speed ** 2 + mass * 9.81 * ((p.gravel ? 0.011 : 0.004) + p.grade / 100)
+  return clamp(speed + clamp((drive - drag) / mass, -6, 3) * step, 0, 32)
+}
+
 export class Ride {
   distance = 0
   gain = 0
@@ -40,11 +52,8 @@ export class Ride {
     }
     while (dt > 0 && this.distance < this.route.length) {
       const step = Math.min(0.05, dt)
-      const p = sample(this.route, this.distance),
-        mass = kg + 9
-      const drive = (0.97 * watts) / Math.max(this.speed, 2.6)
-      const drag = 0.205 * this.speed ** 2 + mass * 9.81 * ((p.gravel ? 0.011 : 0.004) + p.grade / 100)
-      this.speed = clamp(this.speed + clamp((drive - drag) / mass, -6, 3) * step, 0, 32)
+      const p = sample(this.route, this.distance)
+      this.speed = roadSpeed(this.speed, p, watts, kg, step)
       this.distance = Math.min(this.route.length, this.distance + this.speed * step)
       this.gain += Math.max(0, sample(this.route, this.distance).y - p.y)
       this.time += step
@@ -101,7 +110,8 @@ export function encodeFit(activity: Activity) {
     parts.push(64 + id, 0, 0)
     u16(msg)
     parts.push(fields.length)
-    for (const [field, type] of fields) parts.push(field, type >= U32 ? 4 : type === U16 ? 2 : 1, type)
+    for (const [field, type] of fields)
+      parts.push(field, type >= U32 ? 4 : type === U16 ? 2 : 1, type)
     return (...values: number[]) => {
       parts.push(id)
       fields.forEach(([, type], i) => {

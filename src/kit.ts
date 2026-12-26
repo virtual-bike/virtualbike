@@ -1,7 +1,7 @@
 import * as T from 'three'
 
-export function dress(mesh: T.SkinnedMesh) {
-  const fit = mesh.geometry.attributes._fit
+export function dress(mesh: T.SkinnedMesh, jersey?: string) {
+  const fit = mesh.geometry.attributes._fit ?? mesh.geometry.attributes.fit
   if (!fit) throw Error('Expected fitted race kit')
   mesh.geometry.setAttribute('fit', fit)
   mesh.geometry.deleteAttribute('_fit')
@@ -11,6 +11,7 @@ export function dress(mesh: T.SkinnedMesh) {
   material.roughness = 0.66
   material.normalScale.set(0.74, 0.74)
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.jersey = { value: new T.Color(jersey ?? 0xffffff) }
     shader.vertexShader =
       'attribute vec4 fit;varying vec4 vFit;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFit=fit;')
@@ -25,7 +26,7 @@ export function dress(mesh: T.SkinnedMesh) {
    `,
     )
     shader.fragmentShader =
-      'varying vec4 vFit;\n' +
+      'uniform vec3 jersey; varying vec4 vFit;\n' +
       helpers +
       shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + fabric)
   }
@@ -132,6 +133,10 @@ const fabric = `
     cloth=mix(vec3(.58,.044,.018),ink,smoothstep(.14,.22,y));
     cloth=mix(cloth,pearl,band(y-.82,.042));
     if(z>1.)cloth=ink;
+ }
+ if(jersey.r+jersey.g+jersey.b<2.99 && part>4.5 && part<5.5){
+   float panel=smoothstep(.04,.18,cloth.r-cloth.b);
+   cloth=mix(cloth,jersey*(.21+.91*cloth.r),panel);
  }
  // Fine knit, curved side panels and tension lines at the waist.
  if((part>2.5&&part<3.5)||(part>4.5&&part<5.5)){

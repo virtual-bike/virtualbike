@@ -22,11 +22,32 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 | Up / Down | Adjust simulated power in 10 W steps |
 | C or camera button | Cycle through chase, first person, wide and side views |
 | F | Cycle camera filters without pausing |
+| P or the two-person button | Configure other cyclists, a pace rider or a recorded opponent |
 | W or weather menu | Switch weather during a ride |
 | Flag | Finish and save the ride |
-| History | Reopen a summary, download FIT, or upload to Strava |
+| History | Sync Strava, import an activity, compare rides, download FIT or upload a virtual ride |
 
 The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
+
+## Ride with others
+
+Press **P** to open **Ride partners**. Opening this panel pauses an active session. Select **Apply** and resume when ready. Your choices for traffic and the pacer are saved on this device.
+
+- **Other cyclists** start at different positions and vary their effort on the same grade as you. The game reuses distant riders outside the camera view. Their colored dots appear on the minimap.
+- **Pace rider** adds a lime jersey. Choose 50–600 W in 5 W increments. The pacer uses your configured weight, the same 9 kg bike and the same slope and resistance model. The power target affects the pacer only. You can drop the pacer or fall behind. Use **Bring riders back to me** to regroup while paused.
+- **Ride with a past activity** lets you race a saved ride. The blue jersey follows the recording's elapsed time and distance, including stops. Imported cadence drives its pedals where available. The gap display reports the rider's position relative to yours. Your pause also pauses the replay.
+
+Riders are local simulations. They do not change trainer control, contribute to your FIT file, block your path or provide aerodynamic drafting.
+
+### Import an activity
+
+Open **History → Sync Strava** after [configuring Strava](#local-service-configuration). Authorize access in the new tab. Select one activity or sync all new rides on the current page. Pages cover 30 activities before filtering to recorded rides. Use **Older** for earlier pages. Repeated syncs skip Strava IDs already in History.
+
+**History → Import file** accepts uncompressed FIT, timed GPX and TCX files up to 20 MB and 150,000 samples. Keep a copy of the original. The importer extracts time, distance, available GPS coordinates, elevation, power and cadence for playback. For GPX routes without timestamps use **Routes → GPX / .vbike**.
+
+Open a ride in History and choose **Race on current route** to compare distance at the same elapsed time on any course. This works for indoor rides without GPS. To use the recording's own route, finish any ride in progress and choose **Ride recorded GPS route**. Scenery is generated. Missing GPS sections, privacy filtering and elevation smoothing can change route length and alignment. Replay ends when the recording or current course ends.
+
+Imports are stored in this browser, including available GPS coordinates. **Delete imported ride** removes the local copy. Imported activities have no upload action. Opening an activity or syncing it never sends it to Strava.
 
 ## Choose a graphics preset
 
@@ -129,7 +150,11 @@ Use [.env.example](.env.example) as a template. Keep secrets in `.env.local` wit
 
 **Ride with GPS** — For personal use, configure `RWGPS_API_KEY` and `RWGPS_AUTH_TOKEN` from [API clients](https://ridewithgps.com/api/api_clients). Use a user authentication token. The API secret serves a different purpose. The server reads only the requested route and returns its name and track points. See [authentication](https://ridewithgps.com/api/v1/doc/getting_started/authentication).
 
-**Strava** — Create a [Strava app](https://www.strava.com/settings/api) and set the authorization callback domain to the host you use locally, e.g. `localhost` for `http://localhost:5173`. Configure `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET`. Choose Settings → Strava connection, authorize activity uploads, then open a saved ride and select **Upload to Strava**. Each upload is explicit. The server keeps OAuth tokens and upload IDs in memory until disconnection or restart. FIT files contain virtual cycling data without GPS positions. The [Strava integration](https://developers.strava.com/docs/uploads/) still needs a live account test. Simulator rides use synthetic power and cadence.
+**Strava** — Create an app under [My API Application](https://www.strava.com/settings/api). For a local installation use the [project page](https://github.com/yzh119/virtualbike) as the website and `localhost` as the authorization callback domain. Strava [allows both loopback hosts](https://developers.strava.com/docs/authentication/). Open VirtualBike using the same host each time so the browser can find your previous activities.
+
+Save `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` in the project or home `.env.local`. Choose **History → Sync Strava**. **Check credentials** picks up newly added settings. The initial sync asks for `activity:read` to retrieve [cycling activities](https://developers.strava.com/docs/reference/#api-Activities-getLoggedInAthleteActivities) and their [recorded streams](https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams). This excludes private activities and privacy-zone data. The local server retains tokens in memory until disconnect or restart. Choose **Settings → Strava connection → Disconnect** to end the session. Local copies remain available.
+
+To [upload](https://developers.strava.com/docs/uploads/) a VirtualBike session, select **Upload to Strava** in its summary. Grant `activity:write` if prompted, return to the ride and select the upload button again. Each upload is explicit. FIT exports omit GPS positions. Simulator rides use synthetic power and cadence.
 
 ## Development
 

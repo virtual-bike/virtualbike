@@ -29,6 +29,7 @@ import {
   Settings,
   Timer,
   TrendingUp,
+  Users,
   X,
   Zap,
 } from 'lucide'
@@ -38,6 +39,9 @@ import { conditions, forecasts, readWeather, type Weather } from './weather.ts'
 import { looks, readLook } from './film.ts'
 import { createScene } from './scene.ts'
 import { api, hub, localWorld, ridge, installed, library } from './load.ts'
+import { listRides, saveRide, deleteRide, getRide, type RideSummary } from './history.ts'
+import { RideGroup, paceIndex, replayIndex } from './group.ts'
+import { fromStrava, importFile, type StravaRide } from './activities.ts'
 import { Ride, encodeFit, type Activity as Session } from './ride.ts'
 import { Trainer } from './trainer.ts'
 import { profile, map } from './charts.ts'
@@ -74,6 +78,7 @@ const icons = () =>
       Settings,
       Timer,
       TrendingUp,
+      Users,
       X,
       Zap,
     },
@@ -161,6 +166,10 @@ let course: Course = alpine(),
   watts = 180,
   zoom = 1,
   kg = Number(localStorage.getItem('kg')) || 75
+const group = new RideGroup(course)
+group.count = localStorage.getItem('traffic') === 'off' ? 0 : 3
+const savedPace = Number(localStorage.getItem('pace'))
+group.pace = savedPace >= 50 && savedPace <= 600 ? savedPace : 0
 let controlBusy = false
 const trainer = new Trainer((reason) => {
   pause()
@@ -191,6 +200,21 @@ function position() {
 let lastRevision = 0
 function hud() {
   const s = position()
+  const gap = (i: number) => {
+    const r = group.riders[i]
+    if (!r.active) return 'Finished'
+    const d = r.distance - ride.distance,
+      abs = Math.abs(d)
+    return abs < 1
+      ? 'Alongside'
+      : (abs < 1000 ? Math.round(abs) + ' m' : km(abs)) + (d > 0 ? ' ahead' : ' behind')
+  }
+  $('partners').classList.toggle('active', !!(group.pace || group.replay))
+  $('gaps').hidden = !!at || (!group.pace && !group.replay)
+  $('paceGap').hidden = !group.pace
+  $('ghostGap').hidden = !group.replay
+  if (group.pace) text('paceGap', group.pace + ' W pacer · ' + gap(paceIndex))
+  if (group.replay) text('ghostGap', 'Replay · ' + gap(replayIndex))
   const street = course.environment?.roadNames?.findLast((r) => r.startM <= s)?.name
   $('street').hidden = !street
   text('street', street ?? '')
@@ -205,11 +229,13 @@ function hud() {
   text('remaining', !ride.id && !at ? 'Click to preview' : km(course.length - s) + ' left')
   text('grade', sample(course, s).grade.toFixed(1) + '%')
   profile($('profile'), course, s)
-  map($('map'), course, s, zoom, scene.geography.values())
+  map($('map'), course, s, zoom, scene.geography.values(), group.riders)
 }
 function seek(metres: number) {
   if (ride.id || running) return
   at = clamp(metres, 0, course.length)
+  group.reset(course, at)
+  scene.invalidate()
   preview.value = String(at)
   hud()
 }
@@ -225,6 +251,8 @@ function buttons() {
 function setCourse(c: Course) {
   scene.reset(c)
   course = c
+  group.replay = undefined
+  group.reset(c)
   $('mapCredit').hidden = !c.environment?.attribution.includes('OpenStreetMap')
   at = 0
   preview.max = String(Math.ceil(course.length))
@@ -293,6 +321,49 @@ on('full', () =>
 on('camera', () =>
   toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][scene.camera()]),
 )
+function partners() {
+  if (running) pause()
+  panel(
+    'Ride partners',
+    `
+    <div class="line"><label for="traffic">Other cyclists</label><input type="checkbox" id="traffic" ${group.count ? 'checked' : ''}></div>
+    <small>Meet riders at different speeds. Pass them or catch their wheel.</small>
+    <hr><div class="line"><label for="pacemaker">Pace rider</label><input type="checkbox" id="pacemaker" ${group.pace ? 'checked' : ''}></div>
+    <div class="line">Target power (W)<input type="number" id="pace" aria-label="Pacer power" min="50" max="600" step="5" value="${group.pace || 180}"></div>
+    <small>The lime jersey rides at constant power using your weight. Your trainer stays under your control.</small>
+    <hr>${group.replay ? '<p>Blue jersey · ' + escape(group.replay.name) + '</p><button class="outline" id="unreplay">Remove replay</button>' : '<button class="outline" id="past">Ride with a past activity</button>'}
+    <button id="join" class="primary">Apply</button>
+    ${ride.id ? '<button class="outline" id="regroup">Bring riders back to me</button>' : ''}`,
+  )
+  const enabled = $<HTMLInputElement>('pacemaker'),
+    power = $<HTMLInputElement>('pace')
+  power.oninput = () => {
+    enabled.checked = true
+  }
+  const apply = (regroup: boolean) => {
+    if (enabled.checked && (!power.checkValidity() || !power.value))
+      throw Error('Choose 50–600 W in 5 W steps.')
+    const count = $<HTMLInputElement>('traffic').checked ? 3 : 0,
+      pace = enabled.checked ? power.valueAsNumber : 0
+    group.configure(count, pace, course, position(), ride.speed, regroup)
+    localStorage.setItem('traffic', count ? 'on' : 'off')
+    localStorage.setItem('pace', String(pace))
+    scene.invalidate()
+    hud()
+    modal.close()
+  }
+  on('join', () => apply(false))
+  if (ride.id) on('regroup', () => apply(true))
+  if (group.replay)
+    on('unreplay', () => {
+      group.setReplay(undefined, course, ride.time)
+      scene.invalidate()
+      hud()
+      partners()
+    })
+  else on('past', historyPanel)
+}
+on('partners', partners)
 on('rideNav', () => modal.close())
 window.addEventListener('keydown', (e) => {
   if (modal.open || e.altKey || e.metaKey || e.ctrlKey) return
@@ -307,6 +378,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'ArrowUp') adjust(10)
   if (e.code === 'ArrowDown') adjust(-10)
+  if (e.code === 'KeyP' && !e.repeat) partners()
   if (e.code === 'KeyC') $('camera').click()
   if (e.code === 'KeyF' && !e.repeat) {
     scene.setLook(looks[(looks.indexOf(scene.look) + 1) % looks.length])
@@ -574,7 +646,7 @@ function settings() {
  ${looks.map((name) => `<option>${name}</option>`).join('')}
  </select></div>
  <small>Press F on the road to compare filters without pausing.</small>
- <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
+ <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const quality = $<HTMLSelectElement>('quality')
@@ -594,62 +666,194 @@ function settings() {
   on('strava', connectStrava)
 }
 on('settings', settings)
-async function connectStrava() {
+async function connectStrava(mode: 'sync' | 'upload' | 'settings' = 'settings') {
   const state = await api('status')
-  if (!state.configured)
-    throw Error(
-      'Add STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET to .env.local and restart the server.',
+  if (!state.configured) {
+    panel(
+      'Connect Strava',
+      `<p>Set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET in ~/.env.local or the project .env.local.</p>
+    <a class="outline" href="https://www.strava.com/settings/api" target="_blank" rel="noopener noreferrer">Strava API settings</a>
+    <p>Callback domain · ${escape(location.hostname)}</p><button id="retryAuth" class="primary">Check credentials</button>`,
     )
-  if (state.connected) {
+    on('retryAuth', () => connectStrava(mode))
+    return
+  }
+  const upload = mode === 'upload'
+  if (mode === 'sync' && state.canRead) return stravaList()
+  if (mode === 'settings' && state.connected) {
     panel(
       'Strava connected',
-      '<p>Export individual rides from History. Disconnect to clear the local session.</p><button class="outline" id="forget">Disconnect</button>',
+      `<button id="browse" class="primary">${state.canRead ? 'Sync rides' : 'Enable ride sync'}</button>
+    <p>Upload individual virtual rides from History. Disconnecting clears this session. Imported rides remain in this browser until you delete them.</p>
+    <button class="outline" id="forget">Disconnect</button>`,
     )
+    on('browse', () => connectStrava('sync'))
     on('forget', async () => {
       await api('strava/disconnect', new Blob())
       settings()
     })
-  } else {
-    const data = await api('strava/connect')
-    panel(
-      'Connect Strava',
-      '<p>Authorize VirtualBike in another tab. Then return here and choose Upload from a saved ride.</p><button class="primary" id="oauth">Authorize Strava</button>',
-    )
-    on('oauth', () => window.open(data.url, '_blank', 'noopener,noreferrer'))
+    return
   }
-}
-
-function store(a?: Session): Promise<Session[]> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('virtualbike', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('rides', { keyPath: 'id' })
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result,
-        tx = db.transaction('rides', a ? 'readwrite' : 'readonly'),
-        table = tx.objectStore('rides')
-      if (a) table.put(a)
-      const all = a ? null : table.getAll()
-      tx.oncomplete = () => {
-        db.close()
-        resolve(all?.result || [])
+  const data = await api('strava/connect?mode=' + (upload ? 'upload' : 'sync'))
+  panel(
+    'Connect Strava',
+    `<p>${upload ? 'Authorize uploads, then return to the saved ride and choose Upload to Strava again.' : 'Allow access to rides shared with everyone or followers. Select rides to save locally, including available GPS tracks.'}</p>
+   <button class="primary" id="oauth">Authorize Strava</button><small id="authStatus">Strava opens in a new tab.</small>`,
+  )
+  const token = popup
+  on('oauth', () => {
+    window.open(data.url, '_blank', 'noopener,noreferrer')
+    $<HTMLButtonElement>('oauth').disabled = true
+    text('authStatus', 'Waiting for authorization…')
+    const poll = async () => {
+      if (!modal.open || popup !== token) return
+      try {
+        const status = await api('status')
+        if (!modal.open || popup !== token) return
+        if (upload ? status.canUpload : status.canRead) {
+          if (upload) {
+            modal.close()
+            toast('Connected. Choose Upload on the saved ride.')
+          } else await stravaList()
+          return
+        }
+        if (Date.now() - since < 600000) window.setTimeout(poll, 1500)
+        else text('authStatus', 'Authorization expired. Close and retry.')
+      } catch (e) {
+        error(e)
       }
-      tx.onabort = () => reject(tx.error)
     }
+    const since = Date.now()
+    window.setTimeout(poll, 1200)
   })
 }
-function summary(a: Session) {
-  const p = a.points.at(-1)!
-  return km(p.distance) + ' · ' + fmt(p.t) + ' · ' + a.avg + ' W'
+
+async function stravaList(page = 1) {
+  panel('Strava rides', '<p>Reading activity list…</p>')
+  const token = popup
+  const existing = new globalThis.Map((await listRides()).map((a) => [a.id, a]))
+  const { rides, more }: { rides: StravaRide[]; more: boolean } = await api(
+    'strava/rides?page=' + page,
+  )
+  if (!modal.open || popup !== token) return
+  const fresh = rides.filter((a) => !existing.has('strava-' + a.id))
+  panel(
+    'Strava rides',
+    `<small>Page ${page} · Select a ride to import its samples and available GPS track into this browser.</small>
+    ${fresh.length ? '<button class="outline" id="syncNew">Sync ' + fresh.length + ' new on this page</button>' : ''}
+    ${
+      rides
+        .map((r, i) =>
+          entry(
+            'stravaRide' + i,
+            existing.has('strava-' + r.id) ? 'check' : 'download',
+            r.name,
+            new Date(r.start).toLocaleDateString() +
+              ' · ' +
+              km(r.distance) +
+              ' · ' +
+              fmt(r.seconds),
+          ),
+        )
+        .join('') || '<p>No recorded rides on this page.</p>'
+    }
+    <div class="line">${page > 1 ? '<button id="newer" class="outline">Newer</button>' : ''}
+    ${more ? '<button id="older" class="outline">Older</button>' : ''}
+    <button class="outline" id="toHistory">History</button></div>`,
+  )
+  const sync = async (list: StravaRide[], single: boolean) => {
+    panel(
+      'Syncing rides',
+      '<p id="progress"></p><small>Close to stop after the current ride.</small>',
+    )
+    const task = popup
+    let saved = 0
+    let failed = 0
+    for (const r of list) {
+      if (!modal.open || task !== popup) return
+      text('progress', saved + failed + 1 + ' / ' + list.length + ' · ' + r.name)
+      try {
+        const record = fromStrava(await api('strava/streams?id=' + r.id))
+        await saveRide(record)
+        saved++
+        if (single && modal.open && task === popup) return details(record)
+      } catch (e) {
+        if (single) throw e
+        failed++
+        if (e instanceof Error && /request limit|Reconnect Strava|Connect Strava/.test(e.message))
+          break
+      }
+    }
+    if (modal.open && task === popup) {
+      await historyPanel()
+      text(
+        'error',
+        saved +
+          ' imported' +
+          (saved < list.length ? ' · ' + (list.length - saved) + ' skipped or unavailable' : ''),
+      )
+    }
+  }
+  rides.forEach((r, i) =>
+    on('stravaRide' + i, () => {
+      const saved = existing.get('strava-' + r.id)
+      return saved ? getRide(saved.id).then(details) : sync([r], true)
+    }),
+  )
+  if (fresh.length) on('syncNew', () => sync(fresh, false))
+  if (more) on('older', () => stravaList(page + 1))
+  if (page > 1) on('newer', () => stravaList(page - 1))
+  on('toHistory', historyPanel)
+}
+
+function summary(a: Session | RideSummary) {
+  const p = 'points' in a ? a.points.at(-1)! : a
+  return km(p.distance) + ' · ' + fmt(p.t) + (a.hasPower === false ? '' : ' · ' + a.avg + ' W')
 }
 function details(a: Session) {
   panel(
     'Ride summary',
     `<h3>${escape(a.name)}</h3><p>${summary(a)} · ${Math.round(a.gain)} m ascent</p>
+ ${a.source ? '<small>' + escape(a.source) + ' · Saved locally in this browser</small>' : ''}
+ <button class="outline" id="replay">Race on current route</button>
+ <small>Compare distance at equal elapsed time on ${escape(course.name)}. The blue rider follows the recording until it ends.</small>
+ ${a.track && !ride.id ? '<button class="primary" id="rideTrack">Ride recorded GPS route</button><small>Generated scenery. Uses the available GPS track and starts a new comparison.</small>' : ''}
+ ${
+   a.source
+     ? '<hr><button class="outline" id="removeActivity">Delete imported ride</button>'
+     : `
  <button class="primary" id="fit"><i data-lucide="download"></i>Download FIT</button>
  <button class="outline" id="upload">Upload to Strava</button><p id="uploadStatus"></p>
- <small>FIT files contain virtual distance, elevation, power and cadence. They omit GPS coordinates.</small>`,
+ <small>FIT files contain virtual distance, elevation, power and cadence. They omit GPS coordinates.</small>`
+ }`,
   )
+  const replay = () => {
+    if (!ride.id) seek(0)
+    group.setReplay(a, course, ride.time)
+    scene.invalidate()
+    hud()
+    modal.close()
+    toast('Blue jersey · ' + a.name)
+  }
+  on('replay', replay)
+  if (a.track && !ride.id)
+    on('rideTrack', () => {
+      setCourse(geo(a.name, a.track!, a.source!))
+      replay()
+    })
+  if (a.source) {
+    on('removeActivity', async () => {
+      if (!confirm('Delete this activity from this browser?')) return
+      await deleteRide(a.id)
+      if (group.replay?.id === a.id) {
+        group.setReplay(undefined, course, ride.time)
+        scene.invalidate()
+        hud()
+      }
+      await historyPanel()
+    })
+    return
+  }
   const file = () => new Blob([encodeFit(a)], { type: 'application/octet-stream' })
   on('fit', () => {
     const link = document.createElement('a')
@@ -663,7 +867,7 @@ function details(a: Session) {
       button = $<HTMLButtonElement>('upload')
     button.disabled = true
     try {
-      if (!(await api('status')).connected) return await connectStrava()
+      if (!(await api('status')).canUpload) return await connectStrava('upload')
       text('uploadStatus', 'Uploading virtual ride…')
       const upload = await api(
         'strava/upload?ride=' + a.id + '&name=' + encodeURIComponent(a.name),
@@ -691,37 +895,60 @@ async function finish() {
   pause()
   const activity = ride.finish()
   ride = new Ride(course)
+  group.reset(course)
   scene.reset(course)
   buttons()
   hud()
   details(activity)
   try {
-    await store(activity)
+    await saveRide(activity)
   } catch {
     error('Could not save to browser history. Download the FIT now.')
   }
 }
 on('end', finish)
-on('history', async () => {
+async function historyPanel() {
   if (running) pause()
-  const all = (await store()).sort((a, b) => b.start - a.start)
+  const all = (await listRides()).sort((a, b) => b.start - a.start)
   panel(
     'History',
-    all.length
-      ? all
-          .map((a, i) =>
-            entry(
-              'ride' + i,
-              'bike',
-              a.name,
-              new Date(a.start).toLocaleDateString() + ' · ' + summary(a),
-            ),
-          )
-          .join('')
-      : '<p>Finish a ride to see it here. Rides are saved in this browser.</p>',
+    `<div class="line"><button class="outline" id="sync">Sync Strava</button>
+     <button class="outline" id="import">Import file</button></div>
+     <input type="file" accept=".fit,.gpx,.tcx" id="activityFile" hidden>
+     <small>FIT, GPX or TCX with timestamps. Select an activity to race your past ride.</small><hr>` +
+      (all.length
+        ? all
+            .map((a, i) =>
+              entry(
+                'ride' + i,
+                'bike',
+                (a.source ? a.source + ' · ' : '') + a.name,
+                new Date(a.start).toLocaleDateString() + ' · ' + summary(a),
+              ),
+            )
+            .join('')
+        : '<p>Finish a ride to see it here. Rides are saved in this browser.</p>'),
   )
-  all.forEach((a, i) => on('ride' + i, () => details(a)))
-})
+  on('sync', () => connectStrava('sync'))
+  const input = $<HTMLInputElement>('activityFile')
+  on('import', () => input.click())
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    input.value = ''
+    const token = popup
+    try {
+      const a = await importFile(file)
+      if (!modal.open || popup !== token) return
+      await saveRide(a)
+      if (modal.open && popup === token) details(a)
+    } catch (e) {
+      error(e)
+    }
+  }
+  all.forEach((a, i) => on('ride' + i, () => getRide(a.id).then(details)))
+}
+on('history', historyPanel)
 
 setCourse(course)
 const requested = new URLSearchParams(location.search).get('world')
@@ -740,6 +967,7 @@ setInterval(() => {
     return
   }
   ride.tick(elapsed, input(), rpm(), kg)
+  group.advance(course, ride.time, ride.distance, kg)
   if (ride.distance >= course.length) void finish()
 }, 50)
 let nextFrame = 0
@@ -751,14 +979,14 @@ function frame(now: number) {
   const dt = clamp((now - last) / 1000, 0, 0.3)
   last = now
   if (running) scene.adapt(dt)
-  scene.update(position(), dt, running ? rpm() : 0)
+  scene.update(position(), dt, running ? rpm() : 0, group)
 }
 requestAnimationFrame(frame)
 setInterval(() => {
   if (running || trainer.connected) hud()
   else if (course.environment && lastRevision !== scene.mapRevision) {
     lastRevision = scene.mapRevision
-    map($('map'), course, position(), zoom, scene.geography.values())
+    map($('map'), course, position(), zoom, scene.geography.values(), group.riders)
   }
   if ($('live')) text('live', telemetry())
 }, 200)

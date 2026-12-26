@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { jerseys } from './group.ts'
 import { headgear } from './helmet.ts'
 import { dress } from './kit.ts'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -84,7 +86,13 @@ function groundShadow() {
   return mesh
 }
 
-export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
+export function rigCyclist(
+  root: T.Group,
+  model: T.Group,
+  bike: T.Group,
+  jersey?: string,
+  helmet?: T.Object3D,
+) {
   model.scale.setScalar(1.12)
   const bone = (name: string) => model.getObjectByName(name)!
   const part = (name: string) => bike.getObjectByName(name)!
@@ -95,8 +103,13 @@ export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
     rear = part('wheel_R'),
     front = part('wheel_F')
   const body = bone('cyclist') as T.SkinnedMesh
-  dress(body)
-  headgear(head)
+  if (jersey) body.material = (body.material as T.MeshStandardMaterial).clone()
+  dress(body, jersey)
+  if (helmet)
+    for (const part of helmet.children) {
+      if (part instanceof T.Mesh) head.add(part.clone())
+    }
+  else headgear(head)
   paintFrame(part('body') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>)
   // Cache the IK chains before posing the pelvis or the spine.
   const sides = ['L', 'R'].map((letter, index) => {
@@ -123,7 +136,7 @@ export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
   const fill = new T.DirectionalLight(0xfff3de, 0.58)
   fill.position.set(-2, 3, -4)
   fill.target.position.set(0, 1, 0)
-  rig.add(fill, fill.target)
+  if (!jersey) rig.add(fill, fill.target)
   rig.traverse((o) => {
     if (o instanceof T.Mesh) {
       o.castShadow = o.parent !== head
@@ -220,6 +233,12 @@ export function bikeDetail(bike: T.Group, body?: T.SkinnedMesh) {
 
 export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string) => void) {
   const root = new T.Group()
+  const companions = jerseys.map((jersey, i) => ({
+    root: new T.Group(),
+    jersey,
+    phase: i * 1.34,
+    pose: undefined as ReturnType<typeof rigCyclist> | undefined,
+  }))
   let animate = (phase: number, s: number) => {}
   let detail = (side: boolean) => {}
   let phase = 0.42
@@ -228,10 +247,41 @@ export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string)
     .then(async ([person, bicycle]) => {
       const model = person.scene,
         bike = bicycle.scene
+      // Clone the unposed armature once. All companions share the same
+      // low-detail buffers even when the player's side camera changes LOD.
+      const personTemplate = clone(model) as T.Group,
+        bikeTemplate = bike.clone()
       animate = rigCyclist(root, model, bike)
       if (MeshoptSimplifier.supported) {
         await MeshoptSimplifier.ready
         detail = bikeDetail(bike, model.getObjectByName('cyclist') as T.SkinnedMesh)
+      }
+      detail(false)
+      const buffers = new Map<T.BufferGeometry, T.BufferGeometry>()
+      for (const template of [personTemplate, bikeTemplate]) {
+        template.traverse((part) => {
+          if (!(part instanceof T.Mesh)) return
+          const original = part.geometry
+          if (!buffers.has(original)) {
+            const geometry = new T.BufferGeometry()
+            for (const [name, attr] of Object.entries(original.attributes))
+              geometry.setAttribute(name, attr as T.BufferAttribute)
+            geometry.setIndex(original.index)
+            for (const group of original.groups)
+              geometry.addGroup(group.start, group.count, group.materialIndex)
+            buffers.set(original, geometry)
+          }
+          part.geometry = buffers.get(original)
+        })
+      }
+      for (const rider of companions) {
+        rider.pose = rigCyclist(
+          rider.root,
+          clone(personTemplate) as T.Group,
+          bikeTemplate.clone(),
+          rider.jersey,
+          model.getObjectByName('head'),
+        )
       }
       ready = true
     })
@@ -247,6 +297,13 @@ export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string)
   }
   return {
     root,
+    companions,
+    updateCompanion(i: number, dt: number, cadence: number, distance: number) {
+      const rider = companions[i]
+      rider.phase += (dt * cadence * Math.PI) / 30
+      rider.root.updateWorldMatrix(true, false)
+      rider.pose?.(rider.phase, distance)
+    },
     update,
     get ready() {
       return ready

@@ -1,3 +1,4 @@
+import { jerseys, type Companion } from './group.ts'
 import { direction, sample, type Course } from './world.ts'
 import type { Terrain, Pair } from './geography.ts'
 const lime = '#cbff59'
@@ -34,6 +35,7 @@ export function map(
   s: number,
   zoom: number,
   terrain: Iterable<Terrain>,
+  riders: Companion[] = [],
 ) {
   const ctx = canvas.getContext('2d')!,
     w = canvas.width,
@@ -114,6 +116,22 @@ export function map(
   ctx.lineWidth = 7
   ctx.strokeStyle = lime
   ctx.stroke()
+  for (const r of riders) {
+    if (!r.active || r.distance < 0 || Math.abs(r.distance - s) > 2200 / scale) continue
+    const q = sample(c, r.distance)
+    ctx.beginPath()
+    // At the default zoom the arrow is wider than the spacing between
+    // cyclists. Offset crowded markers to keep them legible on the map.
+    const x = (q.x - p.x) * scale,
+      z = (q.z - p.z) * scale
+    const offset = Math.hypot(x, z) < 28 ? (r.lane > 0 ? 31 : -31) : 0
+    ctx.arc(x + offset * Math.cos(a), z + offset * Math.sin(a), 9, 0, 2 * Math.PI)
+    ctx.fillStyle = jerseys[r.index]
+    ctx.fill()
+    ctx.strokeStyle = '#132124'
+    ctx.lineWidth = 3
+    ctx.stroke()
+  }
   ctx.rotate(a)
   ctx.beginPath()
   ctx.moveTo(0, -26)

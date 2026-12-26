@@ -232,3 +232,133 @@ test('weather changes during a ride and persists separately from a link override
   await expect(page.locator('#conditions')).toHaveText('Clear')
   expect(errors).toEqual([])
 })
+
+test('sync selected Strava rides, compare on a GPS route, and control a pacer independently', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  const ride = {
+    id: '17',
+    name: 'Sunday <Ride>',
+    distance: 480,
+    seconds: 60,
+    start: 1700000000000,
+    gain: 3,
+  }
+  const streams = {
+    time: [0, 30, 60],
+    distance: [0, 240, 480],
+    altitude: [64, 65, 67],
+    latlng: [
+      [47, -122],
+      [47.002, -122],
+      [47.004, -122],
+    ],
+    watts: [156, 159, 153],
+    cadence: [81, 78, 80],
+  }
+  let reads = 0
+  await page.route('**/api/status', (r) =>
+    r.fulfill({ json: { configured: true, connected: true, canRead: true } }),
+  )
+  await page.route('**/api/strava/rides?*', (r) =>
+    r.fulfill({ json: { rides: [ride], more: false } }),
+  )
+  await page.route('**/api/strava/streams?*', (r) => {
+    reads++
+    return r.fulfill({ json: { ride, streams } })
+  })
+  await page.goto('/')
+  await page.click('#history')
+  await page.click('#sync')
+  await page.click('#syncNew')
+  await expect(page.locator('#ride0')).toContainText(ride.name)
+  await page.click('#sync')
+  await page.click('#stravaRide0')
+  expect(reads).toBe(1)
+  await expect(page.locator('#upload')).toHaveCount(0)
+  await page.click('#rideTrack')
+  await expect(page.locator('#routeName')).toContainText(ride.name)
+  await expect(page.locator('#ghostGap')).toContainText('Alongside')
+  await page.keyboard.press('p')
+  await page.locator('#pace').fill('215')
+  await page.locator('#traffic').uncheck()
+  await page.click('#join')
+  await expect(page.locator('#paceGap')).toContainText('215 W')
+  await page.click('#toggle')
+  await expect(page.locator('#ghostGap')).toContainText('ahead', { timeout: 30000 })
+  await page.click('#toggle')
+  const gap = await page.locator('#ghostGap').innerText()
+  await page.waitForTimeout(600)
+  await expect(page.locator('#ghostGap')).toHaveText(gap)
+  await page.reload()
+  await page.click('#partners')
+  await expect(page.locator('#traffic')).not.toBeChecked()
+  await expect(page.locator('#pace')).toHaveValue('215')
+  await page.click('#close')
+  await page.click('#history')
+  await page.click('#ride0')
+  page.once('dialog', (d) => d.accept())
+  await page.click('#removeActivity')
+  await expect(page.locator('#ride0')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('import a TCX ride without GPS and a timed GPX into browser history', async ({ page }) => {
+  await page.goto('/')
+  await page.click('#history')
+  const importXml = async (name: string, xml: string) =>
+    page
+      .locator('#activityFile')
+      .setInputFiles({ name, mimeType: 'application/xml', buffer: Buffer.from(xml) })
+  await importXml(
+    'track.tcx',
+    '<Activity xmlns="urn:tcx"><Track><Trackpoint><Time>2025-02-01T12:00:00Z</Time><DistanceMeters>0</DistanceMeters><Cadence>85</Cadence><Extensions><Watts>211</Watts></Extensions></Trackpoint><Trackpoint><Time>2025-02-01T12:01:00Z</Time><DistanceMeters>500</DistanceMeters></Trackpoint></Track></Activity>',
+  )
+  await expect(page.locator('#panel')).toContainText('211 W')
+  await expect(page.locator('#rideTrack')).toHaveCount(0)
+  await page.click('#close')
+  await page.click('#history')
+  await importXml(
+    'lake.gpx',
+    '<gpx><trk><trkseg><trkpt lat="47" lon="-122"><time>2025-02-01T12:00:00Z</time></trkpt><trkpt lat="47.001" lon="-122"><time>2025-02-01T12:00:30Z</time></trkpt></trkseg></trk></gpx>',
+  )
+  await expect(page.locator('#rideTrack')).toBeVisible()
+  await expect(page.locator('#panel')).toContainText('0.11 km')
+})
+
+test('existing local rides survive the summary index upgrade', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('virtualbike', 1)
+        req.onupgradeneeded = () =>
+          req.result.createObjectStore('rides', { keyPath: 'id' }).put({
+            id: 'legacy',
+            name: 'Earlier ride',
+            start: 1670000000000,
+            avg: 172,
+            gain: 48,
+            points: [
+              { t: 0, distance: 0 },
+              { t: 60, distance: 463 },
+            ],
+          })
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          req.result.close()
+          resolve()
+        }
+      }),
+  )
+  await page.click('#history')
+  await expect(page.locator('#ride0')).toContainText('Earlier ride')
+  await page.click('#ride0')
+  await expect(page.locator('#panel')).toContainText('172 W')
+  await expect(page.locator('#fit')).toBeVisible()
+})
