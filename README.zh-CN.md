@@ -2,17 +2,18 @@
 
 [English](README.md) · **简体中文**
 
-在浏览器里体验 3D 骑行。导入自己的路线 **单人骑行**，或邀请好友参加 **2–10 人在线对战**。两种模式都支持 Wahoo KICKR 等蓝牙 FTMS 骑行台，也可以用模拟功率试骑。
+**从 [Ride with GPS 或 Strava](docs/wiki/Routes.zh-CN.md#路线和地图来源) 导入你最喜欢的路线，在浏览器里体验 3D 骑行。**
 
-[![在 Railway 部署](https://railway.com/button.svg)](https://railway.com/new/template/5SKtpA)
+- **[单人训练](docs/wiki/Riding.zh-CN.md)**　在熟悉的路线上练爬坡、跟着领骑员骑，或挑战自己的上次成绩。
+- **[联机对战](docs/wiki/Racing.zh-CN.md)**　支持 2–10 人同场比赛。选好赛道，发链接邀请好友，骑行中实时查看排名。
 
-**房主**点击上方按钮部署一次，打开生成的网址，选择 **更多 → 好友对战 → 创建房间**。**好友**只需打开邀请链接。[部署与费用说明](docs/wiki/Racing.zh-CN.md#部署到-railway) · [自建服务器](docs/wiki/Racing.zh-CN.md#自己部署)
+两种模式都支持 Wahoo KICKR 等蓝牙 FTMS 骑行台，也可以用模拟功率试骑。
 
 ![Lake Aurora 出发界面，显示距离、爬升和开始骑行按钮](docs/lake-aurora-group.zh-CN.jpg)
 
 ![小雨中的华盛顿湖环线，跟车视角下的林荫弯道](docs/lake-washington-rain.zh-CN.jpg)
 
-## 快速开始
+## 单人训练
 
 在本机运行需要 Node.js 22.18 或更高版本，以及支持 WebGL 2 并开启硬件加速的浏览器。
 
@@ -23,12 +24,22 @@ npm ci
 npm run dev
 ```
 
-打开 [VirtualBike](http://127.0.0.1:5173/)，点击 **开始骑行** 单人试骑，或通过 **更多 → 好友对战** [加入比赛](docs/wiki/Racing.zh-CN.md#加入好友的比赛)。
+打开 [VirtualBike](http://127.0.0.1:5173/)，点击 **开始骑行** 即可试骑 Lake Aurora。想骑自己的路线，先[在本机连接 Ride with GPS 或 Strava](docs/wiki/Connections.zh-CN.md)，再点 **换路线 → 导入路线**，粘贴路线链接。也可以直接打开 GPX 文件。
+
+## 联机对战
+
+收到好友邀请？打开链接，点击 **加入比赛**。
+
+想当房主？只需部署一次。打开生成的网址，选择 **更多 → 好友对战 → 创建房间**，把邀请链接发给好友。
+
+[![在 Railway 部署](https://railway.com/button.svg)](https://railway.com/new/template/5SKtpA)
+
+[部署与费用说明](docs/wiki/Racing.zh-CN.md#部署到-railway) · [自建服务器](docs/wiki/Racing.zh-CN.md#自己部署)
 
 ## 使用指南
 
 - [连接骑行台](docs/wiki/Trainers.zh-CN.md)
-- [从 Strava、Ride with GPS 或 GPX 生成场景，或导入 Hugging Face 地图](docs/wiki/Routes.zh-CN.md)
+- [生成 3D 场景或从 Hugging Face 加载地图](docs/wiki/Routes.zh-CN.md)
 - [跟随领骑员或挑战历史记录](docs/wiki/Riding.zh-CN.md#骑行伙伴)
 - [保存照片、下载 FIT 或上传至 Strava](docs/wiki/Activities.zh-CN.md)
 
