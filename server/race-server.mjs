@@ -19,9 +19,8 @@ const types = {
   '.glb': 'model/gltf-binary',
 }
 
-// Only serve built client assets. The personal API (accounts, BLE, private
-// routes) belongs to the loopback app and must never be mounted here.
-export function createRaceServer(root = fileURLToPath(new URL('../dist/', import.meta.url))) {
+// Both modes serve the same built client. Only the personal launcher mounts local APIs.
+export function staticHandler(root = fileURLToPath(new URL('../dist/', import.meta.url))) {
   const files = new Map()
   for (const file of readdirSync(root, { recursive: true, withFileTypes: true })) {
     const path = join(file.parentPath, file.name)
@@ -29,7 +28,7 @@ export function createRaceServer(root = fileURLToPath(new URL('../dist/', import
       files.set('/' + relative(root, path).replaceAll('\\', '/'), path)
   }
   if (!files.has('/index.html')) throw Error('Missing client. Run npm run build first.')
-  const server = createServer((req, res) => {
+  return (req, res) => {
     const path = req.url.split('?')[0]
     if (path === '/healthz' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -51,22 +50,37 @@ export function createRaceServer(root = fileURLToPath(new URL('../dist/', import
     createReadStream(file)
       .on('error', () => res.destroy())
       .pipe(res)
-  })
+  }
+}
+
+export function createRaceServer(root) {
+  const server = createServer(staticHandler(root))
   attachRaces(server, { origins: (process.env.RACE_ORIGINS || '').split(',').map((s) => s.trim()) })
   return server
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  // Railway provides PORT and routes public HTTPS to this process.
-  const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
-  const port = Number(process.env.PORT || 8787)
-  const server = createRaceServer()
+export function listen(server, host, port, onReady) {
   function shutdown() {
     server.close(() => process.exit(0))
     setTimeout(() => process.exit(0), 2000).unref()
   }
   process.once('SIGTERM', shutdown)
-  server.listen(port, host, () =>
-    console.log('VirtualBike ' + raceVersion + ' • http://' + host + ':' + port),
-  )
+  process.once('SIGINT', shutdown)
+  server.once('error', (err) => {
+    console.error(err.code === 'EADDRINUSE' ? 'Port ' + port + ' is already in use.' : err.message)
+    process.exit(1)
+  })
+  server.listen(port, host, () => {
+    const url = 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + port + '/'
+    console.log('VirtualBike ' + raceVersion + ' • ' + url)
+    onReady?.(url)
+  })
 }
+
+export function startRaceServer(port = Number(process.env.PORT || 8787)) {
+  // Railway provides PORT and routes public HTTPS to this process.
+  const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
+  listen(createRaceServer(), host, port)
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) startRaceServer()

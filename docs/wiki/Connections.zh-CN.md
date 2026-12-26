@@ -2,7 +2,7 @@
 
 [Wiki](Home.zh-CN.md) · [项目首页](../../README.zh-CN.md) · [English](Connections.md)
 
-开发和预览服务供单人在可信电脑上使用，请仅监听本机回环地址。静态构建可使用模拟器、本地或公开地图、浏览器直连蓝牙和 FIT 导出。Ride with GPS、Strava 和 Linux 蓝牙需要本地服务。
+请从可信文件夹[启动单人模式](Riding.zh-CN.md)。应用会读取启动目录中的本地配置和地图。静态构建可使用模拟器、本地或公开地图、浏览器直连蓝牙和 FIT 导出。Ride with GPS、Strava 和 Linux 蓝牙需要本地服务。
 
 和朋友[在线比赛](Racing.zh-CN.md)时，只分享比赛服务器的地址。个人账号和蓝牙桥接服务留在各自的电脑上。
 
@@ -16,7 +16,7 @@
 
 在 [My API Application](https://www.strava.com/settings/api) 创建应用。本地安装时，Website 可填写[项目地址](https://github.com/virtual-bike/virtualbike)，Authorization Callback Domain 填写 `localhost`。Strava [允许使用两个回环主机名](https://developers.strava.com/docs/authentication/)。请始终通过同一个地址打开 VirtualBike，便于浏览器找到之前的活动。
 
-将 `STRAVA_CLIENT_ID` 和 `STRAVA_CLIENT_SECRET` 写入项目或主目录下的 `.env.local`。
+将 `STRAVA_CLIENT_ID` 和 `STRAVA_CLIENT_SECRET` 写入启动目录或主目录下的 `.env.local`。
 
 要[导入路线](Routes.zh-CN.md)，打开 **换路线 → 导入路线 → 我的路线**，或粘贴路线链接并点击 **导入**。公开路线使用 `read` 权限。勾选 **包含我的 Strava 私密路线** 会请求 [`read_all` 权限](https://developers.strava.com/docs/authentication/)，该权限还涵盖私密路段和赛事。VirtualBike 仅将它用于[读取路线](https://developers.strava.com/docs/reference/#api-Routes-getRouteAsGPX)。导入路线不会同步或上传活动。
 

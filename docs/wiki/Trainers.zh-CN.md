@@ -9,14 +9,14 @@
 
 ## Linux 蓝牙桥接
 
-打开蓝牙并安装 Python 3.11 或更高版本。在仓库根目录执行一次以下命令。
+打开蓝牙并安装 Python 3.11 或更高版本。在启动 VirtualBike 的文件夹中执行一次以下命令。蓝牙桥接使用默认端口 5173。
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r server/requirements.txt
+.venv/bin/python -m pip install 'bleak>=1.1,<4'
 ```
 
-也可依次使用 `uv venv .venv` 和 `uv pip install -r server/requirements.txt`。服务器使用 `.venv/bin/python`。请确保 BlueZ 正在运行且当前用户有访问权限。
+也可依次使用 `uv venv .venv` 和 `uv pip install 'bleak>=1.1,<4'`。服务器使用 `.venv/bin/python`。请确保 BlueZ 正在运行且当前用户有访问权限。
 
 桥接服务会优先订阅 Cycling Power，等待 3 秒让连接稳定，再检查 FTMS 能力并订阅 Indoor Bike Data。实时显示 **0 W** 表示已经收到读数。信号中断表示浏览器连续 5 秒没有收到功率数据。
 

@@ -16,3 +16,7 @@ __pycache__/
 
 # Generated geographic worlds and private route caches
 .local/
+
+# npm distribution
+/build/
+/virtualbike*.tgz

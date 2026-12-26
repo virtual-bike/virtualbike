@@ -56,14 +56,13 @@ docker build -f deploy/docker/Dockerfile -t virtualbike .
 docker run --rm -p 127.0.0.1:8787:8787 virtualbike
 ```
 
-Alternatively, from the repository root with Node.js 22.18+ installed, run
+With Node.js 22.18 or later, you can also run the shared server directly.
 
 ```sh
-npm ci
-npm run server
+npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz server
 ```
 
-This builds the game and starts a single process at [127.0.0.1:8787](http://127.0.0.1:8787/). Use `npm start` to restart after the first build. Providing `PORT` binds the standalone server to `0.0.0.0` unless you specify `HOST`. A loopback invitation works only on the same computer.
+The default address is [127.0.0.1:8787](http://127.0.0.1:8787/). Setting `PORT` binds to `0.0.0.0` unless you specify `HOST`.
 
 For remote play, point a domain at your server and serve the entire site over HTTPS. Keep the Node process on loopback. Forward the original Host header and WebSocket upgrades for `/race`. For example, with Caddy on the same host, replace the example domain in this Caddyfile.
 
@@ -75,7 +74,7 @@ ride.example.org {
 
 Open `https://ride.example.org` to create rooms. The page and API use that domain by default. For a separately hosted web client, set `RACE_ORIGINS` on the server to the comma-separated list of permitted client origins, including the scheme. Set `VITE_RACE_SERVER` when building the client or enter the server address under **Server & privacy**. Invites open the shared server's web app.
 
-**Keep personal integrations local.** The shared process serves the built game and the race API only. For the Linux Bluetooth bridge, Strava or Ride with GPS, run `npm run dev` on your own computer. In **More → Race friends → Server & privacy**, enter the shared HTTPS address and use the room code. Leave the local API on loopback.
+**Keep personal integrations local.** The shared process serves the built game and the race API only. For the Linux Bluetooth bridge, Strava or Ride with GPS, start the [personal app](Riding.md) on your computer. In **More → Race friends → Server & privacy**, enter the shared HTTPS address and use the room code. Leave the local API on loopback.
 
 ## API and limits
 

@@ -7,14 +7,14 @@ Wake the trainer and close other apps controlling it. Select **Connect trainer**
 - **Web Bluetooth** — Select **Choose trainer** in a browser that supports Web Bluetooth on your platform. Select a trainer advertising the FTMS service.
 - **Linux with BlueZ** — Install the optional local bridge below, then select **Scan via Linux Bluetooth**. Select your trainer from the eight-second scan. The bridge runs on the computer hosting VirtualBike. It works even when the browser has no Web Bluetooth API.
 
-From the project root, with Bluetooth enabled and Python 3.11 or newer available, run the following once.
+Enable Bluetooth and use Python 3.11 or newer. Run these commands once in the folder where you start VirtualBike. Use the default port 5173 for the bridge.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r server/requirements.txt
+.venv/bin/python -m pip install 'bleak>=1.1,<4'
 ```
 
-Alternatively, use `uv venv .venv` followed by `uv pip install -r server/requirements.txt`. The server looks for `.venv/bin/python`. BlueZ must be running and accessible to the current Linux user.
+Alternatively, use `uv venv .venv` followed by `uv pip install 'bleak>=1.1,<4'`. The server looks for `.venv/bin/python`. BlueZ must be running and accessible to the current Linux user.
 
 The Linux bridge subscribes to Cycling Power when available, allows three seconds for the connection to settle, then checks FTMS capability and adds Indoor Bike Data. A live **0 W** means the trainer has sent a power reading. A stalled signal means the browser has received no power for five seconds.
 

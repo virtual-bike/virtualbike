@@ -1,0 +1,40 @@
+name: npm release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref_type == 'tag' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify release tag
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm pack
+      - run: npm run test:package
+      - name: Publish using npm trusted publishing
+        run: |
+          registry=https://registry.npmjs.org
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "$registry/virtualbike")
+          if [ "$status" = 404 ]; then
+            echo "::warning::First publication requires an npm maintainer. See docs/wiki/Development.md."
+            exit 0
+          fi
+          test "$status" = 200
+          npm publish "virtualbike-${GITHUB_REF_NAME#v}.tgz" --registry "$registry" --access public

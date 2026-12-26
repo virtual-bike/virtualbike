@@ -18,6 +18,9 @@ ln -s "$PWD/skills/virtualbike-map-builder" "${CODEX_HOME:-$HOME/.codex}/skills/
 ## Development
 
 ```sh
+git clone https://github.com/virtual-bike/virtualbike.git
+cd virtualbike
+npm ci
 npm test
 # Optional bridge tests after installing Bleak
 .venv/bin/python -m unittest discover -s tests
@@ -28,6 +31,14 @@ npm run preview
 ```
 
 Stop the dev server before running preview on the same port. Browser tests use a simulated trainer and never upload activities.
+
+## Publish the npm package
+
+In a clean checkout run `npm ci`, `npm pack`, then `npm run test:package`. Packing builds the browser client and compiles the server to JavaScript. The package test installs the tarball offline and checks both modes. Use `npm run dev` when working from source.
+
+For the first publication, sign in to npm as a maintainer and run `npm publish ./virtualbike-0.2.1.tgz --access public`. In the package settings, [configure trusted publishing](https://docs.npmjs.com/trusted-publishers/) for GitHub Actions, repository `virtual-bike/virtualbike` and workflow `npm.yml`. Configure it shortly before the next stable release so the first trusted publish falls within npm's validation window. Each stable GitHub Release tag must match `v` followed by the package version.
+
+## Code map
 
 | Module | Role |
 | --- | --- |

@@ -56,14 +56,13 @@ docker build -f deploy/docker/Dockerfile -t virtualbike .
 docker run --rm -p 127.0.0.1:8787:8787 virtualbike
 ```
 
-也可以准备 Node.js 22.18 或更新版本，在项目根目录运行
+装有 Node.js 22.18 或更高版本时，也可以直接运行
 
 ```sh
-npm ci
-npm run server
+npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz server
 ```
 
-首次运行会构建网页，并在 [127.0.0.1:8787](http://127.0.0.1:8787/) 启动服务。之后可用 `npm start` 重启。设置 `PORT` 后，独立服务器默认监听 `0.0.0.0`，可通过 `HOST` 指定监听地址。直接用本机地址生成的邀请链接只能在本机打开。
+默认地址为 [127.0.0.1:8787](http://127.0.0.1:8787/)。设置 `PORT` 后，服务默认监听 `0.0.0.0`，可通过 `HOST` 指定监听地址。
 
 异地比赛需要把域名指向服务器，通过 HTTPS 提供整个网站。Node 服务默认只监听本机。反向代理需保留原始 Host 请求头，支持 `/race` 的 WebSocket 升级。在同一台主机使用 Caddy 时，可将下面的示例域名换成自己的域名。
 
@@ -75,7 +74,7 @@ ride.example.org {
 
 打开 `https://ride.example.org` 建房，网页和比赛 API 默认共用该域名。如果单独部署前端，在服务端用 `RACE_ORIGINS` 指定允许的网页来源，包含协议，多个地址用逗号分隔。前端构建时可指定 `VITE_RACE_SERVER`，也可以在 **服务器与隐私** 中填写服务地址。邀请链接打开的是比赛服务器上的网页。
 
-**个人账号和蓝牙服务保留在本机。** 共享服务只提供构建后的游戏和比赛 API。需要 Linux 蓝牙桥接、Strava 或 Ride with GPS 时，在自己的电脑运行 `npm run dev`，然后在 **更多 → 好友对战 → 服务器与隐私** 填写共享服务器的 HTTPS 地址，使用房间码加入。请勿将本机个人服务暴露到公网。
+**个人账号和蓝牙服务保留在本机。** 共享服务只提供构建后的游戏和比赛 API。需要 Linux 蓝牙桥接、Strava 或 Ride with GPS 时，在自己的电脑上[启动单人模式](Riding.zh-CN.md)，然后在 **更多 → 好友对战 → 服务器与隐私** 填写共享服务器的 HTTPS 地址，使用房间码加入。请勿将本机个人服务暴露到公网。
 
 ## 数据和限制
 

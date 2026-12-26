@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { spawn, execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -14,7 +15,7 @@ export function bridge() {
 
 function channel(heart, connected) {
   const devices = new Map()
-  const script = ['server/ble.py']
+  const script = [fileURLToPath(new URL('../server/ble.py', import.meta.url))]
   if (heart) script.push('--heart')
   let session,
     scanning = false
