@@ -103,3 +103,23 @@ test('the fitted kit keeps a complete skin and replaces the stock helmet', async
     assert.ok(Number.isFinite(item.geometry.boundingSphere.radius))
   }
 })
+
+test('the bike shares vertices across views and restores the original side geometry', async () => {
+  const { MeshoptSimplifier } = await import('meshoptimizer/meshopt_simplifier.module.js')
+  const { bikeDetail } = await import('../src/rider.ts')
+  await MeshoptSimplifier.ready
+  const bike = await model('road-bicycle')
+  const body = bike.getObjectByName('body')
+  const geometry = body.geometry,
+    original = geometry.index
+  const change = bikeDetail(bike)
+  change(false)
+  const reduced = geometry.index
+  assert.ok(reduced.count < original.count)
+  assert.equal(reduced.count % 3, 0)
+  for (const i of reduced.array) assert.ok(i < geometry.attributes.position.count)
+  change(true)
+  assert.equal(geometry.index, original)
+  change(false)
+  assert.equal(geometry.index, reduced)
+})

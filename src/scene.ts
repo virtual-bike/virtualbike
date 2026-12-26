@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { horizon, scenery } from './landscape.ts'
 import { parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
 import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
+import { optics } from './optics.ts'
+import { FrameBudget, qualitySetting, type Quality } from './quality.ts'
 import { cyclist } from './rider.ts'
 import { sample, direction, clamp, type Course, type Tile } from './world.ts'
 
@@ -50,30 +52,33 @@ async function tileMesh(c: Course, t: Tile) {
 export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void) {
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
+    antialias: false,
+    powerPreference: 'default',
   })
+  const pipeline = optics(renderer)
+  const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
+  const sunDir = new T.Vector3()
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(57, 1, 0.08, 3400)
   const sky = horizon(),
     bike = cyclist(renderer, warn)
-  const sun = new T.DirectionalLight(0xffe4bc, 3.25)
+  const sun = new T.DirectionalLight(0xffe1b2, 5.25)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.mapSize.setScalar(budget.shadowSize)
   Object.assign(sun.shadow.camera, {
-    left: -32,
-    right: 32,
-    bottom: -32,
-    top: 32,
+    left: -22,
+    right: 22,
+    bottom: -22,
+    top: 22,
     near: 0.1,
     far: 180,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.022
-  sun.shadow.bias = -0.00022
-  scene.add(sky, bike.root, new T.HemisphereLight(0xf3f8ff, 0x9db4cb, 1.24), sun, sun.target)
+  sun.shadow.normalBias = 0.012
+  sun.shadow.bias = -0.00012
+  scene.add(sky, bike.root, new T.HemisphereLight(0xcce5ff, 0xb9aeaa, 1.31), sun, sun.target)
   scene.fog = new T.FogExp2(0xe4d8bb, 0.0049)
   const chunk = new Map<number, T.Group>(),
     tiles = new Map<Tile, T.Group | null>()
@@ -95,14 +100,31 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
     dirty = true
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    if (!w || !h) return
     camera.aspect = w / h
     camera.fov = w < h ? 72 : 57
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6))
+    renderer.setPixelRatio(budget.pixelRatio(w, h, window.devicePixelRatio))
     renderer.setSize(w, h, false)
+    pipeline.resize(canvas.width, canvas.height, budget.quality === 'eco')
   }
   resize()
   new ResizeObserver(resize).observe(canvas)
+  // Generated meshes already use world coordinates. Skip those beyond
+  // the haze boundary, even when a large tile's bounding sphere overlaps.
+  const detail = new WeakMap<T.Mesh, boolean>()
+  let lastCull = -Infinity
+  function cull(group: T.Group, p: T.Vector3) {
+    group.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
+      const d = o.geometry.boundingBox.distanceToPoint(p)
+      if (!detail.has(o)) detail.set(o, o.castShadow)
+      const range = o.userData.range ?? 268
+      o.visible = d < range
+      o.castShadow = d < 85 && detail.get(o)!
+    })
+  }
   let mapRevision = 0
   function reset(c: Course) {
     const index = c.environment ? roadIndex(c) : undefined
@@ -157,6 +179,8 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   }
   function update(s: number, dt: number, rpm: number) {
     if (!dirty && s === lastDistance && !rpm) return
+    // Mesh bounds are static between tile loads and chunk changes.
+    let refreshVisibility = dirty || Math.abs(s - lastCull) >= 2
     dirty = false
     if (Math.abs(lastDistance - s) > 8) heading = direction(course, s, 13)
     lastDistance = s
@@ -164,11 +188,11 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       base = new T.Vector3(p.x, p.y, p.z)
     const i = Math.floor(s / 120)
     for (const [key, obj] of chunk)
-      if (key < i - 1 || key > i + 4) {
+      if (key < i - 1 || key > i + 3) {
         dispose(obj)
         chunk.delete(key)
       }
-    for (let key = i - 1; key <= i + 4; key++) {
+    for (let key = i - 1; key <= i + 3; key++) {
       if (key < 0 || key * 120 >= course.length || chunk.has(key)) continue
       const obj = (course.environment ? geoRoad : scenery)(
         course,
@@ -177,6 +201,7 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       )
       scene.add(obj)
       chunk.set(key, obj)
+      refreshVisibility = true
     }
     const queue: { tile: Tile; d: number }[] = []
     for (const tile of visibleTiles) {
@@ -195,6 +220,11 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       if (loading >= 3) break
       void stream(course, tile)
     }
+    if (refreshVisibility) {
+      chunk.forEach((obj) => cull(obj, base))
+      for (const [t, obj] of tiles) if (obj && geography.has(t)) cull(obj, base)
+      lastCull = s
+    }
     const a = direction(course, s, 3),
       ahead = direction(course, s + 2, 12)
     const diff = ahead - heading
@@ -210,7 +240,7 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       -clamp(Math.sin(ahead - a) * 0.6, -0.23, 0.23),
     )
     bike.root.visible = mode !== 1
-    bike.update(dt, rpm, s)
+    bike.update(dt, rpm, s, mode === 3)
     const forward = new T.Vector3(Math.sin(heading), 0, -Math.cos(heading))
     const distance = mode === 1 ? 0 : mode === 2 ? 10.4 : 6.25
     camera.position.copy(bike.root.position).addScaledVector(forward, -distance)
@@ -235,13 +265,25 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
     sky.position.copy(base)
     if (course.environment)
       coast!.update(base, course.environment.waterLevelM, performance.now() / 1000)
-    sun.position
-      .copy(base)
-      .add(course.environment ? new T.Vector3(61, 32, 16) : new T.Vector3(-48, 42, -38))
+    if (course.environment) sunDir.set(60, 24, 16)
+    else sunDir.set(-54, 24, -39)
+    sun.position.copy(base).add(sunDir)
     sun.target.position.copy(base)
-    renderer.render(scene, camera)
+    pipeline.draw(scene, camera, sunDir)
   }
   return {
+    budget,
+    quality(setting: Quality) {
+      if (setting === budget.quality) return
+      budget.set(setting)
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null
+      sun.shadow.mapSize.setScalar(budget.shadowSize)
+      resize()
+    },
+    adapt(dt: number) {
+      if (budget.observe(dt)) resize()
+    },
     geography,
     get mapRevision() {
       return mapRevision

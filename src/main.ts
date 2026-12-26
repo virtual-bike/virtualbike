@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide'
 import { alpine, clamp, geo, parseGPX, sample, type Choice, type Course } from './world.ts'
+import { qualitySetting } from './quality.ts'
 import { createScene } from './scene.ts'
 import { api, hub, localWorld, ridge, installed, library } from './load.ts'
 import { Ride, encodeFit, type Activity as Session } from './ride.ts'
@@ -509,14 +510,22 @@ function settings() {
     'Settings',
     `<div class="line">Rider weight (kg)<input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
  <small>Bike weight is fixed at 9 kg. Changes apply on your next pedal stroke.</small>
+ <hr><div class="line"><label for="quality">Graphics</label><select id="quality">
+ <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
+ </select></div>
+ <small>Adaptive adjusts resolution while riding. Power saver limits rendering to 30 fps and skips extra lighting effects.</small>
  <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>C · Cycle camera views</p><hr>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
+  const quality = $<HTMLSelectElement>('quality')
+  quality.value = scene.budget.quality
   on('apply', () => {
     const value = $<HTMLInputElement>('weight').valueAsNumber
     if (!(value >= 30 && value <= 220)) throw Error('Enter a weight from 30 to 220 kg.')
     kg = value
     localStorage.setItem('kg', String(kg))
+    scene.quality(qualitySetting(quality.value))
+    localStorage.setItem('quality', scene.budget.quality)
     modal.close()
   })
   on('strava', connectStrava)
@@ -670,11 +679,16 @@ setInterval(() => {
   ride.tick(elapsed, input(), rpm(), kg)
   if (ride.distance >= course.length) void finish()
 }, 50)
+let nextFrame = 0
 function frame(now: number) {
+  requestAnimationFrame(frame)
+  if (now < nextFrame - 1) return
+  const interval = 1000 / scene.budget.fps
+  nextFrame = Math.max(nextFrame + interval, now + interval * 0.5)
   const dt = clamp((now - last) / 1000, 0, 0.3)
   last = now
+  if (running) scene.adapt(dt)
   scene.update(position(), dt, running ? rpm() : 0)
-  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 setInterval(() => {

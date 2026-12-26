@@ -140,3 +140,31 @@ test('preview a geographic world without moving the ride or changing its start',
   await expect(page.locator('#preview')).toBeHidden()
   expect(errors).toEqual([])
 })
+
+test('graphics settings change render budgets and survive a reload', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.goto('/')
+  await page.setViewportSize({ width: 1340, height: 810 })
+  const select = async (mode: string) => {
+    await page.locator('#settings').click()
+    await page.locator('#quality').selectOption(mode)
+    await page.locator('#apply').click()
+  }
+  const size = () =>
+    page.locator('#scene').evaluate((canvas: HTMLCanvasElement) => canvas.width * canvas.height)
+  await select('eco')
+  await expect.poll(size).toBeLessThanOrEqual(960000)
+  await page.reload()
+  await page.locator('#settings').click()
+  await expect(page.locator('#quality')).toHaveValue('eco')
+  await page.locator('#close').click()
+  await select('high')
+  await expect.poll(size).toBe(1340 * 810)
+  await select('auto')
+  await page.locator('#camera').click()
+  expect(errors).toEqual([])
+})

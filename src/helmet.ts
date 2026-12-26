@@ -71,18 +71,18 @@ export function headgear(head: T.Object3D) {
     return sign * (a + gap + (a === 0 ? 0 : 0.07 * Math.sin(t * 2) * Math.sin(a * 2)))
   }
   const along = (v: number) => mix(-1.565, 1.565, v)
-  carbon.push(patch(40, 48, (u, v) => helmetSurface(mix(-1.72, 1.72, u), along(v), 0.009)))
+  carbon.push(patch(24, 28, (u, v) => helmetSurface(mix(-1.72, 1.72, u), along(v), 0.009)))
   for (const sign of [-1, 1]) {
     for (let j = 0; j < 5; j++) {
       const cap = (u: number, t: number, depth: number) =>
         helmetSurface(mix(arc(sign, j, 0, t), arc(sign, j, 1, t), u), t, depth)
-      pearl.push(patch(8, 48, (u, v) => cap(u, along(v), 0.0006 * Math.pow(2 * u - 1, 6))))
+      pearl.push(patch(4, 28, (u, v) => cap(u, along(v), 0.0006 * Math.pow(2 * u - 1, 6))))
       for (const edge of [0, 1])
         if (j || edge)
-          carbon.push(patch(1, 48, (d, v) => cap(edge, along(v), mix(0.00055, 0.011, d))))
+          carbon.push(patch(1, 28, (d, v) => cap(edge, along(v), mix(0.00055, 0.011, d))))
     }
     // Dark lower bead and a tapered accent along the shell.
-    carbon.push(patch(2, 48, (u, v) => helmetSurface(sign * (1.645 + u * 0.075), along(v), 0.002)))
+    carbon.push(patch(2, 28, (u, v) => helmetSurface(sign * (1.645 + u * 0.075), along(v), 0.002)))
     trim.push(
       patch(2, 26, (u, v) =>
         helmetSurface(

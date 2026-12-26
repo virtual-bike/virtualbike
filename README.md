@@ -26,6 +26,20 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 
 The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
 
+## Choose a graphics preset
+
+Open **Settings → Graphics**. Opening Settings pauses your ride. Save your selection and resume when ready. The browser remembers the preset locally. The controls and ride data stay at the display's native resolution.
+
+| Preset | Frame limit | Maximum 3D pixels | Shadow map |
+| --- | ---: | ---: | ---: |
+| Adaptive (default) | 60 fps | 2.07 million | 1536 × 1536 |
+| Power saver | 30 fps | 0.96 million | 768 × 768 |
+| High detail | 60 fps | 3.69 million | 2048 × 2048 |
+
+Adaptive lowers the 3D resolution during sustained slowdowns and restores it gradually. Power saver also skips light scattering and screen-space contact shading. Try it on battery or an integrated GPU. High detail keeps a fixed resolution for the current window and is intended for faster GPUs. Actual frame rates depend on the route and device.
+
+Near the road, trees have solid trunks and branches with layers of foliage. Distant trees use pre-rendered images. The side camera shows the full bicycle mesh. Other views share its vertices with a simplified mesh. The renderer reuses the scene depth for lighting and skips unchanged frames when stopped.
+
 ## Connect a trainer
 
 Wake the trainer and close other apps controlling it. Select **Connect trainer**. Pairing starts in read-only mode. Pedal and verify the live watts and cadence before starting a ride.

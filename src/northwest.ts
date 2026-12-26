@@ -59,7 +59,7 @@ export function waterfront() {
  }`,
     }),
   )
-  sky.renderOrder = -3
+  sky.renderOrder = 5
   const water = new T.Mesh(
     new T.PlaneGeometry(2900, 2900),
     new T.ShaderMaterial({
@@ -72,15 +72,15 @@ export function waterfront() {
  void main(){
   vec3 d=normalize(surface-cameraPosition);
   float dist=length(surface-cameraPosition);
-  float wave=ripple(surface.xz)*.017*mix(1.,.18,smoothstep(18.,155.,dist));
-  vec3 n=normalize(vec3(wave,1.,ripple(surface.zx*.84)*.019));
+  float wave=ripple(surface.xz)*.014*mix(1.,.08,smoothstep(12.,95.,dist));
+  vec3 n=normalize(vec3(wave,1.,ripple(surface.zx*.84)*.013*mix(1.,.09,smoothstep(12.,95.,dist))));
   vec3 r=reflect(d,n);
   vec3 sun=normalize(vec3(.93,.37,.25));
   float gleam=pow(max(0.,dot(sun,r)),280.);
   vec2 uv=vec2(atan(r.x,-r.z)/3.14159+.5,.156+max(.0,r.y)*.75);
   vec3 refl=textureLod(panorama,uv,1.).rgb;
   vec3 base=vec3(.012,.185,.227)+vec3(wave*.28);
-  vec3 c=mix(base,refl*vec3(.64,.89,1.),.22+.50*pow(1.-max(0.,-d.y),4.));
+  vec3 c=mix(base,refl*vec3(.58,.81,.97),.19+.45*pow(1.-max(0.,-d.y),4.));
   c+=vec3(2.,1.4,.75)*gleam;
   c=mix(c,vec3(.32,.51,.60),smoothstep(100.,820.,dist)*.68);
   gl_FragColor=vec4(c,1.);
@@ -89,6 +89,7 @@ export function waterfront() {
     }),
   )
   water.rotation.x = -Math.PI / 2
+  water.renderOrder = 4
   return {
     sky,
     water,
@@ -169,9 +170,16 @@ function terrain(t: Terrain, waterLevel: number) {
   return bed.mesh(texture('northwest/leafy-grass.jpg'), idx)
 }
 
-function buildings(t: Terrain, nearest: RoadIndex, rng: () => number) {
+function buildings(
+  t: Terrain,
+  nearest: RoadIndex,
+  rng: () => number,
+  grove: ReturnType<typeof createGrove>,
+) {
   const walls = new Surface()
-  const palette = ['#d8cfb9', '#ada995', '#a8b6bc', '#7a8180', '#c6a68d', '#e7ddcc', '#a58977']
+  const garden = random(t.x * 3 + t.z * 13 + 1121)
+  let hedges = 0
+  const palette = ['#cdc7b4', '#8f9689', '#58707c', '#625e55', '#ad7954', '#d7cec0', '#764334']
   for (const { ring, height } of t.buildings) {
     const pts = ring.map(([x, z]) => new T.Vector2(x, z))
     if (pts[0].equals(pts.at(-1)!)) pts.pop()
@@ -192,7 +200,7 @@ function buildings(t: Terrain, nearest: RoadIndex, rng: () => number) {
       high = Math.max(...offset)
     const span = high - low,
       ridge = (high + low) * 0.5
-    const pitch = height < 8 && span < 23 && span > 1 ? Math.min(0.48, 5.2 / span) : 0
+    const pitch = height < 8 && span < 23 && span > 1 ? Math.min(0.64, 6.6 / span) : 0
     const signed = (p: T.Vector2) => normal.dot(p) - ridge
     const top = (p: T.Vector2) => y + pitch * (span / 2 - Math.abs(signed(p)))
     const point = (p: T.Vector2, h: number) => new T.Vector3(p.x, h, p.y)
@@ -215,6 +223,70 @@ function buildings(t: Terrain, nearest: RoadIndex, rng: () => number) {
       const lip = height < 8 ? 0.34 : 0.2
       const nx = ((b.y - a.y) / (w || 1)) * (ccw ? -lip : lip),
         nz = ((a.x - b.x) / (w || 1)) * (ccw ? -lip : lip)
+      const radius = nearest(a.x, a.y).edge
+      // Only model relief on nearby facades. Distant windows are shaded
+      // in the wall material and add no geometry or extra draw calls.
+      if (radius < 42 && w > 2 && w < 60 && y - min < 24 && walls.pos.length < 600000) {
+        const along = (u: number, up: number, push: number) =>
+          new T.Vector3(
+            a.x + (b.x - a.x) * u + (nx * push) / lip,
+            up,
+            a.y + (b.y - a.y) * u + (nz * push) / lip,
+          )
+        const molding = (
+          u: number,
+          v: number,
+          up: number,
+          thick: number,
+          depth: number,
+          tone: T.Color,
+        ) => {
+          const left = along(u, up, depth),
+            right = along(v, up, depth)
+          walls.quad(
+            left,
+            right,
+            along(v, up + thick, depth),
+            along(u, up + thick, depth),
+            tone,
+            0,
+            0,
+          )
+          walls.quad(
+            along(u, up + thick, 0),
+            along(v, up + thick, 0),
+            along(v, up + thick, depth),
+            along(u, up + thick, depth),
+            tone,
+            0,
+            0,
+          )
+        }
+        const rows = Math.max(1, Math.round((y - min) / 3.2)),
+          cols = Math.max(1, Math.round(w / 3.1))
+        const sash = roof.clone().lerp(new T.Color('#e3dace'), 0.48)
+        for (let j = 0; j < rows; j++) {
+          const floorH = (y - min) / rows,
+            base = min + floorH * j
+          if (j > 0) molding(0, 1, base, 0.13, 0.098, roof)
+          for (let k = 0; k < cols; k++) {
+            const l = (k + 0.158) / cols,
+              r = (k + 0.842) / cols
+            molding(l, r, base + floorH * 0.218, 0.095, 0.204, sash)
+            molding(l, r, base + floorH * 0.78, 0.14, 0.19, roof)
+          }
+        }
+        molding(0, 1, y - 0.15, 0.145, 0.27, roof)
+        if (garden() < 0.51)
+          for (let dist = 0.8; dist < w && hedges < 135; dist += 1.12) {
+            const place = along(dist / w, 0, 1.28)
+            if (nearest(place.x, place.z).edge < 2) continue
+            place.y = elevation(t, place.x, place.z) - 0.11
+            const h = 0.92 + garden() * 0.98
+            grove.tree(place, h, 1.72, garden() * Math.PI, new T.Color(0.87, 1.02, 0.86), 'shrub')
+            hedges++
+          }
+      }
       const out = (p: T.Vector2) => point(p, top(p) + 0.04).add(new T.Vector3(nx, 0, nz))
       const eave = (p: T.Vector2, q: T.Vector2) => {
         if (pitch)
@@ -257,19 +329,37 @@ function buildings(t: Terrain, nearest: RoadIndex, rng: () => number) {
   #include <color_fragment>
   vec2 f=fract(facade);
   vec2 pane=abs(f-vec2(.5,.52));
-  float shadow=1.-smoothstep(.0,.10,fract(f.y*14.));
-  float style=fract(sin(dot(floor(facade),vec2(23.5,17.7)))*54.35);
-  diffuseColor.rgb*=1.-.34*smoothstep(.86,.998,f.y);
-  diffuseColor.rgb*=.86+.14*smoothstep(0.,.17,facade.y);
-  diffuseColor.rgb*=1.-.09*shadow;
-  if (pane.x<.297 && pane.y<.258) {
-   diffuseColor.rgb=vec3(.72,.70,.61);
-   if(pane.x<.262&&pane.y<.226&&pane.x>.011&&pane.y>.012){
-    diffuseColor.rgb=mix(vec3(.014,.028,.036),vec3(.1,.19,.22),f.y)*(.46+.54*style);
-    if(style>.83)diffuseColor.rgb=vec3(.92,.56,.24);
-    if(f.y>.57+style*.22)diffuseColor.rgb=vec3(.38,.35,.29);
-   }
-  }
+  vec3 siding=diffuseColor.rgb;
+  float scheme=fract(dot(siding,vec3(3.58,1.42,8.76)));
+  float blind=fract(sin(dot(floor(facade),vec2(23.5,17.7))+scheme)*54.35);
+  float boards=facade.y*17.;
+  float aa=clamp(fwidth(boards),.08,1.);
+  vec3 faceNormal=cross(dFdx(ray),dFdy(ray));
+  faceNormal*=inversesqrt(max(dot(faceNormal,faceNormal),1e-18));
+  float clapboard=1.-smoothstep(.03,.09+aa*.5,fract(boards));
+  diffuseColor.rgb*=1.-.19*clapboard*(1.-aa);
+  diffuseColor.rgb*=1.-.5*smoothstep(.855,.998,f.y);
+  diffuseColor.rgb*=.47+.53*smoothstep(.0,.43,facade.y);
+  if(facade!=vec2(0.)){
+    if(f.y<.041)diffuseColor.rgb*=.65;
+    if(pane.x<.338&&f.y<.31&&f.y>.19)diffuseColor.rgb*=.49;
+    if(pane.x<.317 && pane.y<.274) {
+      vec3 trim=scheme>.51?vec3(.73,.71,.62):vec3(.115,.116,.121);
+      diffuseColor.rgb=trim;
+      bool mullion=scheme>.25&&pane.x<.011;
+      if(pane.x<.277&&pane.y<.239&&!mullion&&abs(f.y-.61)>.009){
+        // A shallow inset frame, sky reflection and a different shade in each room.
+        vec3 eyeDir=normalize(ray);
+        vec3 glass=mix(vec3(.016,.028,.036),vec3(.115,.21,.26),smoothstep(.34,.69,f.y+.11*eyeDir.y));
+        glass*=.51+.5*blind;
+        if(blind>.91)glass=vec3(.53,.255,.091);
+        if(blind<.67&&f.y>.405+blind*.47)glass=vec3(.18,.155,.106);
+        float fresnel=.34*pow(max(0.,1.-abs(dot(faceNormal,eyeDir))),3.);
+        diffuseColor.rgb=mix(glass,vec3(.29,.366,.425),fresnel);
+        diffuseColor.rgb*=.48+.52*smoothstep(.0,.065,min(.277-pane.x,.239-pane.y));
+      }
+    }
+  }else diffuseColor.rgb=siding;
   `,
       )
   }
@@ -311,7 +401,7 @@ export function buildTerrain(raw: Terrain, nearest: RoadIndex, level: number) {
     maples = new Surface()
   const rng = random(t.x * 313 + t.z * 127)
   group.add(terrain(t, level))
-  if (t.buildings.length) group.add(buildings(t, nearest, rng))
+  if (t.buildings.length) group.add(buildings(t, nearest, rng, grove))
   if (t.streets.length) group.add(streets(t, nearest))
   for (const [x, z, h, kind] of t.trees) {
     const y = elevation(t, x, z),
@@ -322,7 +412,7 @@ export function buildTerrain(raw: Terrain, nearest: RoadIndex, level: number) {
     const angle = rng() * Math.PI
     const w = Math.min(h * (pine ? 0.46 : 0.83) * (0.85 + rng() * 0.4), Math.max(edge * 1.85, 5))
     const tint = new T.Color('#f5fff1').multiplyScalar(0.88 + rng() * 0.58)
-    if (!pine && h > 7 && edge > 5 && rng() < 0.23) {
+    if (!pine && h > 7 && rng() < 0.23 && edge >= 17) {
       for (const r of [angle, angle + Math.PI / 2]) {
         const offset = new T.Vector3(Math.cos(r), 0, Math.sin(r)).multiplyScalar(w * 0.7)
         const a = p.clone().sub(offset),
@@ -330,7 +420,7 @@ export function buildTerrain(raw: Terrain, nearest: RoadIndex, level: number) {
           up = new T.Vector3(0, h, 0)
         maples.quad(a, b, b.clone().add(up), a.clone().add(up), tint)
       }
-    } else grove.tree(p, h, w, angle, tint, pine ? 'pine' : h < 4 ? 'shrub' : 'leaf')
+    } else grove.tree(p, h, w, angle, tint, pine ? 'pine' : h < 4 ? 'shrub' : 'leaf', edge < 17)
   }
   if (maples.pos.length) {
     const maple = maples.mesh(texture('northwest/maple.png'))
@@ -374,14 +464,15 @@ export function geoRoad(c: Course, start: number, end: number) {
         const v = points[i]
         grass.vertex(v.x, v.y, v.z, verge, v.x / 5, v.z / 5)
       }
-      if (rng() < 0.9) {
-        const d = rng() * 2 + 0.58
+      const count = Math.floor(2 + 3 * (1 + Math.sin(s * 0.102 + side)) + 1.5 * Math.sin(s * 0.87))
+      for (let k = 0; k < count; k++) {
+        const d = 0.28 + rng() ** 1.6 * 2.29
         grove.tuft(
-          at(a, d, -Math.min(d * 0.105, 0.19)),
-          0.12 + rng() * 0.45,
-          0.42 + rng() * 0.88,
+          at(a, d, -Math.min(d * 0.105, 0.19)).lerp(at(b, d, -Math.min(d * 0.105, 0.19)), rng()),
+          0.14 + rng() ** 2 * Math.min(0.46, d * 0.67),
+          Math.min(d * 1.68, 0.39 + rng() * 0.83),
           rng() * 4,
-          new T.Color(1.21, 1.3, 1.05),
+          new T.Color(1.37, 1.32, 1.07).multiplyScalar(0.72 + rng() * 0.69),
         )
       }
     }
@@ -390,7 +481,7 @@ export function geoRoad(c: Course, start: number, end: number) {
   }
   group.add(
     roadSurface(c, start, end, 1),
-    shoulder.mesh(texture('rocky_terrain_03.jpg')),
+    shoulder.mesh(texture('grass_ground.jpg')),
     grass.mesh(texture('northwest/leafy-grass.jpg')),
     grove.build(),
   )

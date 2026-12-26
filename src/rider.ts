@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 import { headgear } from './helmet.ts'
 import { dress } from './kit.ts'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -121,13 +122,13 @@ export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
   const rig = new T.Group()
   rig.add(model, bike)
   // A soft fill keeps the rider legible against the bright sky.
-  const fill = new T.DirectionalLight(0xfff6e5, 1.6)
+  const fill = new T.DirectionalLight(0xfff3de, 0.58)
   fill.position.set(-2, 3, -4)
   fill.target.position.set(0, 1, 0)
   rig.add(fill, fill.target)
   rig.traverse((o) => {
     if (o instanceof T.Mesh) {
-      o.castShadow = true
+      o.castShadow = o.parent !== head
       o.receiveShadow = true
       o.frustumCulled = false
     }
@@ -165,18 +166,61 @@ export function rigCyclist(root: T.Group, model: T.Group, bike: T.Group) {
   }
 }
 
+// Only rigid parts change detail. The near and far index buffers share
+// vertex data. No skeletons or contact points are recalculated on a cut.
+export function bikeDetail(bike: T.Group) {
+  const levels: { geometry: T.BufferGeometry; near: T.BufferAttribute; far: T.BufferAttribute }[] =
+    []
+  const seen = new Set<T.BufferGeometry>()
+  bike.traverse((part) => {
+    if (!(part instanceof T.Mesh)) return
+    part.castShadow = part.name === 'body' || part.name.endsWith('_mesh')
+    const geometry = part.geometry as T.BufferGeometry
+    const index = geometry.index
+    if (!index || index.count < 1200 || seen.has(geometry)) return
+    seen.add(geometry)
+    const p = geometry.getAttribute('position')
+    const data = new Float32Array(p.count * 3)
+    for (let i = 0; i < p.count; i++) {
+      data[i * 3] = p.getX(i)
+      data[i * 3 + 1] = p.getY(i)
+      data[i * 3 + 2] = p.getZ(i)
+    }
+    const [indices] = MeshoptSimplifier.simplify(
+      Uint32Array.from(index.array),
+      data,
+      3,
+      Math.floor(index.count / 12) * 3,
+      0.005,
+    )
+    const far = new T.BufferAttribute(p.count <= 65535 ? Uint16Array.from(indices) : indices, 1)
+    levels.push({ geometry, near: index, far })
+  })
+  let close: boolean | undefined
+  return (side: boolean) => {
+    if (side === close) return
+    close = side
+    for (const { geometry, near, far } of levels) geometry.setIndex(side ? near : far)
+  }
+}
+
 export function cyclist(renderer: T.WebGLRenderer, warn: (s: string) => void) {
   const root = new T.Group()
   const ktx = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder)
   let animate = (phase: number, s: number) => {}
+  let detail = (side: boolean) => {}
   let phase = 0.42
   let ready = false
   Promise.all(['cyclist', 'road-bicycle'].map((n) => loader.loadAsync('/art/' + n + '.glb')))
-    .then(([person, bicycle]) => {
+    .then(async ([person, bicycle]) => {
       const model = person.scene,
         bike = bicycle.scene
       animate = rigCyclist(root, model, bike)
+      if (MeshoptSimplifier.supported) {
+        await MeshoptSimplifier.ready
+        detail = bikeDetail(bike)
+      }
       ready = true
     })
     .catch((e) => {
@@ -184,7 +228,8 @@ export function cyclist(renderer: T.WebGLRenderer, warn: (s: string) => void) {
       warn('Rider model failed to load. Try refreshing the page.')
     })
     .finally(() => ktx.dispose())
-  function update(dt: number, cadence: number, distance: number) {
+  function update(dt: number, cadence: number, distance: number, side = false) {
+    detail(side)
     phase += (cadence * dt * Math.PI) / 30
     root.updateWorldMatrix(true, false)
     animate(phase, distance)
