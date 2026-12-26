@@ -21,7 +21,7 @@ Identify the track, requested extent, direction, loop status and output. Keep th
 | Reproduce the Lake Washington survey | Use the optional regional examples below. |
 | Add a higher-resolution regional survey or fix a specific coverage gap | Read [Adapting the builder](references/regional-worlds.md). Try the existing global provider before writing an adapter. |
 | Validate or package an existing map | Start at **Verify and deliver**. |
-| Preview a route without building assets | Use **Routes → Geographic** or **Procedural**. Use an authorized Strava route export or a GPX for a persistent build. The CLI accepts exported GPX from Strava. |
+| Preview a route without building assets | Use **Change route → Import route → Geographic** or **Procedural**. Use an authorized Strava route export or a GPX for a persistent build. The CLI accepts exported GPX from Strava. |
 
 ## Set up a build
 
@@ -94,5 +94,5 @@ node "$skill/scripts/preview-world.mjs" "$archive" 10500 53000 76400
 
 Inspect the screenshots under `.local/previews/`. Check the shore at 10.5 km, hills at 53 km and Montlake Bridge at 76.4 km. For the short example use 2830 instead. For custom maps choose turns, steep slopes, tile boundaries, bridges and the finish. Check other routes manually. Look for terrain through asphalt, floating buildings, trees in the lane, seams and a visible drop at lap closure. Correct the source or builder and repeat affected checks.
 
-4. Install the verified directory under `.local/worlds/<id>/` when a local map is requested. If that ID exists, keep the current map until a replacement is intended. Open **Routes → Import world** or `http://127.0.0.1:5173/?world=<id>`. Report paths, ride length, ascent, grade range, coverage, actual checks and approximations.
+4. Install the verified directory under `.local/worlds/<id>/` when a local map is requested. If that ID exists, keep the current map until a replacement is intended. Open **Change route → Import world** or `http://127.0.0.1:5173/?world=<id>`. Report paths, ride length, ascent, grade range, coverage, actual checks and approximations.
 5. For Hugging Face preparation, stage only the manifest, its referenced assets and a dataset card. Review the track's location privacy, attribution and [each source's reuse terms](../../tools/geo/README.md#data-provenance-and-reuse). Keep unresolved data local. Publish only on explicit request to the authorized dataset. Keep `world.json` at the repository root. Verify a published revision via **Import world → Hugging Face dataset** using `owner/world@<40-character-commit>`.

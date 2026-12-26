@@ -4,7 +4,9 @@
 
 在浏览器里把自己的路线变成 3D 骑行场景。连接 Wahoo KICKR 等支持蓝牙 FTMS 的骑行台，或直接用模拟器试骑。
 
-![三名骑手沿 Lake Aurora 湖岸骑行，远处是阳光下的雪山](docs/lake-aurora-group.zh-CN.jpg)
+![Lake Aurora 出发界面，显示距离、爬升和开始骑行按钮](docs/lake-aurora-group.zh-CN.jpg)
+
+![小雨中的华盛顿湖环线，跟车视角下的林荫弯道](docs/lake-washington-rain.zh-CN.jpg)
 
 ## 快速开始
 

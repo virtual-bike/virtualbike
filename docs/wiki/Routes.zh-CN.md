@@ -2,7 +2,7 @@
 
 [Wiki](Home.zh-CN.md) · [项目首页](../../README.zh-CN.md) · [English](Routes.md)
 
-打开 **路线** 或点击当前路线名。名称上方会显示当前场景来源。
+点击左下角的 **换路线**，从 **精选路线** 里选一条就能骑。使用 GPX、Ride with GPS 或 Strava 时选 **导入路线**，使用现成的 3D 地图时选 **导入地图**。
 
 | 模式 | 骑行场景 |
 | --- | --- |
@@ -10,7 +10,7 @@
 | **地理生成** | 根据公开地图数据生成沿途地形、水域、林地、街道和建筑。进入新区域需要联网。 |
 | **导入地图** | 从 Hugging Face、本地文件夹、`.vbike` 压缩包或本地地图库加载已制作好的道路和场景。 |
 
-想对比同一路段的效果，可以先加载 GPS 轨迹，拖动进度条预览，然后打开 **路线**，切换生成模式，点击 **使用当前 GPS 轨迹**。预览位置和坡度会保留。骑行开始后，需先结束或放弃本次骑行才能更换场景。
+想对比同一路段的效果，可以先加载 GPS 轨迹，拖动进度条预览，然后打开 **换路线 → 导入路线**，切换生成模式，点击 **使用当前 GPS 轨迹**。预览位置和坡度会保留。骑行开始后，需先结束或放弃本次骑行才能更换场景。
 
 下图是华盛顿湖环线同一处。两张图中的预览位置都是 53.0 km，坡度都是 1.5%。
 
@@ -31,7 +31,7 @@
 | Strava | [连接 Strava](Connections.zh-CN.md#strava) 后粘贴 `strava.com/routes/123` 形式的链接或数字路线 ID，点击 **导入**。也可以从 **我的路线** 中选择自己创建的路线。如需私密路线，先勾选 **包含我的 Strava 私密路线**。 |
 | Ride with GPS | [配置凭据](Connections.zh-CN.md#ride-with-gps)后，选择 Lake Washington Loop 或输入路线 ID 或链接。 |
 | Hugging Face | 输入公开数据集链接、`owner/world` 或 `owner/world@<完整提交哈希>`。载入时会锁定版本，从同一版本读取道路、附近地形和 GLB 瓦片。 |
-| 本地地图库 | 把生成的地图放到 `.local/worlds/<id>/`，再打开 **路线 → 导入地图**。文件夹名即链接 `?world=<id>` 中的 ID。 |
+| 本地地图库 | 把生成的地图放到 `.local/worlds/<id>/`，再打开 **换路线 → 导入地图**。文件夹名即链接 `?world=<id>` 中的 ID。 |
 | 地图文件夹 | 选择含有 `world.json` 的目录。 |
 | 离线地图 | 选择扩展名改为 `.vbike` 的 ZIP 包，根目录必须有 `world.json`。应用本身仍需通过本地服务打开。 |
 
@@ -47,7 +47,7 @@
 
 ## 制作其他地区的地图
 
-先按[建图工具说明](../../tools/geo/README.md#setup)安装依赖。准备一条连续的 GPX 轨迹，按路线类型选择一条命令。两者都可以用 `--rwgps 路线ID` 代替 `--gpx 文件路径`。完成后打开 **路线 → 导入地图**。
+先按[建图工具说明](../../tools/geo/README.md#setup)安装依赖。准备一条连续的 GPX 轨迹，按路线类型选择一条命令。两者都可以用 `--rwgps 路线ID` 代替 `--gpx 文件路径`。完成后打开 **换路线 → 导入地图**。
 
 ```sh
 python tools/geo/build.py --gpx .local/ride.gpx --output .local/worlds/my-ride
@@ -58,9 +58,9 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 
 ## 骑行华盛顿湖
 
-打开 **路线 → 导入地图 → Hugging Face 数据集**，输入 `virtualbike/lake-washington-loop`，点击 **加载**。[公开版地图](https://huggingface.co/datasets/virtualbike/lake-washington-loop)沿 [OpenStreetMap 自行车环线](https://www.openstreetmap.org/relation/6736531)顺时针骑行，全长 77.80 km，爬升约 656 m，无需登录或在本地构建。
+选择 **换路线 → 精选路线 → Lake Washington Loop**。[公开版地图](https://huggingface.co/datasets/virtualbike/lake-washington-loop)沿 [OpenStreetMap 自行车环线](https://www.openstreetmap.org/relation/6736531)顺时针骑行，全长 77.80 km，爬升约 656 m，无需登录或在本地构建。
 
-[可选的西雅图测绘数据源](../../tools/geo/README.md)可以根据 Ride with GPS 路线 42329875 生成两张本地地图。构建后在 **路线 → 导入地图** 中选择标有“本地 3D 地形”的条目，或使用下方链接。
+[可选的西雅图测绘数据源](../../tools/geo/README.md)可以根据 Ride with GPS 路线 42329875 生成两张本地地图。构建后在 **换路线 → 导入地图** 中选择标有“本地 3D 地形”的条目，或使用下方链接。
 
 | 地图 | 骑行内容 |
 | --- | --- |

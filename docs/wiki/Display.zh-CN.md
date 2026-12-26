@@ -4,7 +4,7 @@
 
 ## 通过 AirPlay 投屏到电视
 
-在 Mac 上运行 VirtualBike 并连接骑行台。让 Mac 与 Apple TV 或支持 AirPlay 的电视接入同一 Wi-Fi。按 **T** 或点击相机旁边的 AirPlay 图标，根据 [Mac 提供的显示方式](https://support.apple.com/guide/mac-help/mchld7e543a0/mac)选择布局。
+在 Mac 上运行 VirtualBike 并连接骑行台。让 Mac 与 Apple TV 或支持 AirPlay 的电视接入同一 Wi-Fi。按 **T** 或点击 **更多 → 电视投屏**，根据 [Mac 提供的显示方式](https://support.apple.com/guide/mac-help/mchld7e543a0/mac)选择布局。
 
 - **打开电视窗口**。操作按钮、小地图和弹窗留在 Mac 上。在 **控制中心 → 屏幕镜像** 中选择电视。如果系统支持共享单个窗口，选择 **VirtualBike 电视画面**。也可以扩展桌面，把电视窗口拖到电视上，再点 **全屏**。请保持 Mac 上原来的骑行窗口可见。电视窗口复用同一份 3D 画面，最高 30 帧/秒。
 - **镜像当前窗口**。如果系统无法单独共享窗口或浏览器阻止弹窗，可在 **控制中心 → 屏幕镜像** 选择电视，镜像整个 Mac 屏幕。通知等屏幕内容也会显示在电视上。移动指针可显示控制按钮。按 **空格** 开始或暂停，按 **T** 返回普通界面。

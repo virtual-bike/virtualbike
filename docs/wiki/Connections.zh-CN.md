@@ -16,7 +16,7 @@
 
 将 `STRAVA_CLIENT_ID` 和 `STRAVA_CLIENT_SECRET` 写入项目或主目录下的 `.env.local`。
 
-要[导入路线](Routes.zh-CN.md)，打开 **路线 → 我的路线**，或粘贴路线链接并点击 **导入**。公开路线使用 `read` 权限。勾选 **包含我的 Strava 私密路线** 会请求 [`read_all` 权限](https://developers.strava.com/docs/authentication/)，该权限还涵盖私密路段和赛事。VirtualBike 仅将它用于[读取路线](https://developers.strava.com/docs/reference/#api-Routes-getRouteAsGPX)。导入路线不会同步或上传活动。
+要[导入路线](Routes.zh-CN.md)，打开 **换路线 → 导入路线 → 我的路线**，或粘贴路线链接并点击 **导入**。公开路线使用 `read` 权限。勾选 **包含我的 Strava 私密路线** 会请求 [`read_all` 权限](https://developers.strava.com/docs/authentication/)，该权限还涵盖私密路段和赛事。VirtualBike 仅将它用于[读取路线](https://developers.strava.com/docs/reference/#api-Routes-getRouteAsGPX)。导入路线不会同步或上传活动。
 
 要导入历史骑行，打开 **历史记录 → 同步 Strava**。点击 **检查凭据** 可以读取新添加的配置。初次同步会请求 `activity:read` 权限，读取[骑行活动](https://developers.strava.com/docs/reference/#api-Activities-getLoggedInAthleteActivities)和[采样数据](https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams)，不包括私密活动和隐私区域内的数据。
 

@@ -6,7 +6,7 @@
 
 ![Lake Aurora ride summary with simulated power, test heart rate readings and three photos](../ride-summary.png)
 
-Finish with the flag or reach the end of the course. The summary shows distance, time and ascent, followed by average and maximum power, heart rate, cadence and speed. Reopen it from **History**. Power averages include coasting. Average speed uses recorded distance and duration. Paused time is excluded from local rides. Heart rate and cadence are averaged over recorded samples. A dash means no reading is available.
+Select **Finish** or reach the end of the course. The summary shows distance, time and ascent, followed by average and maximum power, heart rate, cadence and speed. Reopen it from **History**. Power averages include coasting. Average speed uses recorded distance and duration. Paused time is excluded from local rides. Heart rate and cadence are averaged over recorded samples. A dash means no reading is available.
 
 **Automatic ride photos** is on by default. VirtualBike takes up to five photos as you ride, including side and wide views, without switching your camera. Turn this off in Settings. Press **S** for a manual shot even while paused. The limit is 12 photos per ride. Only the 3D scene is captured. Photos stay with the activity in this browser. Use the arrows to choose a photo, then **Save JPEG** or **Save all (ZIP)**.
 
@@ -14,7 +14,7 @@ Finish with the flag or reach the end of the course. The summary shows distance,
 
 ## Live heart rate
 
-Click **Heart rate** on the left while riding, or open **Settings → Pair heart rate monitor**. Use Web Bluetooth or choose **Scan via Linux Bluetooth** with the [local bridge](Trainers.md). The bridge can read a trainer and a separate heart rate monitor at the same time.
+Click **Heart rate** on the left while riding, or open **Settings → Heart rate → Pair heart rate monitor**. Use Web Bluetooth or choose **Scan via Linux Bluetooth** with the [local bridge](Trainers.md). The bridge can read a trainer and a separate heart rate monitor at the same time.
 
 - **Chest strap** — Wear the strap to wake it, then select it in the device picker.
 - **Garmin** — Enable **Broadcast Heart Rate** on a [Bluetooth-compatible model](https://support.garmin.com/en-GB/?faq=Zj1947s6pqAHzBCAhLhrC9). ANT+ alone is unsupported.
@@ -26,7 +26,7 @@ The dedicated sensor takes priority. If it stops reporting for five seconds, Vir
 
 Open **History → Sync Strava** after [configuring Strava](Connections.md). Authorize access in the new tab. Select one activity or sync all new rides on the current page. Pages cover 30 activities before filtering to recorded rides. Use **Older** for earlier pages. Repeated syncs skip Strava IDs already in History.
 
-**History → Import file** accepts uncompressed FIT, timed GPX and TCX files up to 20 MB and 150,000 samples. Keep a copy of the original. The importer extracts time, distance, available GPS coordinates, elevation, power and cadence for playback. For GPX routes without timestamps use **Routes → Open GPX file**.
+**History → Import file** accepts uncompressed FIT, timed GPX and TCX files up to 20 MB and 150,000 samples. Keep a copy of the original. The importer extracts time, distance, available GPS coordinates, elevation, power and cadence for playback. For GPX routes without timestamps use **Change route → Import route → Open GPX file**.
 
 Open a ride in History and choose **Race on current route** to compare distance at the same elapsed time on any course. This works for indoor rides without GPS. To use the recording's own route, finish any ride in progress and choose **Ride recorded GPS route**. Scenery is generated. Missing GPS sections, privacy filtering and elevation smoothing can change route length and alignment. Replay ends when the recording or current course ends.
 

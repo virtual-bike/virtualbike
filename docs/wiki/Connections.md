@@ -16,7 +16,7 @@ Create an app under [My API Application](https://www.strava.com/settings/api). F
 
 Save `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` in the project or home `.env.local`.
 
-For [route imports](Routes.md), choose **Routes → My routes** or paste a route link and select **Import**. Public routes use `read`. Checking **Include my private Strava routes** requests [`read_all`](https://developers.strava.com/docs/authentication/), which also covers private segments and events. VirtualBike only uses it for [routes](https://developers.strava.com/docs/reference/#api-Routes-getRouteAsGPX). Importing a route does not sync or upload activities.
+For [route imports](Routes.md), choose **Change route → Import route → My routes** or paste a route link and select **Import**. Public routes use `read`. Checking **Include my private Strava routes** requests [`read_all`](https://developers.strava.com/docs/authentication/), which also covers private segments and events. VirtualBike only uses it for [routes](https://developers.strava.com/docs/reference/#api-Routes-getRouteAsGPX). Importing a route does not sync or upload activities.
 
 To import past rides, choose **History → Sync Strava**. **Check credentials** picks up newly added settings. The initial sync asks for `activity:read` to retrieve [cycling activities](https://developers.strava.com/docs/reference/#api-Activities-getLoggedInAthleteActivities) and their [recorded streams](https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams). This excludes private activities and privacy-zone data. The local server retains tokens in memory until disconnect or restart. Choose **Settings → Strava connection → Disconnect** to end the session. Local copies remain available.
 

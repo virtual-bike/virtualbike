@@ -4,6 +4,7 @@ test('TV window receives video and live ride data without the private UI', async
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   await page.goto('/')
+  await page.click('#tools summary')
   await page.locator('#tv').click()
   const popup = page.waitForEvent('popup')
   await page.locator('#openTV').click()
@@ -33,6 +34,7 @@ test('TV window receives video and live ride data without the private UI', async
   const again = page.waitForEvent('popup')
   await page.locator('#openTV').click()
   const second = await again
+  await page.click('#tools summary')
   await page.locator('#tv').click()
   const closed = second.waitForEvent('close')
   await page.locator('#stopTV').click()

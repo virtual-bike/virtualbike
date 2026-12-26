@@ -30,11 +30,13 @@ test('Ride with GPS and a Strava route link load rideable elevation in one sessi
   await page.route('**/api/strava/route?id=' + routeId, (r) => r.fulfill({ json: { gpx } }))
   await page.goto('/')
   await page.click('#routes')
+  await page.click('#tracks')
   await page.fill('#rw', 'https://ridewithgps.com/routes/42329875?foo=1')
   await page.click('#rwLoad')
   await expect(page.locator('#routeName')).toHaveText('Lake Loop')
   await expect(page.locator('#grade')).toHaveText('-3.6%')
   await page.click('#routes')
+  await page.click('#tracks')
   await page.fill('#stravaRoute', 'https://www.strava.com/activities/123')
   await page.click('#stravaLoad')
   await expect(page.locator('#error')).toContainText('History → Sync Strava')
@@ -73,13 +75,45 @@ test('pick a private route from Strava in Chinese, then load a numeric route ID'
   await page.selectOption('#locale', 'zh-CN')
   await page.click('#apply')
   await page.click('#routes')
+  await page.click('#tracks')
   await page.check('#privateRoutes')
   await page.click('#myRoutes')
   await expect(page.locator('#modal h2')).toHaveText('我的 Strava 路线')
   await page.click('#sr0')
   await expect(page.locator('#routeName')).toHaveText('Lake <ridge>')
   await page.click('#routes')
+  await page.click('#tracks')
   await page.fill('#stravaRoute', '456')
   await page.click('#stravaLoad')
   await expect(page.locator('#routeName')).toHaveText('Valley')
+})
+
+test('the first screen offers an offline ride and the public loop without a login', async ({
+  page,
+}) => {
+  let requests = 0
+  await page.route(
+    'https://huggingface.co/api/datasets/virtualbike/lake-washington-loop',
+    (route) => {
+      requests++
+      return route.abort()
+    },
+  )
+  await page.goto('/')
+  await expect(page.locator('#startHint')).toBeVisible()
+  await expect(page.locator('#time')).toBeHidden()
+  await expect(page.locator('#pulse')).toBeVisible()
+  await page.click('#routes')
+  await expect(page.locator('#alpine')).toBeVisible()
+  await expect(page.locator('#washington')).toBeVisible()
+  await expect(page.locator('#trackSources')).toBeHidden()
+  expect(requests).toBe(0)
+  await page.click('#washington')
+  await expect(page.locator('#error')).toContainText('choose an offline route')
+  expect(requests).toBe(1)
+  await page.click('#alpine')
+  await page.click('#toggle')
+  await expect(page.locator('#time')).toBeVisible()
+  await expect(page.locator('#end')).toBeVisible()
+  await expect(page.locator('#startHint')).toBeHidden()
 })

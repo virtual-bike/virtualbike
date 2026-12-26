@@ -13,7 +13,7 @@ This is the authoring target. The current client loads directories, ZIP archives
 | Source | Entry point |
 | --- | --- |
 | Hugging Face | A public dataset at `https://huggingface.co/datasets/<owner>/<world>`. Each author maintains their own world. No central registry or official listing is required. |
-| Local library | Save under `.local/worlds/<id>/` and use **Routes** or `?world=<id>` on the local server. IDs use 1–96 letters, digits, underscores or hyphens. |
+| Local library | Save under `.local/worlds/<id>/` and use **Change route → Import world** or `?world=<id>` on the local server. IDs use 1–96 letters, digits, underscores or hyphens. |
 | Local directory | Select the directory containing `world.json` and preserve its subdirectories. Private routes stay local by default. |
 | Offline archive | A ZIP file with the `.vbike` extension and `world.json` at the archive root. It contains the same directory tree and works without a Hub connection. |
 

@@ -3,6 +3,27 @@ export const zh: Readonly<Record<string, string>> = {
   'VirtualBike — Ride': 'VirtualBike — 骑行',
   'Virtual cycling landscape': '虚拟骑行场景',
   Ride: '骑行',
+  'Try it without a trainer': '无需设备，可直接试骑',
+  'Change route': '换路线',
+  'Ride now': '精选路线',
+  'Import route': '导入路线',
+  '12.8 km · Alpine lakeside · Offline': '12.8 km · 高山湖畔 · 可离线骑行',
+  '77.8 km · Real terrain · Online': '77.8 km · 实景地形 · 需联网',
+  '3 short routes · Offline': '3 条短路线 · 可离线骑行',
+  'Could not load Lake Washington. Check your internet connection or choose an offline route.':
+    '华盛顿湖地图未能加载。请检查网络，或选择可离线骑行的路线。',
+  'Pedal a few turns to wake your trainer. Close any other app using it.':
+    '先踩几圈唤醒骑行台，关闭其他正在使用它的应用。',
+  'Looking for your trainer…': '正在搜索骑行台…',
+  'Continue without a trainer': '暂不连接，使用模拟骑行',
+  'Bluetooth is unavailable here. Try Chrome on a computer with Bluetooth.':
+    '当前浏览器无法使用蓝牙。请在有蓝牙的电脑上用 Chrome 打开。',
+  'Power and cadence are connected. Adjust resistance on your trainer.':
+    '可读取功率和踏频，请自行调节骑行台阻力。',
+  Done: '完成',
+  Finish: '结束',
+  More: '更多',
+  Photo: '拍照',
   Routes: '路线',
   Scenery: '场景来源',
   Procedural: '随机生成',

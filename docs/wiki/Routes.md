@@ -2,7 +2,7 @@
 
 [Wiki](Home.md) · [Project home](../../README.md) · [简体中文](Routes.zh-CN.md)
 
-Open **Routes** or click the course name. The label above the name shows the current scenery mode.
+Select **Change route** beside the course name. Pick a ride from **Ride now**, choose **Import route** for GPX, Ride with GPS or Strava, or open **Import world** for a prepared 3D map.
 
 | Mode | What you'll see |
 | --- | --- |
@@ -10,7 +10,7 @@ Open **Routes** or click the course name. The label above the name shows the cur
 | **Geographic** | Local relief, water, woodland, nearby streets and buildings generated from public map data as you ride. Requires internet access for new areas. |
 | **Import world** | A prepared world with its own roads and scenery from Hugging Face, a local folder, a `.vbike` archive or the library. |
 
-To compare scenery, load a GPS track, move the preview slider, then open **Routes**, select the other generation mode and choose **Use current GPS track**. Preview distance and grade stay the same. Finish or discard an active ride before changing scenery.
+To compare scenery, load a GPS track, move the preview slider, then open **Change route → Import route**, select the other generation mode and choose **Use current GPS track**. Preview distance and grade stay the same. Finish or discard an active ride before changing scenery.
 
 Compare the [procedural landscape](../lake-washington-procedural.jpg) and the [geographic scene](../lake-washington-geographic.jpg) at the same spot on Lake Washington Loop. The grade is 1.5% at 53 km in both screenshots.
 
@@ -25,7 +25,7 @@ Compare the [procedural landscape](../lake-washington-procedural.jpg) and the [g
 | Strava | [Connect Strava](Connections.md#strava). Paste a link like `strava.com/routes/123` or a numeric route ID and select **Import**. **My routes** lists routes you created. To include private routes, check **Include my private Strava routes** first. |
 | Ride with GPS | [Configure credentials](Connections.md#ride-with-gps). Select Lake Washington Loop or enter a route ID or URL. |
 | Hugging Face | Enter a public dataset URL, `owner/world`, or `owner/world@<full-commit-hash>`. The loader resolves a revision once and reads roads and nearby terrain and GLB tiles from that revision. |
-| Local library | Place each built world under `.local/worlds/<id>/` and open **Routes → Import world**. The folder name is the ID used in `?world=<id>`. |
+| Local library | Place each built world under `.local/worlds/<id>/` and open **Change route → Import world**. The folder name is the ID used in `?world=<id>`. |
 | World folder | Select a directory containing `world.json`. |
 | Offline map | Load a ZIP renamed to `.vbike` with `world.json` at the root. The app itself still needs to be served. |
 
@@ -41,7 +41,7 @@ Trees are placed according to land cover. Species, heights, building facades, sh
 
 ## Build a map from any region
 
-Follow the [builder setup](../../tools/geo/README.md#setup). For a continuous GPX, choose one command and open **Routes → Import world** after the build. Either command accepts `--rwgps ID` instead of a GPX.
+Follow the [builder setup](../../tools/geo/README.md#setup). For a continuous GPX, choose one command and open **Change route → Import world** after the build. Either command accepts `--rwgps ID` instead of a GPX.
 
 ```sh
 python tools/geo/build.py --gpx .local/ride.gpx --output .local/worlds/my-ride
@@ -52,9 +52,9 @@ Use `build.py` for an open route or select a section with `--start-km` and `--le
 
 ## Ride Lake Washington
 
-Open **Routes → Import world → Hugging Face dataset**, enter `virtualbike/lake-washington-loop` and select **Load**. The [public world](https://huggingface.co/datasets/virtualbike/lake-washington-loop) follows the [OpenStreetMap cycling loop](https://www.openstreetmap.org/relation/6736531) clockwise for 77.80 km with about 656 m of climbing. No account or local build is required.
+Choose **Change route → Ride now → Lake Washington Loop**. The [public world](https://huggingface.co/datasets/virtualbike/lake-washington-loop) follows the [OpenStreetMap cycling loop](https://www.openstreetmap.org/relation/6736531) clockwise for 77.80 km with about 656 m of climbing. No account or local build is required.
 
-The [optional Seattle survey provider](../../tools/geo/README.md) creates two local worlds from Ride with GPS route 42329875. After building, choose the entry marked **Local 3D terrain** under **Routes → Import world** or open one of these links.
+The [optional Seattle survey provider](../../tools/geo/README.md) creates two local worlds from Ride with GPS route 42329875. After building, choose the entry marked **Local 3D terrain** under **Change route → Import world** or open one of these links.
 
 | World | Ride |
 | --- | --- |

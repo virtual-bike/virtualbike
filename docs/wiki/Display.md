@@ -4,7 +4,7 @@
 
 ## Ride on a TV with AirPlay
 
-Run VirtualBike and pair your trainer on the Mac. Put the Mac and Apple TV or AirPlay-compatible TV on the same Wi-Fi network. Press **T** or select the AirPlay icon beside the camera. Choose a layout based on the [display options available on your Mac](https://support.apple.com/guide/mac-help/mchld7e543a0/mac).
+Run VirtualBike and pair your trainer on the Mac. Put the Mac and Apple TV or AirPlay-compatible TV on the same Wi-Fi network. Press **T** or select **More → TV display**. Choose a layout based on the [display options available on your Mac](https://support.apple.com/guide/mac-help/mchld7e543a0/mac).
 
 - **Open TV window** keeps the controls, map, and dialogs on your Mac. In **Control Center → Screen Mirroring**, select your TV and share the **VirtualBike TV** window if offered. You can also extend the desktop, drag the TV window onto the TV and select **Fullscreen** there. Keep the original ride window visible. The TV window reuses the 3D canvas at up to 30 fps.
 - **Mirror this window** works if sharing a single window is unavailable or the browser blocks pop-ups. Select the TV in **Control Center → Screen Mirroring** and mirror your Mac screen. This shares the whole screen, including notifications. Move the pointer to reveal controls. Use **Space** to start or pause and **T** to return to the regular layout.

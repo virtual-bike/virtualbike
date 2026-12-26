@@ -34,7 +34,7 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 python tools/geo/loop.py --rwgps 42329875 --provider global --output .local/worlds/loop-global
 ```
 
-With Node 22.18+ and npm dependencies installed, run `node tools/geo/check.mjs .local/worlds/my-ride`. Open **Routes → Import world** or [preview my-ride](http://127.0.0.1:5173/?world=my-ride). See [the map builder skill](../../skills/virtualbike-map-builder/SKILL.md) for archive packaging and screenshot checks.
+With Node 22.18+ and npm dependencies installed, run `node tools/geo/check.mjs .local/worlds/my-ride`. Open **Change route → Import world** or [preview my-ride](http://127.0.0.1:5173/?world=my-ride). See [the map builder skill](../../skills/virtualbike-map-builder/SKILL.md) for archive packaging and screenshot checks.
 
 | Option | Behaviour |
 | --- | --- |

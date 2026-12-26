@@ -19,11 +19,11 @@ test('ride, pause, export FIT, recover history and switch worlds', async ({ page
   await expect(page.locator('#ride0')).toContainText('Lake Aurora')
   await click('close')
   await click('routes')
-  await click('imported')
   await click('ridge')
   await click('r1')
   await expect(page.locator('#routeName')).toContainText('观景台')
   await click('routes')
+  await click('tracks')
   await click('procedural')
   await page.locator('#file').setInputFiles({
     name: 'loop.gpx',
@@ -170,6 +170,7 @@ test('graphics settings change render budgets and survive a reload', async ({ pa
   await select('high')
   await expect.poll(size).toBe(1340 * 810)
   await select('auto')
+  await page.click('#tools summary')
   await page.locator('#camera').click()
   expect(errors).toEqual([])
 })
@@ -299,6 +300,7 @@ test('sync selected Strava rides, compare on a GPS route, and control a pacer in
   await page.waitForTimeout(600)
   await expect(page.locator('#ghostGap')).toHaveText(gap)
   await page.reload()
+  await page.click('#tools summary')
   await page.click('#partners')
   await expect(page.locator('#traffic')).not.toBeChecked()
   await expect(page.locator('#pace')).toHaveValue('215')

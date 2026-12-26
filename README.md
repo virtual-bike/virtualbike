@@ -4,7 +4,9 @@
 
 Ride your own routes in 3D, right in the browser. Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try the simulator without a trainer.
 
-![Three cyclists riding along Lake Aurora beneath sunlit peaks](docs/lake-aurora-group.jpg)
+![Lake Aurora with route distance, ascent and the Start ride button](docs/lake-aurora-group.jpg)
+
+![Chase camera on Lake Washington Loop in light rain](docs/lake-washington-rain.jpg)
 
 ## Quick start
 

@@ -6,6 +6,7 @@ import {
   Activity,
   Airplay,
   Bike,
+  Ellipsis,
   Bluetooth,
   Camera,
   SwitchCamera,
@@ -19,7 +20,6 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  Flag,
   Gauge,
   History,
   Map,
@@ -66,6 +66,7 @@ const icons = () =>
       Activity,
       Airplay,
       Bike,
+      Ellipsis,
       Bluetooth,
       Camera,
       SwitchCamera,
@@ -79,7 +80,6 @@ const icons = () =>
       ChevronDown,
       ChevronRight,
       Download,
-      Flag,
       Gauge,
       History,
       Map,
@@ -321,6 +321,7 @@ function status() {
   )
   el.classList.toggle('connected', trainer.connected)
   $('controls').hidden = trainer.connected
+  text('startHint', t(trainer.connected ? 'Trainer paired' : 'Try it without a trainer'))
   text('mode', t(trainer.active ? 'Slope control' : trainer.connected ? 'Trainer' : 'Simulator'))
 }
 const preview = $<HTMLInputElement>('preview')
@@ -356,9 +357,10 @@ function hud() {
   text('distance', (ride.distance / 1000).toFixed(2))
   text('gain', Math.round(ride.gain))
   text('time', fmt(ride.time))
-  text('done', (at ? t('Preview') + ' · ' : '') + km(s))
+  const grade = sample(course, s).grade.toFixed(1) + '%'
+  text('done', at ? t('Preview') + ' · ' + km(s) + ' · ' + grade : km(s))
   text('remaining', !ride.id && !at ? t('Click to preview') : t('{0} left', km(course.length - s)))
-  text('grade', sample(course, s).grade.toFixed(1) + '%')
+  text('grade', grade)
   profile($('profile'), course, s)
   map($('map'), course, s, zoom, scene.geography.values(), group.riders)
   tv.update()
@@ -374,6 +376,7 @@ function seek(metres: number) {
 preview.oninput = () => seek(preview.valueAsNumber)
 on('backStart', () => seek(0))
 function buttons() {
+  document.querySelector('main')!.classList.toggle('ready', !ride.id && !running)
   preview.hidden = !!ride.id || running
   $('toggle').innerHTML =
     `<i data-lucide="${running ? 'pause' : 'play'}"></i>${t(running ? 'Pause' : ride.id ? 'Resume' : 'Start ride')}`
@@ -384,6 +387,7 @@ function buttons() {
 }
 function updateSceneryLabel() {
   const live = course.environment && course.origin
+  $('sceneryMode').hidden = !course.origin && !course.source
   text(
     'sceneryMode',
     t(
@@ -414,7 +418,7 @@ function setCourse(c: Course, reuse = false) {
   preview.value = String(at)
   ride = new Ride(c)
   running = false
-  $('routeName').querySelector('span')!.textContent = c.name
+  text('routeName', c.name)
   text('length', km(c.length))
   text('ascent', Math.round(c.gain) + ' m')
   hud()
@@ -604,7 +608,17 @@ function partners() {
   else on('past', historyPanel)
 }
 on('partners', partners)
-on('rideNav', () => modal.close())
+const tools = $<HTMLDetailsElement>('tools')
+document.addEventListener('click', (event) => {
+  if (tools.open && !tools.querySelector('summary')!.contains(event.target as Node))
+    tools.open = false
+})
+tools.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && tools.open) {
+    tools.open = false
+    tools.querySelector('summary')!.focus()
+  }
+})
 window.addEventListener('keydown', (e) => {
   if (modal.open || e.altKey || e.metaKey || e.ctrlKey) return
   if (e.code === 'KeyW' && !e.repeat) {
@@ -612,6 +626,12 @@ window.addEventListener('keydown', (e) => {
     toast(weather.selectedOptions[0].text)
   }
   if (e.target === weather) return
+  if (
+    e.code === 'Space' &&
+    e.target instanceof HTMLElement &&
+    e.target.matches('summary, .tool-list button')
+  )
+    return
   if (e.code === 'Space') {
     e.preventDefault()
     if (!e.repeat) toggle()
@@ -645,6 +665,7 @@ function choose(w: Choice) {
   w.routes.forEach((r, i) => on('r' + i, () => setCourse(r.load())))
 }
 async function load(task: () => Promise<Choice | Course>) {
+  const section = $('panel').querySelector('.scenery-options button[aria-pressed="true"]')?.id
   panel('Loading route', '<p>Reading the road network and elevation…</p>')
   const id = popup
   try {
@@ -655,6 +676,7 @@ async function load(task: () => Promise<Choice | Course>) {
   } catch (e) {
     if (modal.open && id === popup) {
       routes()
+      if (section) $(section)?.click()
       error(e)
     }
   }
@@ -719,11 +741,19 @@ function routes() {
   }
   panel(
     'Routes',
-    `<div class="scenery-options" role="group" aria-label="Scenery">
-      <button id="procedural">Procedural</button><button id="geographic">Geographic</button><button id="imported">Import world</button>
+    `<div class="scenery-options" role="group" aria-label="Routes">
+      <button id="featured">Ride now</button><button id="tracks">Import route</button><button id="imported">Import world</button>
     </div>
-    <small id="modeInfo"></small>
-    <div id="trackSources">
+    <div id="readyRoutes">` +
+      entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Alpine lakeside · Offline') +
+      entry('washington', 'route', 'Lake Washington Loop', '77.8 km · Real terrain · Online') +
+      entry('ridge', 'map', 'Pine Ridge', '3 short routes · Offline') +
+      `</div>
+    <div id="trackSources" hidden>
+      <div class="scenery-options" role="group" aria-label="Scenery">
+        <button id="procedural">Procedural</button><button id="geographic">Geographic</button>
+      </div>
+      <small id="modeInfo"></small>
       <button class="outline" id="reuseTrack">Use current GPS track</button>
       <label for="rw">Ride with GPS</label><div class="field"><input id="rw" placeholder="Route URL or ID"><button id="rwLoad">Import</button></div>
       <div class="line route-source"><label for="stravaRoute">Strava</label><button id="myRoutes">My routes</button></div>
@@ -731,43 +761,58 @@ function routes() {
       <label class="private-routes"><input type="checkbox" id="privateRoutes">Include my private Strava routes</label>
       <button class="outline" id="open">Open GPX file</button>
       <input type="file" accept=".gpx" hidden id="file">
-      <hr>` +
+      ` +
       entry('lake', 'route', 'Lake Washington Loop', '77.6 km · Ride with GPS') +
-      entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Fictional alpine coast') +
       `</div><div id="worldSources" hidden>
       <label for="hf">Hugging Face dataset</label><div class="field"><input id="hf" placeholder="owner/world or dataset URL"><button id="hfLoad">Load</button></div>
       <div class="line"><button class="outline" id="archiveButton">.vbike</button><button class="outline" id="dir">World folder</button></div>
       <input type="file" accept=".vbike" hidden id="archive"><input type="file" webkitdirectory multiple hidden id="folder">
-      <hr><div id="installed"></div>` +
-      entry('ridge', 'map', 'Pine Ridge', '3 routes · Sample world') +
-      '</div>' +
+      <div id="installed"></div></div>` +
       (course.environment
         ? '<small>' + t('Current map') + ' · ' + escape(course.environment.attribution) + '</small>'
         : ''),
   )
-  let geographic = false
-  const modes = {
-    procedural: 'Follow the track and elevation through a randomly planted alpine landscape.',
-    geographic:
-      'Use local terrain, water, vegetation and buildings. OpenFreeMap and AWS receive nearby tile coordinates as you ride or preview.',
-    imported: 'Load a ready-made 3D world from Hugging Face or this device.',
-  }
-  function selectMode(mode: keyof typeof modes) {
-    geographic = mode === 'geographic'
-    for (const id of Object.keys(modes)) $(id).setAttribute('aria-pressed', String(id === mode))
-    $('trackSources').hidden = mode === 'imported'
-    $('worldSources').hidden = mode !== 'imported'
-    $('alpine').hidden = geographic
-    $('reuseTrack').hidden = !course.origin
-    text('modeInfo', t(modes[mode]))
+  let geographic = !!(course.origin && course.environment)
+  const sections = { featured: 'readyRoutes', tracks: 'trackSources', imported: 'worldSources' }
+  function showSection(active: string) {
+    for (const [button, section] of Object.entries(sections)) {
+      $(button).setAttribute('aria-pressed', String(button === active))
+      $(section).hidden = button !== active
+    }
     text('error', '')
   }
-  for (const mode of Object.keys(modes) as (keyof typeof modes)[]) on(mode, () => selectMode(mode))
-  selectMode(
-    course.source ? 'imported' : course.origin && course.environment ? 'geographic' : 'procedural',
-  )
+  for (const id of Object.keys(sections)) on(id, () => showSection(id))
+  showSection('featured')
+  function setScenery(local: boolean) {
+    geographic = local
+    $('procedural').setAttribute('aria-pressed', String(!local))
+    $('geographic').setAttribute('aria-pressed', String(local))
+    text(
+      'modeInfo',
+      t(
+        local
+          ? 'Use local terrain, water, vegetation and buildings. OpenFreeMap and AWS receive nearby tile coordinates as you ride or preview.'
+          : 'Follow the track and elevation through a randomly planted alpine landscape.',
+      ),
+    )
+  }
+  on('procedural', () => setScenery(false))
+  on('geographic', () => setScenery(true))
+  setScenery(geographic)
+  $('reuseTrack').hidden = !course.origin
   on('reuseTrack', () => setCourse(withScenery(course, geographic), true))
-  $('modeInfo').after($('error'))
+  $('readyRoutes').before($('error'))
+  on('washington', () =>
+    load(async () => {
+      try {
+        return await hub('virtualbike/lake-washington-loop')
+      } catch {
+        throw Error(
+          'Could not load Lake Washington. Check your internet connection or choose an offline route.',
+        )
+      }
+    }),
+  )
   const list = $('installed')
   void library()
     .then((items) => {
@@ -843,7 +888,6 @@ function routes() {
   }
 }
 on('routes', routes)
-on('routeName', routes)
 
 function telemetry() {
   if (!trainer.last) return t('Waiting for the first power reading…')
@@ -854,21 +898,23 @@ function devices() {
   if (!trainer.connected) {
     panel(
       'Connect trainer',
-      `<p>Wake up your KICKR and close any other apps controlling it. On Linux, scan via the local Bluetooth service.</p>
+      `<p>Pedal a few turns to wake your trainer. Close any other app using it.</p>
  <button class="primary" id="pair">Choose trainer</button>
  <button class="outline" id="linux">Scan via Linux Bluetooth</button>
- <p id="scan"></p>
- <small>Pairing reads power, cadence and available heart rate. Slope control is optional. The Linux option also works without Web Bluetooth.</small>`,
+ <p id="scan" role="status"></p>
+ <button id="skipTrainer" class="outline">Continue without a trainer</button>`,
     )
-    if (!navigator.bluetooth) {
-      $('pair').hidden = true
-      $('linux').className = 'primary'
-    }
-    if (!/Linux/i.test(navigator.platform)) $('linux').hidden = true
+    const linux = /Linux/i.test(navigator.platform)
+    $('pair').hidden = !navigator.bluetooth
+    $('linux').hidden = !linux
+    if (!navigator.bluetooth && linux) $('linux').className = 'primary'
+    if (!navigator.bluetooth && !linux)
+      text('scan', t('Bluetooth is unavailable here. Try Chrome on a computer with Bluetooth.'))
+    on('skipTrainer', () => modal.close())
     on('linux', async () => {
       const current = popup
       $<HTMLButtonElement>('linux').disabled = true
-      text('scan', t('Scanning nearby FTMS trainers…'))
+      text('scan', t('Looking for your trainer…'))
       try {
         const { devices: list } = await api('ble/scan')
         if (!modal.open || popup !== current) return
@@ -926,10 +972,12 @@ function devices() {
   panel(
     'Trainer',
     `<p>${escape(trainer.device?.name || trainer.localName || 'Bluetooth FTMS')} · <span id="live">${telemetry()}</span></p>
- <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(message(trainer.warning || 'Power and cadence only. No FTMS slope control was reported.'))}</p>
- ${trainer.cp ? '<button class="primary" id="sim">' + (trainer.active ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
+ <button id="pairedDone" class="primary">Done</button>
+ <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(message(trainer.warning || 'Power and cadence are connected. Adjust resistance on your trainer.'))}</p>
+ ${trainer.cp ? '<button class="outline" id="sim">' + (trainer.active ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
  <button class="outline" id="detach">Disconnect</button>`,
   )
+  on('pairedDone', () => modal.close())
   if (trainer.cp)
     on('sim', async () => {
       if (controlBusy || trainer.busy) return
@@ -970,20 +1018,16 @@ function settings() {
     <select id="locale"><option value="system">Follow system</option>
     <option lang="en" value="en" translate="no">English</option>
     <option lang="zh-CN" value="zh-CN" translate="no">简体中文</option></select></div>
-    <div class="line">Rider weight (kg)<input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
- <small>Bike weight is fixed at 9 kg. Changes apply on your next pedal stroke.</small>
- <hr><label>Heart rate</label>${heartControls}
- <hr><div class="line"><label for="quality">Graphics</label><select id="quality">
+    <div class="line"><label for="weight">Rider weight (kg)</label><input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
+ <div class="line"><label for="quality">Graphics</label><select id="quality">
  <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
  </select></div>
- <small>Adaptive adjusts resolution while riding. Power saver limits rendering to 30 fps and skips extra lighting effects.</small>
  <div class="line"><label for="look">Camera filter</label><select id="look">
  ${looks.map((name) => `<option value="${name}">${name}</option>`).join('')}
  </select></div>
- <small>Press F on the road to compare filters without pausing.</small>
  <div class="line"><label for="autoPhotos">Automatic ride photos</label><input type="checkbox" id="autoPhotos" ${autoPhotos ? 'checked' : ''}></div>
- <small>Save up to five automatic photos locally. Press S to capture your view. Each ride holds up to 12 photos.</small>
- <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
+ <details class="fold"><summary>Heart rate</summary>${heartControls}</details>
+ <details class="fold"><summary>Keyboard</summary><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p></details>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const locale = $<HTMLSelectElement>('locale')
@@ -1372,6 +1416,7 @@ async function historyPanel() {
 }
 on('history', historyPanel)
 
+status()
 setCourse(course)
 const requested = new URLSearchParams(location.search).get('world')
 if (requested) void load(() => installed(requested))

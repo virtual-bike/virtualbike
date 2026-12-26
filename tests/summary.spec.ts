@@ -40,6 +40,7 @@ test('ride photos and heart rate survive History, upload only FIT and retain the
   })
   await page.goto('/')
   await page.click('#settings')
+  await page.locator('.fold > summary').filter({ hasText: 'Heart rate' }).click()
   await page.click('#heartPair')
   await expect(page.locator('#heartStatus')).toContainText('143 bpm')
   await page.click('#apply')

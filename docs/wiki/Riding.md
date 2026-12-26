@@ -20,13 +20,13 @@ The interface starts in Simplified Chinese for Chinese browser locales and Engli
 | Elevation profile | Click or drag to preview the route before starting. Start ride returns to the start line. |
 | Space | Start, pause, or resume |
 | Up / Down | Adjust simulated power in 10 W steps |
-| C or switch-camera button | Cycle through chase, first person, wide and side views |
-| S or camera button | Save a photo of the current view during a ride |
+| C or More → Change camera | Cycle through chase, first person, wide and side views |
+| S or Photo | Save a photo of the current view during a ride |
 | F | Cycle camera filters without pausing |
-| P or the two-person button | Configure other cyclists, a pace rider or a recorded opponent |
+| P or More → Ride partners | Configure other cyclists, a pace rider or a recorded opponent |
 | W or weather menu | Switch weather during a ride |
-| T or AirPlay button | Open TV display options or leave the mirrored TV layout |
-| Flag | Finish and save the ride |
+| T or More → TV display | Open TV display options or leave the mirrored TV layout |
+| Finish | Finish and save the ride |
 | History | Sync Strava, import an activity, compare rides, download FIT or upload a virtual ride |
 
 The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
