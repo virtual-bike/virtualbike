@@ -38,6 +38,7 @@ Stop the dev server before running preview on the same port. Browser tests use a
 | [Ride](../../src/ride.ts) | Model power, drag, rolling resistance, gravity and inertia, and encode FIT |
 | [Trainer](../../src/trainer.ts) | Decode FTMS packets and serialize control procedures over either Bluetooth transport |
 | [Scene](../../src/scene.ts), [landscape](../../src/landscape.ts) and [rider](../../src/rider.ts) | Render with Three.js, stream road segments and scenery, and solve rider joints against the pedals and bars |
+| [Race client](../../src/race.ts), [rooms](../../server/races.mjs) and [shared server](../../server/race-server.mjs) | Run multiplayer races, enforce host permissions and calculate standings. See the [WebSocket API](Racing.md#api-and-limits). |
 | [Local server](../../server/api.mjs) | Keep account credentials server-side and broker optional Linux Bluetooth access |
 
 ## License

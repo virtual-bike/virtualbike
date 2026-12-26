@@ -1,3 +1,4 @@
+import { attachRaces } from './server/races.mjs'
 import { localApi } from './server/api.mjs'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
@@ -9,6 +10,7 @@ function read(path) {
   )
 }
 function install(server, port) {
+  if (server.httpServer) attachRaces(server.httpServer, { local: true })
   server.middlewares.use(localApi(port))
   server.middlewares.use((req, res, next) => {
     const file = req.url.slice(1)

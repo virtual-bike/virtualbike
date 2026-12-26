@@ -1,3 +1,4 @@
+import type { Racer } from './race-course.ts'
 import { roadSpeed, type Activity } from './ride.ts'
 import { sample, clamp, type Course } from './world.ts'
 
@@ -130,6 +131,25 @@ export class RideGroup {
     r.distance = point.distance
     r.rpm = point.rpm
     r.active = !point.finished && r.distance < course.length
+  }
+  syncRace(course: Course, seconds: number, me: Racer, riders: Racer[]) {
+    this.tickDuration = seconds - this.time
+    this.time = seconds
+    this.previousPlayer = this.player
+    this.player = me.distance
+    // Keep jerseys and riding lines stable when two riders swap places.
+    for (const p of riders) {
+      if (p.slot === me.slot) continue
+      const r = this.riders[p.slot < me.slot ? p.slot : p.slot - 1]
+      r.previous = r.active ? r.distance : p.distance
+      r.distance = p.distance
+      const offset = [0.035, -0.16, -0.35][r.index] * ridingWidth(course, p.distance)
+      r.previousOffset = r.active ? r.offset : offset
+      r.offset = offset
+      r.active = !p.left && p.finish === null
+      r.speed = p.speed
+      r.rpm = p.rpm
+    }
   }
   advance(course: Course, time: number, player: number, kg: number) {
     if (time <= this.time) return

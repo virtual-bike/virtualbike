@@ -1,3 +1,4 @@
+import { raceClient } from './race.ts'
 import './style.css'
 import { credits, withScenery } from './atlas.ts'
 import { bindLabels, language, message, preferredLanguage, setLanguage, t } from './i18n.ts'
@@ -7,6 +8,7 @@ import {
   Airplay,
   Bike,
   Ellipsis,
+  Flag,
   Bluetooth,
   Camera,
   SwitchCamera,
@@ -67,6 +69,7 @@ const icons = () =>
       Airplay,
       Bike,
       Ellipsis,
+      Flag,
       Bluetooth,
       Camera,
       SwitchCamera,
@@ -195,7 +198,7 @@ let course: Course = alpine(),
   watts = 180,
   zoom = 1,
   kg = Number(localStorage.getItem('kg')) || 75
-const group = new RideGroup(course)
+let group = new RideGroup(course)
 group.count = localStorage.getItem('traffic') === 'off' ? 0 : 3
 const savedPace = Number(localStorage.getItem('pace'))
 group.pace = savedPace >= 50 && savedPace <= 600 ? savedPace : 0
@@ -203,6 +206,10 @@ let controlBusy = false
 const trainer = new Trainer((reason) => {
   pause()
   status()
+  if (race.active) {
+    race.close('Power source changed. You left the race.')
+    return
+  }
   if (modal.open && ($('live') || $('detach'))) devices()
   error(
     message(reason || 'Trainer disconnected.') +
@@ -217,7 +224,10 @@ const rpm = () =>
       : 0
 const input = () => (trainer.connected ? trainer.power : watts)
 const bpm = () => heart.bpm ?? trainer.pulse.bpm
-const linuxHeart = /Linux/i.test(navigator.platform)
+const linuxHeart =
+  /Linux/i.test(navigator.platform) &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
+  location.port === '5173'
 let heartBusy = false
 const heartControls = `
   <p id="heartStatus"></p>
@@ -377,6 +387,9 @@ preview.oninput = () => seek(preview.valueAsNumber)
 on('backStart', () => seek(0))
 function buttons() {
   document.querySelector('main')!.classList.toggle('ready', !ride.id && !running)
+  for (const id of ['routes', 'partners', 'trainer', 'history', 'settings', 'race']) {
+    $<HTMLButtonElement>(id).disabled = !!solo
+  }
   preview.hidden = !!ride.id || running
   $('toggle').innerHTML =
     `<i data-lucide="${running ? 'pause' : 'play'}"></i>${t(running ? 'Pause' : ride.id ? 'Resume' : 'Start ride')}`
@@ -443,6 +456,7 @@ function pause() {
   void release()
 }
 function toggle() {
+  if (race.dialogOpen) return
   if (running) return pause()
   if (trainer.connected && !fresh()) return toast('Pedal until the trainer reports power.')
   if (controlBusy || trainer.busy) return toast('Wait for the trainer to finish pairing.')
@@ -566,6 +580,7 @@ function television() {
 }
 on('tv', television)
 function partners() {
+  if (race.active) return
   if (running) pause()
   panel(
     'Ride partners',
@@ -620,7 +635,7 @@ tools.addEventListener('keydown', (event) => {
   }
 })
 window.addEventListener('keydown', (e) => {
-  if (modal.open || e.altKey || e.metaKey || e.ctrlKey) return
+  if (modal.open || race.dialogOpen || e.altKey || e.metaKey || e.ctrlKey) return
   if (e.code === 'KeyW' && !e.repeat) {
     changeWeather(conditions[(weather.selectedIndex + 1) % conditions.length])
     toast(weather.selectedOptions[0].text)
@@ -904,7 +919,7 @@ function devices() {
  <p id="scan" role="status"></p>
  <button id="skipTrainer" class="outline">Continue without a trainer</button>`,
     )
-    const linux = /Linux/i.test(navigator.platform)
+    const linux = linuxHeart
     $('pair').hidden = !navigator.bluetooth
     $('linux').hidden = !linux
     if (!navigator.bluetooth && linux) $('linux').className = 'primary'
@@ -1234,12 +1249,23 @@ function summary(a: Session | RideSummary) {
   const p = 'points' in a ? a.points.at(-1)! : a
   return km(p.distance) + ' · ' + fmt(p.t) + (a.hasPower === false ? '' : ' · ' + a.avg + ' W')
 }
+function raceResult(result: Exclude<Session['race'], undefined>) {
+  if (!result) return t('Race · Did not finish')
+  const fraction = String(Math.floor(result.seconds * 100) % 100).padStart(2, '0')
+  return t(
+    'Place {0} of {1} · {2}',
+    result.place,
+    result.total,
+    fmt(result.seconds) + '.' + fraction,
+  )
+}
 function details(a: Session) {
   const p = a.points.at(-1)!
   const uploaded = /^\d+$/.test(a.stravaId || '')
   panel(
     'Ride summary',
     `<h3 translate="no">${escape(a.name)}</h3>
+    ${a.race === undefined ? '' : '<p id="raceResult">' + escape(raceResult(a.race)) + '</p>'}
     <div class="ride-totals">
       <div><label>Distance</label>${km(p.distance)}</div>
       <div><label>Time</label>${fmt(p.t)}</div>
@@ -1347,11 +1373,16 @@ async function finish() {
   if (autoPhotos) roll.automatic(ride.time, ride.distance, course.length, true)
   photos = new RidePhotos(scene.photograph)
   const activity = ride.finish()
-  ride = new Ride(course)
-  group.reset(course)
-  scene.reset(course)
-  buttons()
-  hud()
+  if (solo) {
+    activity.race = result
+    restoreSolo()
+  } else {
+    ride = new Ride(course)
+    group.reset(course)
+    scene.reset(course)
+    buttons()
+    hud()
+  }
   const token = popup
   const pictures = await roll.collect()
   if (pictures.length) activity.photos = pictures
@@ -1372,7 +1403,11 @@ async function finish() {
     error('Could not save to browser history. Download the FIT now.')
   }
 }
-on('end', finish)
+on('end', () => {
+  if (!race.active) return finish()
+  pause()
+  if (confirm(t('Leave the race and save a partial ride?'))) race.close()
+})
 async function historyPanel() {
   if (running) pause()
   const all = (await listRides()).sort((a, b) => b.start - a.start)
@@ -1415,24 +1450,91 @@ async function historyPanel() {
   all.forEach((a, i) => on('ride' + i, () => getRide(a.id).then(details)))
 }
 on('history', historyPanel)
+let solo: { group: RideGroup; course: Course; at: number } | undefined
+let result: Session['race']
+const race = raceClient({
+  profile: () => ({ kg, trainer: trainer.connected }),
+  reading: (countdown) => {
+    const paused = (!countdown && !running) || document.hidden || (trainer.connected && !fresh())
+    return {
+      watts: paused ? 0 : clamp(input(), 0, 4000),
+      rpm: paused ? 0 : clamp(rpm(), 0, 260),
+      paused,
+    }
+  },
+  prepare: (route) => {
+    solo = { group, course, at }
+    group = new RideGroup(route)
+    group.count = 0
+    setCourse(route)
+    result = null
+  },
+  update: (me, state) => {
+    const starting = !ride.id
+    if (starting) running = !document.hidden && (!trainer.connected || fresh())
+    const time = state.elapsed!
+    lastTick = performance.now()
+    ride.syncRace(me, time, bpm())
+    group.syncRace(course, time, me, state.riders)
+    if (starting) {
+      buttons()
+      hud()
+      if (!running) {
+        void release()
+        toast('Ride paused. Check the trainer signal and resume.')
+      }
+    }
+    if (me.finish !== null) {
+      result = {
+        place: state.riders.indexOf(me) + 1,
+        total: state.riders.length,
+        seconds: me.finish,
+      }
+      race.close()
+    }
+  },
+  stop: (reason) => {
+    if (ride.id) void finish()
+    else restoreSolo()
+    if (reason) toast(reason)
+  },
+  time: fmt,
+})
+function restoreSolo() {
+  if (!solo) return
+  const previous = solo
+  solo = undefined
+  result = undefined
+  group = previous.group
+  at = previous.at
+  setCourse(previous.course, true)
+}
+function openRace() {
+  if (ride.id) return toast('Finish your current ride first.')
+  if (controlBusy || trainer.busy) return toast('Wait for the trainer to finish pairing.')
+  race.open()
+}
+on('race', openRace)
 
 status()
 setCourse(course)
 const requested = new URLSearchParams(location.search).get('world')
-if (requested) void load(() => installed(requested))
+if (/^#race=[A-Z2-9]{6}$/i.test(location.hash)) openRace()
+else if (requested) void load(() => installed(requested))
 let last = performance.now(),
   lastTick = last
 // Use a monotonic clock and fixed substeps even when the renderer drops frames.
 setInterval(() => {
   const now = performance.now(),
     elapsed = (now - lastTick) / 1000
-  lastTick = now
+  if (!solo) lastTick = now
   if (!running) return
   if (elapsed > 4 || (trainer.connected && !fresh())) {
     pause()
     toast('Ride paused. Check the trainer signal and resume.')
     return
   }
+  if (solo) return
   ride.tick(elapsed, input(), rpm(), kg, bpm())
   group.advance(course, ride.time, ride.distance, kg)
   if (ride.distance >= course.length) void finish()
@@ -1449,7 +1551,9 @@ function frame(now: number) {
   // Interpolate the whole pack on the same clock between physics ticks.
   // The trainer, HUD and activity log continue to use measured ride distance.
   const blend =
-    running && group.tickDuration ? clamp((now - lastTick) / (group.tickDuration * 1000), 0, 1) : 1
+    (running || solo) && group.tickDuration
+      ? clamp((now - lastTick) / (group.tickDuration * 1000), 0, 1)
+      : 1
   const s = group.previousPlayer + (position() - group.previousPlayer) * blend
   scene.update(s, dt, running ? rpm() : 0, group, blend)
   if (running && autoPhotos) photos.automatic(ride.time, s, course.length)
@@ -1461,7 +1565,7 @@ setInterval(() => {
     updateSceneryLabel()
     lastRevision = scene.mapRevision
   }
-  if (running || trainer.connected) hud()
+  if (running || solo || trainer.connected) hud()
   else if (course.environment && changed) {
     map($('map'), course, position(), zoom, scene.geography.values(), group.riders)
   }

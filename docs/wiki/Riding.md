@@ -1,4 +1,4 @@
-# First ride
+# Your first solo ride
 
 [Wiki](Home.md) · [Project home](../../README.md) · [简体中文](Riding.zh-CN.md)
 
@@ -33,10 +33,12 @@ The browser keeps completed activities in IndexedDB on the current origin. Save 
 
 ## Ride with others
 
+For a live race with friends, choose **More → Race friends**. See [multiplayer](Racing.md) for invitations and server setup.
+
 Press **P** to open **Ride partners**. Opening this panel pauses an active session. Select **Apply** and resume when ready. Your choices for traffic and the pacer are saved on this device.
 
 - **Other cyclists** start at different positions and vary their effort on the same grade as you. The game reuses distant riders outside the camera view. Their colored dots appear on the minimap.
 - **Pace rider** adds a lime jersey. Choose 50–600 W in 5 W increments. The pacer uses your configured weight, the same 9 kg bike and the same slope and resistance model. The power target affects the pacer only. You can drop the pacer or fall behind. Use **Bring riders back to me** to regroup while paused.
 - **Ride with a past activity** lets you race a saved ride. The blue jersey follows the recording's elapsed time and distance, including stops. Imported cadence drives its pedals where available. The gap display reports the rider's position relative to yours. Your pause also pauses the replay.
 
-Riders are local simulations. They do not change trainer control, contribute to your FIT file, block your path or provide aerodynamic drafting.
+The partners in this menu are local simulations. They do not change trainer control, contribute to your FIT file, block your path or provide aerodynamic drafting.

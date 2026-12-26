@@ -38,6 +38,7 @@ npm run preview
 | [骑行](../../src/ride.ts) | 模拟功率、风阻、滚阻、重力和惯性，编码 FIT |
 | [骑行台](../../src/trainer.ts) | 解码 FTMS 数据包，通过两种蓝牙连接方式依次发送控制指令 |
 | [场景](../../src/scene.ts)、[景观](../../src/landscape.ts)与[骑手](../../src/rider.ts) | 使用 Three.js 渲染，按需载入道路和景观，依据踏板和车把位置计算骑手关节姿态 |
+| [比赛客户端](../../src/race.ts)、[房间](../../server/races.mjs)与[比赛服务器](../../server/race-server.mjs) | 处理多人比赛、校验房主权限并计算排名，详见 [WebSocket API](Racing.md#api-and-limits) |
 | [本地服务](../../server/api.mjs) | 在服务端管理账号凭据，提供可选的 Linux 蓝牙桥接 |
 
 ## 许可

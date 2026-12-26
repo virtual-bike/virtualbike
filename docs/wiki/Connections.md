@@ -4,6 +4,8 @@
 
 The development and preview servers are intended for one rider on a trusted computer. Keep them on loopback. A static build alone supports the simulator, local and public maps, direct Web Bluetooth and FIT export. Ride with GPS, Strava, and Linux Bluetooth require the local service.
 
+To [race friends online](Racing.md), share the race server address. Keep the local server for personal integrations on your own computer.
+
 Use [.env.example](../../.env.example) as a template. Keep secrets in `.env.local` with permissions set to `600`. Restart the server after changes. Each setting is resolved from the process environment, the project file, then `~/.env.local`. Never put credentials in a world or a client-side environment variable.
 
 ## Ride with GPS

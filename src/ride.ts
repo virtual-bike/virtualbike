@@ -1,3 +1,4 @@
+import type { Racer } from './race-course.ts'
 import { clamp, sample, type Sample, type Course } from './world.ts'
 import type { RidePhoto } from './photos.ts'
 import { validBpm } from './heart.ts'
@@ -25,12 +26,15 @@ export type Activity = {
   hasCadence?: boolean
   track?: (number | null)[][]
   photos?: RidePhoto[]
+  race?: { place: number; total: number; seconds: number } | null
   stravaId?: string
 }
 
 export function roadSpeed(speed: number, p: Sample, watts: number, kg: number, step: number) {
   const mass = kg + 9
-  const drive = (0.97 * watts) / Math.max(speed, 2.6)
+  // Allow low gears on climbs. A 2.6 m/s floor capped the available
+  // torque below gravity at ordinary power on a 10% slope.
+  const drive = (0.97 * watts) / Math.max(speed, 1)
   const drag = 0.205 * speed ** 2 + mass * 9.81 * ((p.gravel ? 0.011 : 0.004) + p.grade / 100)
   return clamp(speed + clamp((drive - drag) / mass, -6, 3) * step, 0, 32)
 }
@@ -75,6 +79,23 @@ export class Ride {
       dt -= step
       if (this.time >= this.points.length) this.log(watts, rpm, bpm)
     }
+  }
+  syncRace(p: Racer, elapsed: number, bpm?: number) {
+    // The server owns distance and elapsed time, including pauses. Heart rate
+    // is sampled locally and never travels over the race connection.
+    if (!this.id) {
+      this.id = crypto.randomUUID()
+      this.start = Date.now() - Math.round(elapsed * 1000)
+    }
+    this.distance = p.distance
+    this.time = p.finish ?? elapsed
+    this.speed = p.speed
+    this.gain = p.gain
+    this.work = p.work
+    this.peakPower = Math.max(this.peakPower, p.watts)
+    this.peakSpeed = Math.max(this.peakSpeed, p.speed)
+    this.latest = { watts: p.watts, rpm: p.rpm, bpm }
+    while (this.time >= this.points.length) this.log(p.watts, p.rpm, bpm)
   }
   log(watts: number, rpm: number, bpm?: number) {
     this.points.push({

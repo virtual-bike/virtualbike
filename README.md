@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Ride your own routes in 3D, right in the browser. Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try the simulator without a trainer.
+Ride in 3D in your browser. **Ride solo** on your own routes or **race online with 2–4 riders**. Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power.
 
 ![Lake Aurora with route distance, ascent and the Start ride button](docs/lake-aurora-group.jpg)
 
@@ -10,7 +10,9 @@ Ride your own routes in 3D, right in the browser. Connect a Wahoo KICKR or anoth
 
 ## Quick start
 
-Use Node.js 22.18+ and a browser with WebGL 2 and hardware acceleration.
+Got a [multiplayer invitation](docs/wiki/Racing.md)? Open the link in your browser to join.
+
+To run locally, use Node.js 22.18+ and a browser with WebGL 2 and hardware acceleration.
 
 ```sh
 git clone https://github.com/yzh119/virtualbike.git
@@ -19,7 +21,12 @@ npm ci
 npm run dev
 ```
 
-Open [VirtualBike](http://127.0.0.1:5173/) and select **Start ride**. Press **Space** to pause or resume. The app follows your system language by default. Override it in **Settings → Language**.
+Open [VirtualBike](http://127.0.0.1:5173/) and choose how to ride.
+
+- **Solo** — Select **Start ride**. Press **Space** to pause or resume.
+- **Multiplayer** — Select **More → Race friends**, enter the [race server address](docs/wiki/Racing.md#run-a-shared-server), then create a room or enter a code.
+
+## Guides
 
 - [Connect a trainer](docs/wiki/Trainers.md)
 - [Generate scenery from Strava, Ride with GPS or GPX, or load a Hugging Face world](docs/wiki/Routes.md)

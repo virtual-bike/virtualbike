@@ -1546,3 +1546,103 @@ main:not(.ready) #startHint,
     padding-inline: 7px;
   }
 }
+
+#raceClose {
+  width: 36px;
+  height: 36px;
+}
+#raceDialog :is(input, select, .primary) {
+  width: 100%;
+  margin: 7px 0;
+}
+#raceDialog .primary {
+  height: 42px;
+  font-size: 14px;
+}
+#raceDialog summary {
+  margin: 14px 0;
+  cursor: pointer;
+}
+#joinCode,
+#roomCode {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+#roomCode {
+  font-size: 24px;
+  color: var(--acid);
+}
+#raceDialog .field button {
+  flex-shrink: 0;
+}
+#raceError {
+  color: #ffb8a5;
+}
+#raceError:empty {
+  display: none;
+}
+#roster {
+  margin-top: 18px;
+}
+#leaveRace {
+  color: var(--mute);
+  margin: 0 auto;
+  min-height: 36px;
+}
+#countdown {
+  font: italic 700 94px var(--num);
+  text-align: center;
+  color: var(--acid);
+}
+#raceBoard {
+  position: fixed;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  width: clamp(196px, 23vw, 290px);
+  pointer-events: none;
+  font-size: 13px;
+}
+.racer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 2;
+}
+.racer b {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.racer.mine {
+  color: var(--acid);
+}
+.racer i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+#roster .racer {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
+}
+#roster .racer span {
+  font-size: 12px;
+}
+@media (max-width: 765px) {
+  #raceBoard {
+    left: auto;
+    transform: none;
+    right: var(--pad);
+    top: calc(var(--top) + 118px);
+    width: min(48vw, 202px);
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  #raceBoard .racer {
+    gap: 5px;
+    line-height: 1.7;
+  }
+}
