@@ -59,8 +59,10 @@ docker run --rm -p 127.0.0.1:8787:8787 virtualbike
 装有 Node.js 22.18 或更高版本时，也可以直接运行
 
 ```sh
-npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz server
+npx virtualbike server
 ```
+
+要连接指定版本的服务器，请在本机运行相同版本的客户端，例如 `npx virtualbike@0.2.1`。
 
 默认地址为 [127.0.0.1:8787](http://127.0.0.1:8787/)。设置 `PORT` 后，服务默认监听 `0.0.0.0`，可通过 `HOST` 指定监听地址。
 

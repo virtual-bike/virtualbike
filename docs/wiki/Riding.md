@@ -7,7 +7,7 @@
 Use Node.js 22.18 or later with npm and a browser with WebGL 2 and hardware acceleration. No account or trainer is required to ride the included courses.
 
 ```sh
-npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz
+npx virtualbike
 ```
 
 Keep the terminal open while you ride. If the browser does not open, visit [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** on Lake Aurora, a fictional 12.8 km route. Set your weight in Settings. The simulator starts at 180 W and adds a 9 kg bicycle to the rider's mass.

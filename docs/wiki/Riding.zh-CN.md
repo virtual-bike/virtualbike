@@ -7,7 +7,7 @@
 准备 Node.js 22.18 或更高版本、npm，以及已启用硬件加速且支持 WebGL 2 的浏览器。体验内置路线无需注册账号或连接骑行台。
 
 ```sh
-npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz
+npx virtualbike
 ```
 
 骑行时保持终端开启。如果浏览器没有自动打开，请访问 [VirtualBike](http://127.0.0.1:5173/)，点击 **开始骑行**，即可体验全长 12.8 公里的虚构路线 Lake Aurora。体重可以在设置中修改。模拟器默认功率为 180 W，计算时会在骑手体重上加上 9 kg 的自行车重量。

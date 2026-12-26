@@ -18,7 +18,7 @@ Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with
 Install [Node.js 22.18+](https://nodejs.org/), then run this command to open VirtualBike in your browser.
 
 ```sh
-npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz
+npx virtualbike
 ```
 
 Select **Start ride** to try Lake Aurora. To ride your own route, [connect Ride with GPS or Strava locally](docs/wiki/Connections.md), then select **Change route → Import route** and paste the route link. You can also open a GPX file.

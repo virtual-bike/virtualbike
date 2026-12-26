@@ -36,7 +36,7 @@ npm run preview
 
 在干净的仓库中执行 `npm ci`、`npm pack` 和 `npm run test:package`。打包时会构建网页并将服务端编译为 JavaScript。测试会在临时目录中离线安装生成的包，验证个人模式和比赛服务。用 `npm run dev` 从源码启动开发环境。
 
-首次发布由维护者登录 npm，执行 `npm publish ./virtualbike-0.2.1.tgz --access public`。然后在 npm 包设置中[配置可信发布](https://docs.npmjs.com/trusted-publishers/)，选择 GitHub Actions、仓库 `virtual-bike/virtualbike` 和工作流 `npm.yml`。下一个正式 GitHub Release 的标签必须是 `v` 加包版本号。首次配置后请在 npm 规定的有效期内完成验证。
+正式发布时，更新 `package.json` 和 `package-lock.json` 的版本并推送到 GitHub。创建正式 Release，标签为 `v` 加包版本号。[发布工作流](../../.github/workflows/npm.yml) 会校验标签、构建并测试发布包，然后通过 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/) 上传到注册表。仓库为 `virtual-bike/virtualbike`，工作流文件名为 `npm.yml`。用 `npm view virtualbike version` 检查公开版本。
 
 ## 代码结构
 

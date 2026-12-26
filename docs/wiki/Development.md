@@ -36,7 +36,7 @@ Stop the dev server before running preview on the same port. Browser tests use a
 
 In a clean checkout run `npm ci`, `npm pack`, then `npm run test:package`. Packing builds the browser client and compiles the server to JavaScript. The package test installs the tarball offline and checks both modes. Use `npm run dev` when working from source.
 
-For the first publication, sign in to npm as a maintainer and run `npm publish ./virtualbike-0.2.1.tgz --access public`. In the package settings, [configure trusted publishing](https://docs.npmjs.com/trusted-publishers/) for GitHub Actions, repository `virtual-bike/virtualbike` and workflow `npm.yml`. Configure it shortly before the next stable release so the first trusted publish falls within npm's validation window. Each stable GitHub Release tag must match `v` followed by the package version.
+For a stable release, update the version in `package.json` and `package-lock.json`, push the commit and publish a GitHub Release tagged `v` followed by the package version. The [release workflow](../../.github/workflows/npm.yml) checks the tag, builds and tests the tarball, then publishes it via [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/). The publisher uses repository `virtual-bike/virtualbike` and workflow `npm.yml`. Check the public version with `npm view virtualbike version`.
 
 ## Code map
 

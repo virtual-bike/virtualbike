@@ -59,8 +59,10 @@ docker run --rm -p 127.0.0.1:8787:8787 virtualbike
 With Node.js 22.18 or later, you can also run the shared server directly.
 
 ```sh
-npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz server
+npx virtualbike server
 ```
+
+To join a server running a specific version, start the same client version locally, for example `npx virtualbike@0.2.1`.
 
 The default address is [127.0.0.1:8787](http://127.0.0.1:8787/). Setting `PORT` binds to `0.0.0.0` unless you specify `HOST`.
 

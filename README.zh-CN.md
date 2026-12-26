@@ -18,7 +18,7 @@
 安装 [Node.js 22.18 或更高版本](https://nodejs.org/)，运行以下命令即可自动打开浏览器。
 
 ```sh
-npx https://github.com/virtual-bike/virtualbike/releases/download/v0.2.1/virtualbike-0.2.1.tgz
+npx virtualbike
 ```
 
 点击 **开始骑行** 即可试骑 Lake Aurora。想骑自己的路线，先[在本机连接 Ride with GPS 或 Strava](docs/wiki/Connections.zh-CN.md)，再点 **换路线 → 导入路线**，粘贴路线链接。也可以直接打开 GPX 文件。
