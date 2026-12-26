@@ -1,4 +1,5 @@
 import type { Activity, RecordPoint } from './ride.ts'
+import { validBpm } from './heart.ts'
 
 export type StravaRide = {
   id: string
@@ -14,6 +15,7 @@ type Reading = {
   speed?: number
   watts?: number
   rpm?: number
+  bpm?: number
   height?: number
   lat?: number
   lon?: number
@@ -71,6 +73,7 @@ export function activityFromReadings(
       speed: dt ? (distance - last!.distance) / dt : 0,
       watts: watts ?? 0,
       rpm: rpm ?? 0,
+      bpm: validBpm(p.bpm) ? p.bpm : undefined,
       height,
     })
   }
@@ -97,6 +100,7 @@ type Streams = {
   distance?: number[]
   watts?: number[]
   cadence?: number[]
+  heartrate?: number[]
   altitude?: number[]
   velocity_smooth?: number[]
   latlng?: number[][]
@@ -113,6 +117,7 @@ export function fromStrava({ ride, streams: s }: { ride: StravaRide; streams: St
       height: s.altitude?.[i],
       watts: s.watts?.[i],
       rpm: s.cadence?.[i],
+      bpm: s.heartrate?.[i],
       speed: s.velocity_smooth?.[i],
       lat: s.latlng?.[i]?.[0],
       lon: s.latlng?.[i]?.[1],
@@ -150,6 +155,7 @@ async function readFIT(bytes: ArrayBuffer): Promise<Reading[]> {
         distance: scale(field(5), 0.01),
         watts: field(7),
         rpm: field(4),
+        bpm: field(3),
         height: scale(field(78) ?? field(2), 0.2, -500),
         speed: scale(field(73) ?? field(6), 0.001),
         lat: scale(field(0, true), 180 / 2 ** 31),
@@ -185,6 +191,7 @@ export async function importFile(file: File) {
       lon: gpx ? Number(p.getAttribute('lon') ?? NaN) : num('LongitudeDegrees'),
       height: num(gpx ? 'ele' : 'AltitudeMeters'),
       rpm: num(gpx ? 'cad' : 'Cadence'),
+      bpm: num(gpx ? 'hr' : 'HeartRateBpm'),
       watts: num(gpx ? 'power' : 'Watts'),
       speed: num('Speed'),
     }

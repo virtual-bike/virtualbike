@@ -1,9 +1,12 @@
 import { clamp, sample, type Sample, type Course } from './world.ts'
+import type { RidePhoto } from './photos.ts'
+import { validBpm } from './heart.ts'
 
 export type RecordPoint = {
   t: number
   watts: number
   rpm: number
+  bpm?: number
   speed: number
   distance: number
   height: number
@@ -15,10 +18,14 @@ export type Activity = {
   points: RecordPoint[]
   gain: number
   avg: number
+  peakPower?: number
+  peakSpeed?: number
   source?: 'Strava' | 'FIT' | 'GPX' | 'TCX'
   hasPower?: boolean
   hasCadence?: boolean
   track?: (number | null)[][]
+  photos?: RidePhoto[]
+  stravaId?: string
 }
 
 export function roadSpeed(speed: number, p: Sample, watts: number, kg: number, step: number) {
@@ -34,6 +41,9 @@ export class Ride {
   speed = 0
   time = 0
   work = 0
+  private peakPower = 0
+  private peakSpeed = 0
+  private latest?: Pick<RecordPoint, 'watts' | 'rpm' | 'bpm'>
   points: RecordPoint[] = []
   start = 0
   id = ''
@@ -44,29 +54,34 @@ export class Ride {
   get avg() {
     return Math.round(this.work / (this.time || 1))
   }
-  tick(dt: number, watts: number, rpm: number, kg: number) {
+  tick(dt: number, watts: number, rpm: number, kg: number, bpm?: number) {
+    // The physics loop can see a short sprint between one-second FIT records.
+    this.peakPower = Math.max(this.peakPower, watts)
+    this.latest = { watts, rpm, bpm }
     if (!this.id) {
       this.id = crypto.randomUUID()
       this.start = Date.now()
-      this.log(watts, rpm)
+      this.log(watts, rpm, bpm)
     }
     while (dt > 0 && this.distance < this.route.length) {
       const step = Math.min(0.05, dt)
       const p = sample(this.route, this.distance)
       this.speed = roadSpeed(this.speed, p, watts, kg, step)
+      this.peakSpeed = Math.max(this.peakSpeed, this.speed)
       this.distance = Math.min(this.route.length, this.distance + this.speed * step)
       this.gain += Math.max(0, sample(this.route, this.distance).y - p.y)
       this.time += step
       this.work += watts * step
       dt -= step
-      if (this.time >= this.points.length) this.log(watts, rpm)
+      if (this.time >= this.points.length) this.log(watts, rpm, bpm)
     }
   }
-  log(watts: number, rpm: number) {
+  log(watts: number, rpm: number, bpm?: number) {
     this.points.push({
       t: this.points.length,
       watts,
       rpm,
+      bpm,
       distance: this.distance,
       height: sample(this.route, this.distance).y,
       speed: this.speed,
@@ -74,7 +89,8 @@ export class Ride {
   }
   finish(): Activity {
     const last = this.points.at(-1)!
-    if (this.time - last.t > 0.01) this.log(last.watts, last.rpm)
+    const reading = this.latest ?? last
+    if (this.time - last.t > 0.01) this.log(reading.watts, reading.rpm, reading.bpm)
     return {
       id: this.id,
       name: this.route.name,
@@ -82,6 +98,8 @@ export class Ride {
       points: this.points,
       gain: this.gain,
       avg: this.avg,
+      peakPower: this.peakPower,
+      peakSpeed: this.peakSpeed,
     }
   }
 }
@@ -136,7 +154,16 @@ export function encodeFit(activity: Activity) {
   ])(4, 255, 1, (activity.start % 4294967294) + 1, start)
   const event = define(1, 21, [stamp, [0, Enum], [1, Enum]])
   event(start, 0, 0)
-  const record = define(2, 20, [stamp, [5, U32], [6, U16], [2, U16], [7, U16], [4, U8]])
+  const heart = points.some((p) => validBpm(p.bpm))
+  const record = define(2, 20, [
+    stamp,
+    [5, U32],
+    [6, U16],
+    [2, U16],
+    [7, U16],
+    [4, U8],
+    ...(heart ? [[3, U8]] : []),
+  ])
   for (const p of points)
     record(
       start + p.t,
@@ -145,6 +172,7 @@ export function encodeFit(activity: Activity) {
       clamp((p.height + 500) * 5, 0, 65534),
       p.watts,
       clamp(p.rpm, 0, 254),
+      validBpm(p.bpm) ? p.bpm : 255,
     )
   event(end, 0, 4)
   const common = [stamp, [0, Enum], [1, Enum], [2, U32], [7, U32], [8, U32], [9, U32]]

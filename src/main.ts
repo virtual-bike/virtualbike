@@ -6,6 +6,8 @@ import {
   Bike,
   Bluetooth,
   Camera,
+  SwitchCamera,
+  Heart,
   Check,
   Sun,
   Cloud,
@@ -45,6 +47,9 @@ import { RideGroup, paceIndex, replayIndex } from './group.ts'
 import { fromStrava, importFile, type StravaRide } from './activities.ts'
 import { Ride, encodeFit, type Activity as Session } from './ride.ts'
 import { Trainer } from './trainer.ts'
+import { HeartMonitor } from './heart.ts'
+import { RidePhotos, download, gallery } from './photos.ts'
+import { statsTable } from './summary.ts'
 import { tvDisplay } from './tv.ts'
 import { profile, map } from './charts.ts'
 
@@ -57,6 +62,8 @@ const icons = () =>
       Bike,
       Bluetooth,
       Camera,
+      SwitchCamera,
+      Heart,
       Check,
       Sun,
       Cloud,
@@ -126,8 +133,14 @@ const on = (id: string, action: () => unknown) => {
 const entry = (id: string, icon: string, title: string, detail: string) =>
   `<button class="entry" id="${id}"><i data-lucide="${icon}"></i><span>${escape(title)}<small>${escape(detail)}</small></span><i data-lucide="chevron-right"></i></button>`
 let popup = 0
-function panel(title: string, html: string) {
+let clearGallery: (() => void) | undefined
+function resetPanel() {
+  clearGallery?.()
+  clearGallery = undefined
   popup++
+}
+function panel(title: string, html: string) {
+  resetPanel()
   modal.querySelector('h2')!.textContent = title
   $('panel').innerHTML = html + '<p id="error" role="alert"></p>'
   icons()
@@ -135,7 +148,7 @@ function panel(title: string, html: string) {
 }
 on('close', () => modal.close())
 modal.onclose = () => {
-  popup++
+  if (!modal.open) resetPanel()
 }
 modal.onclick = (e) => {
   if (e.target === modal && e.clientX < modal.getBoundingClientRect().left) modal.close()
@@ -145,6 +158,9 @@ const initialWeather = readWeather(
   new URLSearchParams(location.search).get('weather') ?? localStorage.getItem('weather'),
 )
 const scene = createScene($('scene'), toast, initialWeather)
+let photos = new RidePhotos(scene.photograph)
+let autoPhotos = localStorage.getItem('autoPhotos') !== 'off'
+const heart = new HeartMonitor()
 for (const key of conditions) weather.add(new Option(forecasts[key].label, key))
 function showWeather(name: Weather) {
   weather.value = name
@@ -187,6 +203,22 @@ const rpm = () =>
       ? Math.round(clamp(68 + watts / 10, 60, 115))
       : 0
 const input = () => (trainer.connected ? trainer.power : watts)
+const bpm = () => heart.bpm ?? trainer.pulse.bpm
+function pulse() {
+  const rate = bpm()
+  $('pulse').hidden = !rate && !heart.device
+  text('bpm', rate ? rate + ' bpm' : '—')
+  if ($('heartStatus')) {
+    text(
+      'heartStatus',
+      heart.device
+        ? (heart.device.name || 'Heart rate monitor') +
+            (heart.bpm ? ' · ' + heart.bpm + ' bpm' : ' · Waiting for signal')
+        : 'Pair a Bluetooth heart rate monitor or use heart rate from your trainer.',
+    )
+    text('heartPair', heart.device ? 'Disconnect monitor' : 'Pair heart rate monitor')
+  }
+}
 const fresh = () => trainer.last > 0 && performance.now() - trainer.last < 5000
 function status() {
   const el = $('trainer')
@@ -250,6 +282,7 @@ function buttons() {
   $('toggle').innerHTML =
     `<i data-lucide="${running ? 'pause' : 'play'}"></i>${running ? 'Pause' : ride.id ? 'Resume' : 'Start ride'}`
   $('end').hidden = !ride.id && !running
+  $('photo').hidden = !ride.id
   tv.update()
   icons()
 }
@@ -292,14 +325,14 @@ function toggle() {
   if (running) return pause()
   if (trainer.connected && !fresh()) return toast('Pedal until the trainer reports power.')
   if (controlBusy || trainer.busy) return toast('Wait for the trainer to finish pairing.')
+  if (!ride.id) seek(0)
+  running = true
   if (!ride.id) {
-    seek(0)
-    ride.tick(0, input(), rpm(), kg)
+    ride.tick(0, input(), rpm(), kg, bpm())
     hud()
   }
   lastTick = performance.now()
   group.tickDuration = 0
-  running = true
   buttons()
 }
 function adjust(delta: number) {
@@ -309,6 +342,13 @@ function adjust(delta: number) {
   }
 }
 on('toggle', toggle)
+on('photo', async () => {
+  if (!ride.id) return toast('Start a ride to take photos.')
+  const roll = photos
+  const shot = await roll.take('current', ride.time, ride.distance)
+  if (roll === photos)
+    toast(shot ? 'Photo saved · ' + km(shot.distance) : 'Could not capture this view.')
+})
 on('minus', () => adjust(-10))
 on('plus', () => adjust(10))
 on('zin', () => {
@@ -441,6 +481,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && !e.repeat) partners()
   if (e.code === 'KeyT' && !e.repeat) television()
   if (e.code === 'KeyC') $('camera').click()
+  if (e.code === 'KeyS' && !e.repeat) $('photo').click()
   if (e.code === 'KeyF' && !e.repeat) {
     scene.setLook(looks[(looks.indexOf(scene.look) + 1) % looks.length])
     toast(scene.look + ' filter')
@@ -449,7 +490,10 @@ window.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (running || trainer.active)) pause()
 })
-window.addEventListener('pagehide', () => trainer.disconnect())
+window.addEventListener('pagehide', () => {
+  heart.disconnect()
+  trainer.disconnect()
+})
 
 function choose(w: Choice) {
   if (w.routes.length === 1) return setCourse(w.routes[0].load())
@@ -589,7 +633,7 @@ function devices() {
  <button class="primary" id="pair">Choose trainer</button>
  <button class="outline" id="linux">Scan via Linux Bluetooth</button>
  <p id="scan"></p>
- <small>Pairing reads power and cadence only. Slope control is optional. The Linux option also works without Web Bluetooth.</small>`,
+ <small>Pairing reads power, cadence and available heart rate. Slope control is optional. The Linux option also works without Web Bluetooth.</small>`,
     )
     if (!navigator.bluetooth) {
       $('pair').hidden = true
@@ -699,6 +743,9 @@ function settings() {
     'Settings',
     `<div class="line">Rider weight (kg)<input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
  <small>Bike weight is fixed at 9 kg. Changes apply on your next pedal stroke.</small>
+ <hr><label>Heart rate</label><p id="heartStatus"></p>
+ <button class="outline" id="heartPair"></button>
+ <small>Recorded heart rate is included in FIT exports and Strava uploads.</small>
  <hr><div class="line"><label for="quality">Graphics</label><select id="quality">
  <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
  </select></div>
@@ -707,10 +754,24 @@ function settings() {
  ${looks.map((name) => `<option>${name}</option>`).join('')}
  </select></div>
  <small>Press F on the road to compare filters without pausing.</small>
+ <div class="line"><label for="autoPhotos">Automatic ride photos</label><input type="checkbox" id="autoPhotos" ${autoPhotos ? 'checked' : ''}></div>
+ <small>Save up to five automatic photos locally. Press S to capture your view. Each ride holds up to 12 photos.</small>
  <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const quality = $<HTMLSelectElement>('quality')
+  pulse()
+  on('heartPair', async () => {
+    const button = $<HTMLButtonElement>('heartPair')
+    button.disabled = true
+    try {
+      if (heart.device) heart.disconnect()
+      else await heart.pair(trainer.device)
+    } finally {
+      button.disabled = false
+      pulse()
+    }
+  })
   quality.value = scene.budget.quality
   const look = $<HTMLSelectElement>('look')
   look.value = scene.look
@@ -718,6 +779,8 @@ function settings() {
     const value = $<HTMLInputElement>('weight').valueAsNumber
     if (!(value >= 30 && value <= 220)) throw Error('Enter a weight from 30 to 220 kg.')
     kg = value
+    autoPhotos = $<HTMLInputElement>('autoPhotos').checked
+    localStorage.setItem('autoPhotos', autoPhotos ? 'on' : 'off')
     localStorage.setItem('kg', String(kg))
     scene.quality(qualitySetting(quality.value))
     scene.setLook(readLook(look.value))
@@ -727,7 +790,10 @@ function settings() {
   on('strava', connectStrava)
 }
 on('settings', settings)
-async function connectStrava(mode: 'sync' | 'upload' | 'settings' = 'settings') {
+async function connectStrava(
+  mode: 'sync' | 'upload' | 'settings' = 'settings',
+  activity?: Session,
+) {
   const state = await api('status')
   if (!state.configured) {
     panel(
@@ -736,7 +802,7 @@ async function connectStrava(mode: 'sync' | 'upload' | 'settings' = 'settings') 
     <a class="outline" href="https://www.strava.com/settings/api" target="_blank" rel="noopener noreferrer">Strava API settings</a>
     <p>Callback domain · ${escape(location.hostname)}</p><button id="retryAuth" class="primary">Check credentials</button>`,
     )
-    on('retryAuth', () => connectStrava(mode))
+    on('retryAuth', () => connectStrava(mode, activity))
     return
   }
   const upload = mode === 'upload'
@@ -758,7 +824,7 @@ async function connectStrava(mode: 'sync' | 'upload' | 'settings' = 'settings') 
   const data = await api('strava/connect?mode=' + (upload ? 'upload' : 'sync'))
   panel(
     'Connect Strava',
-    `<p>${upload ? 'Authorize uploads, then return to the saved ride and choose Upload to Strava again.' : 'Allow access to rides shared with everyone or followers. Select rides to save locally, including available GPS tracks.'}</p>
+    `<p>${upload ? 'Authorize uploads, then confirm Upload to Strava in your ride summary.' : 'Allow access to rides shared with everyone or followers. Select rides to save locally, including available GPS tracks.'}</p>
    <button class="primary" id="oauth">Authorize Strava</button><small id="authStatus">Strava opens in a new tab.</small>`,
   )
   const token = popup
@@ -773,8 +839,8 @@ async function connectStrava(mode: 'sync' | 'upload' | 'settings' = 'settings') 
         if (!modal.open || popup !== token) return
         if (upload ? status.canUpload : status.canRead) {
           if (upload) {
-            modal.close()
-            toast('Connected. Choose Upload on the saved ride.')
+            if (activity) details(activity)
+            toast('Connected. Choose Upload to Strava to confirm.')
           } else await stravaList()
           return
         }
@@ -872,22 +938,47 @@ function summary(a: Session | RideSummary) {
   return km(p.distance) + ' · ' + fmt(p.t) + (a.hasPower === false ? '' : ' · ' + a.avg + ' W')
 }
 function details(a: Session) {
+  const p = a.points.at(-1)!
+  const uploaded = /^\d+$/.test(a.stravaId || '')
   panel(
     'Ride summary',
-    `<h3>${escape(a.name)}</h3><p>${summary(a)} · ${Math.round(a.gain)} m ascent</p>
- ${a.source ? '<small>' + escape(a.source) + ' · Saved locally in this browser</small>' : ''}
- <button class="outline" id="replay">Race on current route</button>
- <small>Compare distance at equal elapsed time on ${escape(course.name)}. The blue rider follows the recording until it ends.</small>
- ${a.track && !ride.id ? '<button class="primary" id="rideTrack">Ride recorded GPS route</button><small>Generated scenery. Uses the available GPS track and starts a new comparison.</small>' : ''}
- ${
-   a.source
-     ? '<hr><button class="outline" id="removeActivity">Delete imported ride</button>'
-     : `
- <button class="primary" id="fit"><i data-lucide="download"></i>Download FIT</button>
- <button class="outline" id="upload">Upload to Strava</button><p id="uploadStatus"></p>
- <small>FIT files contain virtual distance, elevation, power and cadence. They omit GPS coordinates.</small>`
- }`,
+    `<h3>${escape(a.name)}</h3>
+    <div class="ride-totals">
+      <div><label>Distance</label>${km(p.distance)}</div>
+      <div><label>Time</label>${fmt(p.t)}</div>
+      <div><label>Ascent</label>${Math.round(a.gain)} m</div>
+    </div>
+    <div class="ride-record"><div>${statsTable(a)}
+    ${
+      a.source
+        ? '<small>' + escape(a.source) + ' · Saved locally in this browser</small>'
+        : `
+      <div class="line exports">
+        <button class="outline" id="fit"><i data-lucide="download"></i>Download FIT</button>
+        ${uploaded ? '<a class="outline" id="stravaActivity" target="_blank" rel="noopener noreferrer" href="https://www.strava.com/activities/' + a.stravaId + '">Open on Strava ↗</a>' : '<button class="outline" id="upload">Upload to Strava</button>'}
+      </div>
+      <small id="uploadStatus" role="status">${uploaded ? 'Saved to Strava. ' : ''}FIT includes available heart rate and excludes photos and GPS coordinates.</small>`
+    }
+    </div>
+    ${a.photos?.length ? '<section id="photos" aria-label="Ride photos"></section>' : ''}
+    </div>
+    <hr><button class="outline" id="replay">Race on current route</button>
+    <small>Compare distance at equal elapsed time on ${escape(course.name)}. The blue rider follows the recording until it ends.</small>
+    ${a.track && !ride.id ? '<button class="primary" id="rideTrack">Ride recorded GPS route</button><small>Generated scenery. Uses the available GPS track and starts a new comparison.</small>' : ''}
+    ${a.source ? '<hr><button class="outline" id="removeActivity">Delete imported ride</button>' : ''}`,
   )
+  if (a.photos?.length)
+    clearGallery = gallery(
+      $('photos'),
+      a.photos,
+      (shot) =>
+        fmt(shot.time) +
+        ' · ' +
+        km(shot.distance) +
+        ' · ' +
+        (shot.view === 'current' ? 'Manual' : 'Auto'),
+      error,
+    )
   const replay = () => {
     if (!ride.id) seek(0)
     group.setReplay(a, course, ride.time)
@@ -916,19 +1007,14 @@ function details(a: Session) {
     return
   }
   const file = () => new Blob([encodeFit(a)], { type: 'application/octet-stream' })
-  on('fit', () => {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(file())
-    link.download = 'virtualbike-' + a.id + '.fit'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-  })
+  on('fit', () => download(file(), 'virtualbike-' + a.id + '.fit'))
+  if (uploaded) return
   on('upload', async () => {
     const id = popup,
       button = $<HTMLButtonElement>('upload')
     button.disabled = true
     try {
-      if (!(await api('status')).canUpload) return await connectStrava('upload')
+      if (!(await api('status')).canUpload) return await connectStrava('upload', a)
       text('uploadStatus', 'Uploading virtual ride…')
       const upload = await api(
         'strava/upload?ride=' + a.id + '&name=' + encodeURIComponent(a.name),
@@ -936,12 +1022,18 @@ function details(a: Session) {
       )
       for (let n = 0; n < 30; n++) {
         await new Promise((r) => setTimeout(r, 2000))
-        if (id !== popup) return
+        if (id !== popup || !modal.open) return
         const result = await api('strava/progress?id=' + upload.id)
         if (result.failed)
           throw Error('Strava could not process this activity. Check for duplicates.')
-        if (result.activity) {
-          text('uploadStatus', 'Saved to Strava.')
+        if (result.activity && /^\d+$/.test(String(result.activity))) {
+          a.stravaId = String(result.activity)
+          if (modal.open && id === popup) details(a)
+          try {
+            await saveRide(a)
+          } catch {
+            error('Uploaded. Could not save the Strava link locally.')
+          }
           return
         }
       }
@@ -954,16 +1046,32 @@ function details(a: Session) {
 }
 async function finish() {
   pause()
+  const roll = photos
+  if (autoPhotos) roll.automatic(ride.time, ride.distance, course.length, true)
+  photos = new RidePhotos(scene.photograph)
   const activity = ride.finish()
   ride = new Ride(course)
   group.reset(course)
   scene.reset(course)
   buttons()
   hud()
-  details(activity)
+  const token = popup
+  const pictures = await roll.collect()
+  if (pictures.length) activity.photos = pictures
+  if (token === popup && !ride.id) details(activity)
   try {
     await saveRide(activity)
   } catch {
+    // Photo storage is optional. Preserve the activity if the browser is low on space.
+    if (pictures.length) {
+      try {
+        await saveRide({ ...activity, photos: undefined })
+        error('Ride saved without photos. Download the photos now.')
+        return
+      } catch {
+        /* Report the failure below. */
+      }
+    }
     error('Could not save to browser history. Download the FIT now.')
   }
 }
@@ -1027,7 +1135,7 @@ setInterval(() => {
     toast('Ride paused. Check the trainer signal and resume.')
     return
   }
-  ride.tick(elapsed, input(), rpm(), kg)
+  ride.tick(elapsed, input(), rpm(), kg, bpm())
   group.advance(course, ride.time, ride.distance, kg)
   if (ride.distance >= course.length) void finish()
 }, 50)
@@ -1046,6 +1154,7 @@ function frame(now: number) {
     running && group.tickDuration ? clamp((now - lastTick) / (group.tickDuration * 1000), 0, 1) : 1
   const s = group.previousPlayer + (position() - group.previousPlayer) * blend
   scene.update(s, dt, running ? rpm() : 0, group, blend)
+  if (running && autoPhotos) photos.automatic(ride.time, s, course.length)
 }
 requestAnimationFrame(frame)
 setInterval(() => {
@@ -1055,6 +1164,7 @@ setInterval(() => {
     map($('map'), course, position(), zoom, scene.geography.values(), group.riders)
   }
   if ($('live')) text('live', telemetry())
+  pulse()
 }, 200)
 setInterval(async () => {
   if (!trainer.active || !running || !fresh()) return

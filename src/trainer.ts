@@ -1,4 +1,5 @@
 import { clamp } from './world.ts'
+import { Pulse } from './heart.ts'
 
 export function decodeBike(d: DataView) {
   const flags = d.getUint16(0, true)
@@ -14,6 +15,10 @@ export function decodeBike(d: DataView) {
   if (flags & 16) i += 3
   if (flags & 32) i += 2
   if (flags & 64) power = d.getInt16(i, true)
+  if (flags & 512) {
+    i += (flags & 64 ? 2 : 0) + (flags & 128 ? 2 : 0) + (flags & 256 ? 5 : 0)
+    if (i < d.byteLength) return { cadence, power, bpm: d.getUint8(i) }
+  }
   return { cadence, power }
 }
 // Cycling Power Measurement (0x2A63). Both crank counters roll over at 16 bits.
@@ -46,6 +51,7 @@ export function simulation(percent: number) {
   return cmd
 }
 export class Trainer {
+  pulse = new Pulse()
   device?: BluetoothDevice
   cp?: Pick<BluetoothRemoteGATTCharacteristic, 'writeValueWithResponse'>
   private local?: AbortController
@@ -71,7 +77,9 @@ export class Trainer {
     const now = performance.now()
     let power, cadence
     try {
-      ;({ power, cadence } = cps ? this.cps.read(packet, now) : decodeBike(packet))
+      const reading = cps ? this.cps.read(packet, now) : decodeBike(packet)
+      if ('bpm' in reading && typeof reading.bpm === 'number') this.pulse.record(reading.bpm)
+      ;({ power, cadence } = reading)
     } catch (e) {
       if (e instanceof RangeError) return
       throw e
@@ -221,7 +229,8 @@ export class Trainer {
         clearTimeout(timer)
         this.reply = undefined
         if (d && d.byteLength >= 3 && d.getUint8(0) === 128 && d.getUint8(2) === 1) resolve()
-        else reject(Error('Trainer did not accept control. Close other training apps and reconnect.'))
+        else
+          reject(Error('Trainer did not accept control. Close other training apps and reconnect.'))
       }
       cp.writeValueWithResponse(cmd.slice()).catch(() => this.reply?.())
     })
@@ -264,6 +273,7 @@ export class Trainer {
     }
   }
   private clear() {
+    this.pulse.record()
     this.local?.abort()
     this.local = undefined
     this.localName = ''

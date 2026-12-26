@@ -6,6 +6,7 @@ import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
 import { precipitation, weatherState, readWeather, type Weather } from './weather.ts'
 import { optics } from './optics.ts'
 import type { Look } from './film.ts'
+import type { View } from './photos.ts'
 import { FrameBudget, qualitySetting, type Quality } from './quality.ts'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -343,7 +344,50 @@ export function createScene(
     rain.update(weather.values.w, dt, budget.quality === 'eco', forward, speed)
     pipeline.draw(scene, camera, sunDir)
   }
+  // Render and snapshot within the same task. WebGL discards the back buffer
+  // after presentation. Never enable preserveDrawingBuffer for ordinary frames.
+  function photograph(view: View) {
+    return new Promise<Blob>((resolve, reject) => {
+      const shot = view === 'current' ? camera : camera.clone()
+      const visible = bike.root.visible
+      try {
+        if (shot !== camera) {
+          const forward = new T.Vector3(Math.sin(heading), 0, -Math.cos(heading))
+          const right = new T.Vector3(-forward.z, 0, forward.x)
+          const side = view === 'side',
+            wide = view === 'wide'
+          const behind = side ? 1.1 : wide ? 10 : 5
+          const aim = bike.root.position.clone()
+          shot.position
+            .copy(aim)
+            .addScaledVector(forward, -behind)
+            .addScaledVector(right, side ? 2.8 : wide ? -1.8 : -1.1)
+          shot.position.y +=
+            (side ? 1.15 : wide ? 5.4 : 1.85) -
+            behind * clamp(sample(course, lastDistance).grade / 100, -0.09, 0.09)
+          aim.y += side ? 0.84 : wide ? 0.25 : 1.05
+          if (!side) aim.addScaledVector(forward, wide ? 6 : 2)
+          shot.lookAt(aim)
+          bike.root.visible = true
+          if (side) bike.update(0, 0, lastDistance, true)
+        }
+        pipeline.draw(scene, shot, sunDir)
+        canvas.toBlob(
+          (image) => (image ? resolve(image) : reject(Error('Photo unavailable.'))),
+          'image/jpeg',
+          0.92,
+        )
+      } finally {
+        if (shot !== camera) {
+          bike.root.visible = visible
+          if (view === 'side') bike.update(0, 0, lastDistance, mode === 3)
+          pipeline.draw(scene, camera, sunDir)
+        }
+      }
+    })
+  }
   return {
+    photograph,
     budget,
     invalidate() {
       dirty = true

@@ -186,7 +186,7 @@ export function localApi(port = 5173) {
           ? '/athlete/activities?per_page=30&page=' + page
           : '/activities/' +
             activity +
-            '/streams?keys=time,distance,altitude,watts,cadence,latlng,velocity_smooth&key_by_type=true'
+            '/streams?keys=time,distance,altitude,watts,cadence,heartrate,latlng,velocity_smooth&key_by_type=true'
         const r = await fetch(strava + '/api/v3' + url, {
           headers,
           signal: AbortSignal.timeout(20000),
@@ -233,6 +233,7 @@ export function localApi(port = 5173) {
           'altitude',
           'watts',
           'cadence',
+          'heartrate',
           'latlng',
           'velocity_smooth',
         ]) {

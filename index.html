@@ -48,6 +48,7 @@
           <div>
             <i data-lucide="mountain"></i>Ascent <b><span id="gain">0</span> m</b>
           </div>
+          <div id="pulse" hidden><i data-lucide="heart"></i>Heart rate <b id="bpm"></b></div>
         </div>
         <div class="control" id="controls">
           <button id="minus" aria-label="Decrease power"><i data-lucide="minus"></i></button>Sim
@@ -88,6 +89,15 @@
           ></select>
         </div>
         <button class="glass" id="camera" title="Change camera (C)" aria-label="Change camera">
+          <i data-lucide="switch-camera"></i></button
+        ><button
+          class="glass"
+          id="photo"
+          title="Take ride photo (S)"
+          aria-label="Take ride photo"
+          aria-keyshortcuts="S"
+          hidden
+        >
           <i data-lucide="camera"></i></button
         ><button
           class="glass"

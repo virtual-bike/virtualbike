@@ -885,3 +885,130 @@ input[type='checkbox'] {
 #mirrorTV small {
   white-space: normal;
 }
+#pulse svg {
+  color: #ff8993;
+}
+dialog:has(#photos) {
+  width: min(842px, 95vw);
+}
+#panel:has(.ride-record) h3 {
+  margin: 0 0 12px;
+  color: var(--mute);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ride-totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 16px 0;
+  margin-bottom: 18px;
+  background: #08131490;
+  border-radius: 12px;
+  text-align: center;
+  font: 600 clamp(22px, 4vw, 32px) var(--num);
+}
+.ride-totals > div + div {
+  border-left: 1px solid var(--edge);
+}
+.ride-totals label {
+  font-family: 'Inter Variable', sans-serif;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+.ride-record {
+  display: grid;
+  gap: 20px;
+}
+.ride-record > * {
+  min-width: 0;
+}
+.ride-stats {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+.ride-stats :is(td, th) {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.ride-stats th {
+  font-size: 13px;
+  color: var(--mute);
+  font-weight: 500;
+}
+.ride-stats th:first-child {
+  text-align: left;
+}
+.ride-stats thead th {
+  padding-top: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.ride-stats td {
+  font-weight: 650;
+}
+.ride-stats tbody tr:first-child td {
+  color: var(--acid);
+}
+#panel .exports > * {
+  padding: 8px;
+  flex: 1;
+}
+#upload,
+#stravaActivity {
+  color: var(--acid);
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+.photo-view {
+  position: relative;
+  background: #0a1112;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.photo-view img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}
+.photo-view button {
+  position: absolute;
+  top: calc(50% - 18px);
+  border-radius: 50%;
+  background: #0a1112c0;
+  width: 36px;
+  height: 36px;
+  font-size: 24px;
+  left: 10px;
+}
+.photo-view button:last-child {
+  left: auto;
+  right: 10px;
+}
+@media (min-width: 780px) {
+  .ride-record:has(#photos) {
+    grid-template-columns: 0.95fr 1.05fr;
+  }
+}
+@media (max-width: 390px) {
+  .views:has(#photo:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .views:has(#photo:not([hidden])) #gaps {
+    top: 80px;
+  }
+  .ride-stats :is(td, th) {
+    font-size: 12px;
+  }
+  .exports svg {
+    display: none;
+  }
+}

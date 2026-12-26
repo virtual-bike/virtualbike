@@ -20,7 +20,8 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 | Elevation profile | Click or drag to preview the route before starting. Start ride returns to the start line. |
 | Space | Start, pause, or resume |
 | Up / Down | Adjust simulated power in 10 W steps |
-| C or camera button | Cycle through chase, first person, wide and side views |
+| C or switch-camera button | Cycle through chase, first person, wide and side views |
+| S or camera button | Save a photo of the current view during a ride |
 | F | Cycle camera filters without pausing |
 | P or the two-person button | Configure other cyclists, a pace rider or a recorded opponent |
 | W or weather menu | Switch weather during a ride |
@@ -29,6 +30,18 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 | History | Sync Strava, import an activity, compare rides, download FIT or upload a virtual ride |
 
 The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
+
+## Ride summary and photos
+
+![Lake Aurora ride summary with simulated power, test heart rate readings and three photos](docs/ride-summary.png)
+
+Finish with the flag or reach the end of the course. The summary shows distance, time and ascent, followed by average and maximum power, heart rate, cadence and speed. Reopen it from **History**. Power averages include coasting. Average speed uses recorded distance and duration. Paused time is excluded from local rides. Heart rate and cadence are averaged over recorded samples. A dash means no reading is available.
+
+Select **Settings → Pair heart rate monitor** to connect a separate Bluetooth heart rate sensor in a browser with Web Bluetooth. VirtualBike also reads heart rate when a trainer sends it in Indoor Bike Data. The dedicated sensor takes priority. Readings expire after five seconds. Missing heart rate is never estimated. Available heart rate is saved locally and included in FIT downloads and Strava uploads. New imports read heart rate from FIT, GPX, TCX and Strava when available.
+
+**Automatic ride photos** is on by default. VirtualBike takes up to five photos as you ride, including side and wide views, without switching your camera. Turn this off in Settings. Press **S** for a manual shot even while paused. The limit is 12 photos per ride. Only the 3D scene is captured. Photos stay with the activity in this browser. Use the arrows to choose a photo, then **Save JPEG** or **Save all (ZIP)**.
+
+After a successful upload, select **Open on Strava**. The [public upload API](https://developers.strava.com/docs/uploads/) accepts activity files. Photos must be [added separately on Strava](https://support.strava.com/en-us/articles/15401859-how-do-i-add-videos-and-photos-to-my-activity). On the Strava website choose **Edit → Media**, add the JPEGs and save. Extract the ZIP first if you downloaded the whole set.
 
 ## Ride on a TV with AirPlay
 
@@ -164,7 +177,7 @@ Use [.env.example](.env.example) as a template. Keep secrets in `.env.local` wit
 
 Save `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` in the project or home `.env.local`. Choose **History → Sync Strava**. **Check credentials** picks up newly added settings. The initial sync asks for `activity:read` to retrieve [cycling activities](https://developers.strava.com/docs/reference/#api-Activities-getLoggedInAthleteActivities) and their [recorded streams](https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams). This excludes private activities and privacy-zone data. The local server retains tokens in memory until disconnect or restart. Choose **Settings → Strava connection → Disconnect** to end the session. Local copies remain available.
 
-To [upload](https://developers.strava.com/docs/uploads/) a VirtualBike session, select **Upload to Strava** in its summary. Grant `activity:write` if prompted, return to the ride and select the upload button again. Each upload is explicit. FIT exports omit GPS positions. Simulator rides use synthetic power and cadence.
+To [upload](https://developers.strava.com/docs/uploads/) a VirtualBike session, select **Upload to Strava** in its summary. Grant `activity:write` if prompted, return to VirtualBike and confirm the upload in the reopened summary. Each upload is explicit. FIT exports omit GPS positions. Simulator rides use synthetic power and cadence.
 
 ## Development
 
