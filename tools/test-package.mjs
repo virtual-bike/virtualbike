@@ -50,7 +50,13 @@ async function checkServer(shared) {
     const response = await fetch(url + 'api/worlds', { headers: { 'X-VirtualBike': '1' } })
     assert.equal(response.status, shared ? 404 : 200)
     if (!shared) assert.deepEqual(await response.json(), [])
-    for (const path of ['.env.local', 'server/ble.py', 'build/cli.mjs', 'package.json'])
+    for (const path of [
+      '.env.local',
+      'server/ble.py',
+      'server/cast.js',
+      'build/cli.mjs',
+      'package.json',
+    ])
       assert.equal((await fetch(url + path)).status, 404)
   } finally {
     child.kill()
@@ -73,6 +79,7 @@ try {
   )
   assert.equal(version.trim(), metadata.version)
   assert.ok(existsSync(join(installed, 'server/ble.py')))
+  assert.ok(existsSync(join(installed, 'server/cast.js')))
   assert.ok(!existsSync(join(installed, '.env.local')))
   assert.ok(!existsSync(join(installed, 'src')))
   assert.match(readFileSync(cli, 'utf8'), /^#!\/usr\/bin\/env node/)

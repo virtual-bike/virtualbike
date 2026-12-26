@@ -88,10 +88,13 @@ test('pick a private route from Strava in Chinese, then load a numeric route ID'
   await expect(page.locator('#routeName')).toHaveText('Valley')
 })
 
-test('the first screen offers an offline ride and the public loop without a login', async ({
-  page,
-}) => {
+test('the first screen offers offline and public rides without a login', async ({ page }) => {
   let requests = 0
+  let ridgeRequests = 0
+  await page.route('https://huggingface.co/api/datasets/virtualbike/hurricane-ridge', (route) => {
+    ridgeRequests++
+    return route.abort()
+  })
   await page.route(
     'https://huggingface.co/api/datasets/virtualbike/lake-washington-loop',
     (route) => {
@@ -106,11 +109,17 @@ test('the first screen offers an offline ride and the public loop without a logi
   await page.click('#routes')
   await expect(page.locator('#alpine')).toBeVisible()
   await expect(page.locator('#washington')).toBeVisible()
+  await expect(page.locator('#coast')).toContainText('Harbor Coast')
+  await expect(page.locator('#hurricane')).toContainText('Hurricane Ridge')
   await expect(page.locator('#trackSources')).toBeHidden()
   expect(requests).toBe(0)
   await page.click('#washington')
   await expect(page.locator('#error')).toContainText('choose an offline route')
   expect(requests).toBe(1)
+  expect(ridgeRequests).toBe(0)
+  await page.click('#hurricane')
+  await expect(page.locator('#error')).toContainText('Could not load Hurricane Ridge')
+  expect(ridgeRequests).toBe(1)
   await page.click('#alpine')
   await page.click('#toggle')
   await expect(page.locator('#time')).toBeVisible()

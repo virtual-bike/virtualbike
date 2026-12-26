@@ -1,8 +1,11 @@
 import * as T from 'three'
+import { skyFunctions } from './background.ts'
+import { buildings } from './buildings.ts'
+import { landform } from './landform.ts'
 import { RoadsideTrees } from './trees.ts'
 import { habitat, scatterVerge, GroundCover } from './planting.ts'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { roadIndex, type RoadIndex } from './geography.ts'
+import { roadIndex, type RoadIndex, type Terrain } from './geography.ts'
 import { direction, sample, type Course } from './world.ts'
 
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
@@ -55,11 +58,26 @@ panorama.wrapT = T.ClampToEdgeWrapping
 panorama.wrapS = T.MirroredRepeatWrapping
 const skyShader = `
 uniform sampler2D panorama;
+uniform int landMode;
+${skyFunctions}
 vec3 horizonColor(vec3 d) {
  float u=atan(d.x,-d.z)/3.141593+.585;
  float t=.332+asin(clamp(d.y,-1.,1.))*1.72;
  t=t<.31?.31*exp((t-.31)*3.22):t;
  vec2 uv=vec2(u,t);
+ if(landMode!=0){
+   vec3 sky=daylight(d);
+   if(landMode==1){
+     vec2 p=cameraPosition.xz+d.xz*cameraPosition.y/max(.0001,-d.y);
+     float wave=noise2d(p*vec2(.68,2.7))-.5;
+     wave+=.48*noise2d(p*vec2(.27,1.4));
+     vec3 water=mix(vec3(.012,.32,.37),vec3(.022,.16,.31),smoothstep(0.,130.,length(p-cameraPosition.xz)));
+     water+=wave*.094*smoothstep(.01,.12,-d.y);
+     return mix(water,sky,smoothstep(-.024,.002,d.y));
+   }
+   float hills=.025+.02*sin(18.85*u)+.014*sin(31.416*u)+.005*sin(107.*u);
+   return mix(vec3(.16,.27,.25),sky,smoothstep(hills-.005,hills+.003,d.y));
+ }
  if(t<.30){
    // Ripples are anchored to a plane below the rider. Their perspective
    // changes with travel and vanishes at the far side of the lake.
@@ -74,7 +92,7 @@ export function horizon() {
   const sky = new T.Mesh(
     new T.SphereGeometry(2200, 64, 32),
     new T.ShaderMaterial({
-      uniforms: { panorama: { value: panorama } },
+      uniforms: { panorama: { value: panorama }, landMode: { value: 0 } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 ray; void main(){
@@ -96,13 +114,19 @@ export function horizon() {
 
 // Fade the streamed meshes into the same backdrop as the sky, avoiding a
 // visible solid wall of fog beyond the last segment as the road curves.
-export function atmosphere(material: T.Material, image = panorama, shaderSource = skyShader) {
+export function atmosphere(
+  material: T.Material,
+  image = panorama,
+  shaderSource = skyShader,
+  backdrop?: Record<string, T.IUniform>,
+) {
   const previous = material.onBeforeCompile
   const key = material.customProgramCacheKey()
   material.customProgramCacheKey = () => key + image.uuid + shaderSource
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer)
     shader.uniforms.panorama = { value: image }
+    Object.assign(shader.uniforms, backdrop)
     shader.vertexShader =
       'varying vec3 ray;\n' +
       shader.vertexShader.replace(
@@ -119,7 +143,10 @@ export function atmosphere(material: T.Material, image = panorama, shaderSource 
  float rangeM=length(ray);
  float nearHaze=smoothstep(6.,145.,rangeM);
  outgoingLight=mix(outgoingLight,vec3(.355,.462,.55),.37*nearHaze);
- if(rangeM>100.) outgoingLight=mix(outgoingLight,horizonColor(ray/rangeM),smoothstep(100.,265.,rangeM));
+ if(rangeM>100.) {
+   ${backdrop?.backgroundMode ? 'if(backgroundMode==2) { fadeToRelief(rangeM); } else' : ''}
+   outgoingLight=mix(outgoingLight,horizonColor(ray/rangeM),smoothstep(100.,265.,rangeM));
+ }
  #include <opaque_fragment>`,
       )
   }
@@ -545,14 +572,14 @@ class Balustrade extends Batch {
 const nearby = new WeakMap<Course, RoadIndex>()
 function roadside(c: Course) {
   let nearest = nearby.get(c)
-  if (!nearest && c.theme !== 'alpine') {
+  if (!nearest) {
     nearest = roadIndex(c)
     nearby.set(c, nearest)
   }
   return (s: number) => {
     const p = section(c, s)
     function reach(side: number, limit: number) {
-      if (!nearest) return limit
+      if (!nearest || c.theme === 'alpine' || c.theme === 'coast') return limit
       for (let d = 1.5; d < limit + 1;) {
         const q = p.pos(side * (p.w + d))
         const { edge } = nearest(q.x, q.z)
@@ -568,15 +595,36 @@ function roadside(c: Course) {
 export function scenery(c: Course, start: number, end: number, weather: T.Vector4) {
   const scene = new T.Group(),
     ground = new Batch(),
+    sand = new Batch(),
+    pavement = new Batch(),
+    surf = new Batch(),
     rocks = new Outcrops(),
     grove = createGrove(),
     fence = new Balustrade()
   const seed = c.scenerySeed ?? 0
   const rng = random(start + 6818 + seed)
-  const land = (d: number, s: number) =>
-    d < 0
-      ? -Math.max(0, -d - 2) * 0.81
-      : Math.max(0, d - 1) * (0.35 + 0.21 * Math.sin(s * 0.063) + 0.14 * Math.sin(s * 0.017))
+  const seaside = c.theme === 'coast'
+  const shoreRoute = seaside || c.theme === 'alpine'
+  const lots: Terrain['buildings'] = []
+  const terrainHeight = (type: ReturnType<typeof landform>, d: number, s: number) => {
+    if (type === 'city' && (d >= 0 || !shoreRoute)) return 0
+    if (type === 'beach' && d < 0)
+      return -Math.max(0, -d - 1) * (seaside ? sample(c, s).y / (18 + Math.sin(s * 0.09)) : 0.25)
+    const bank = Math.max(0, Math.abs(d) - 1)
+    if (!shoreRoute && d < 0) return bank * (0.05 + 0.1 * Math.sin(s * 0.018))
+    if (d < 0) return -Math.max(0, -d - 2) * 0.81
+    const steepness = type === 'cliff' ? 0.65 : type === 'forest' ? 0.35 : 0.07
+    return bank * steepness * (1 + 0.5 * Math.sin(s * 0.063) + 0.36 * Math.sin(s * 0.017))
+  }
+  const first = landform(c, start),
+    next = landform(c, end)
+  // Ease banks into the next district over 60 metres to avoid vertical walls.
+  const land = (d: number, s: number) => {
+    const h = terrainHeight(first, d, s)
+    if (first === next || s < end - 60) return h
+    const f = (s - end + 60) / 60
+    return h + (terrainHeight(next, d, s) - h) * f * f * (3 - 2 * f)
+  }
   const slope = [0, 0.37, 1, 2.7, 5, 9, 15, 24, 39, 65],
     shore = [0, 0.37, 1, 2, 4, 8, 16, 26]
   const tint = (d: number, s: number) => {
@@ -591,7 +639,14 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
   let last = at(start)
   for (let s = start; s < end; s += 2) {
     const cur = at(Math.min(end, s + 2))
+    const type = first
+    const city = type === 'city',
+      beach = type === 'beach',
+      cliff = type === 'cliff',
+      open = type === 'meadow'
     for (const side of [-1, 1]) {
+      const waterfront = side < 0 && shoreRoute
+      const paved = city && !waterfront
       const widths = side === 1 ? slope : shore
       const edge = side === 1 ? 'right' : 'left'
       const reach = Math.min(last[edge], cur[edge])
@@ -612,22 +667,64 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
           cb = tint(right, s),
           cc = tint(right, cur.s),
           cd = tint(left, cur.s)
-        ground.tri(A, B, C, ca, cb, cc)
-        ground.tri(C, D, A, cc, cd, ca)
+        if (paved)
+          pavement.quad(A, B, C, D, color(a < 0.37 ? '#e9e3d9' : a < 2.7 ? '#b6b8b7' : '#97958c'))
+        else if (beach && (waterfront || a < 9))
+          sand.quad(A, B, C, D, color(a >= 16 ? '#ad895a' : '#efcf94'))
+        else {
+          ground.tri(A, B, C, ca, cb, cc)
+          ground.tri(C, D, A, cc, cd, ca)
+        }
       }
-      if (reach > 1 && side === -1 && Math.cos(s / 64 + 0.3) > -0.6) fence.panel(last, cur)
+      if (paved) {
+        if (s >= 0 && s + 14 < c.length && s % 20 === 0 && reach > 15) {
+          const back = at(s + 14)
+          const ring = [
+            last.pos(side * (last.w + 4)),
+            back.pos(side * (back.w + 4)),
+            back.pos(side * (back.w + 14)),
+            last.pos(side * (last.w + 14)),
+          ]
+          if (back[edge] > 15 && ring[0].distanceTo(ring[1]) > 9)
+            lots.push({
+              ring: ring.map((p) => [p.x, p.z]),
+              height: 3.2 * (2 + Math.floor(rng() * 4)),
+            })
+        }
+        if (s % 20 === 16 && reach > 5)
+          grove.tree(base(last, 1.9), 5.4, 3.1, rng() * Math.PI, color('#fff6dc'), 'leaf', true)
+        continue
+      }
+      if (beach && waterfront) {
+        if (seaside) {
+          const point = (p: typeof last, d: number) => p.pos(-p.w - d, -p.pos(0).y + 0.035)
+          surf.quad(
+            point(last, 18.7),
+            point(cur, 18.7),
+            point(cur, 20),
+            point(last, 20),
+            color('#d7f9f4'),
+            color('#62c5cc'),
+          )
+        }
+        continue
+      }
+      if (reach > 1 && waterfront && Math.cos(s / 64 + 0.3) > -0.6) fence.panel(last, cur)
 
       const place = (d: number) => base(last, d).lerp(base(cur, d), rng())
       const density = habitat(s, side, 18, 13)
       grove.verge(s, cur.s, side, Math.min(reach, side === 1 ? 6 : 2.45), (d, t) =>
         base(last, d).lerp(base(cur, d), t),
       )
-      if ((side > 0 && rng() < 0.66) || rng() < 0.11) {
+      if (
+        (side > 0 && rng() < (cliff ? 0.89 : open || beach || city ? 0.035 : 0.66)) ||
+        rng() < 0.045
+      ) {
         const d = 2.15 + rng() * 5
         if (d + 2.7 < reach)
           rocks.add(place(d), Math.min(d * 0.46, 0.3 + rng() ** 2 * (side > 0 ? 1.52 : 0.61)), rng)
       }
-      if (rng() < density * (side > 0 ? 0.62 : 0.24)) {
+      if (!city && !beach && rng() < density * (side > 0 ? 0.62 : 0.24)) {
         const d = 1.65 + rng() * (side > 0 ? 5.4 : 1.8)
         const p = place(d),
           h = 0.7 + rng() * 1.75
@@ -646,7 +743,7 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
       // Sample the whole hillside. Nearby seeds share a habitat, but have
       // different ages and crown widths. Shoreline gaps preserve lake views.
       const woods = random(Math.imul(Math.floor(s), 79639) + side * 257193 + seed)
-      const count = side === 1 ? 3 + (woods() < 0.42 ? 1 : 0) : 1
+      const count = city || beach ? 0 : side === 1 ? 3 + (woods() < 0.42 ? 1 : 0) : 1
       for (let j = 0; j < count; j++) {
         const d = side === 1 ? 3.65 + woods() * 44 : 3.6 + woods() * 4.8
         const station = s + woods() * (cur.s - s)
@@ -654,7 +751,7 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
         const thicket = habitat(station - d * 0.81, side, 7.5, 18)
         const chance =
           side === 1 ? 0.25 + cover * 0.81 + thicket * 0.28 : Math.max(0, cover - 0.66) * 0.97
-        if (woods() > chance || d > reach) continue
+        if (woods() > chance * (cliff ? 0.08 : open ? 0.025 : 1) || d > reach) continue
         const p = base(last, d).lerp(base(cur, d), (station - s) / (cur.s - s))
         if (stems.some((q) => q.distanceToSquared(p) < 7)) continue
         const broadleaf = d < 19 && woods() < 0.22 + 0.65 * density
@@ -671,6 +768,25 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
     }
     last = cur
   }
+  if (lots.length) {
+    const nearest = nearby.get(c)!
+    scene.add(buildings(lots, nearest, (x, z) => nearest(x, z).y - 0.022, grove))
+  }
+  if (sand.pos.length) {
+    const dunes = textured(sand, earth, 3)
+    dunes.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+        float grain=texture2D(map,vMapUv*1.8).r;
+        float dunes=texture2D(map,vMapUv*.18).r;
+        diffuseColor.rgb*=.61+.66*grain+.45*dunes;`,
+      )
+    }
+    scene.add(dunes)
+  }
+  if (pavement.pos.length) scene.add(pavement.build())
+  if (surf.pos.length) scene.add(surf.build())
   const stones = rocks.mesh()
   stones.userData.range = 160
   scene.add(
@@ -680,8 +796,9 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
     stones,
     fence.mesh(),
   )
+  const uniforms = { landMode: { value: c.theme === 'alpine' ? 0 : seaside ? 1 : 2 } }
   scene.traverse((node) => {
-    if (node instanceof T.Mesh) atmosphere(node.material)
+    if (node instanceof T.Mesh) atmosphere(node.material, panorama, skyShader, uniforms)
   })
   return scene
 }

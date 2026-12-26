@@ -20,11 +20,12 @@ export function tvDisplay(
   toggleRide: () => void,
   notify: (message: string) => void,
 ) {
-  let current: { win: Window; update: () => void; close: () => void } | undefined
+  let current:
+    { signal: AbortSignal; win: Window; update: () => void; close: () => void } | undefined
   const button = document.getElementById('tv')!
   const supportsWindow = typeof canvas.captureStream === 'function'
 
-  function open(separate: boolean) {
+  function open(separate: boolean, enterFullscreen = true) {
     if (current) return current.win.focus()
     const target = separate ? window.open('', '_blank', 'popup,width=1120,height=630') : window
     if (!target) throw Error('Allow pop-ups for VirtualBike, or choose Mirror this window.')
@@ -164,17 +165,20 @@ export function tvDisplay(
       redraw()
     } else {
       doc.body.classList.add('tv-mirror')
-      if (doc.fullscreenEnabled && !doc.fullscreenElement) void fullscreen()
+      if (enterFullscreen && doc.fullscreenEnabled && !doc.fullscreenElement) void fullscreen()
     }
     doc.body.append(view)
     button.classList.add('active')
-    current = { win, update, close }
+    current = { signal: events.signal, win, update, close }
     reveal()
     update()
   }
 
   return {
     supportsWindow,
+    get signal() {
+      return current?.signal
+    },
     get active() {
       return !!current
     },

@@ -37,6 +37,9 @@ test('ride, pause, export FIT, recover history and switch worlds', async ({ page
   expect(errors).toEqual([])
 })
 test('local bridge displays power without activating trainer control', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' })
+  })
   await page.route('**/api/ble/scan', (route) =>
     route.fulfill({ json: { devices: [{ id: 'test', name: 'Test KICKR' }] } }),
   )

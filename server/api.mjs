@@ -1,4 +1,5 @@
 import { localWorlds } from './worlds.mjs'
+import { macCast } from './airplay.mjs'
 import { bridge } from './bridge.mjs'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -15,6 +16,7 @@ function config(path) {
 // Single-rider loopback server. Never expose these values to Vite's client env.
 export function localApi(port = 5173) {
   const ble = bridge()
+  const cast = macCast()
   const worlds = localWorlds()
   const home = config(homedir() + '/.env.local'),
     local = config('.env.local')
@@ -108,6 +110,11 @@ export function localApi(port = 5173) {
         (req.headers.origin && req.headers.origin !== origin)
       )
         return fail('Local requests only.', 403)
+      if (path === '/api/airplay' || path === '/api/cast') {
+        if (path === '/api/cast' && req.headers.origin !== origin)
+          return fail('Local requests only.', 403)
+        return await cast(path, q, req, res, send, fail)
+      }
       if (path === '/api/worlds' || path.startsWith('/api/worlds/'))
         return await worlds(decodeURIComponent(path), res, send, fail)
       if (path.startsWith('/api/ble/')) return await ble(path, q, req, res, send, fail)

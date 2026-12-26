@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { localWorlds } from '../server/worlds.mjs'
 import {
   parseEnvironment,
+  backgroundAt,
   bridgeAt,
   parseTerrain,
   gradeTerrain,
@@ -123,4 +124,47 @@ test('offline land cover is a bounded grid and mapped water is opt-in', () => {
   assert.deepEqual(t.cover, new Uint8Array([0, 4, 8, 10]))
   for (const cover of [[1], [0, 4, 11, 9], [0, -1, 0, 0], [0.5, 0, 1, 2]])
     assert.throws(() => parseTerrain({ ...terrain, cover }))
+})
+
+test('backgrounds follow the closest terrain tile and inherit the world setting', () => {
+  const mountain = {
+    kind: 'relief',
+    path: 'relief.png',
+    x: -50,
+    z: -60,
+    step: 60,
+    baseM: 0,
+    scaleM: 10,
+    snowLineM: 1500,
+  }
+  const city = { kind: 'panorama', path: 'sky/city.png', yawDeg: 90 }
+  const env = parseEnvironment({
+    ...environment,
+    background: mountain,
+    tiles: [
+      ...environment.tiles,
+      { path: 'terrain/1.json', positionM: [0, 0, -300], radiusM: 180, background: city },
+    ],
+  })
+  assert.equal(backgroundAt(env, 0, -195), mountain)
+  assert.equal(backgroundAt(env, 0, -205), city)
+  assert.equal(backgroundAt(env, 0, -500), mountain)
+  assert.equal(backgroundAt(environment, 0, 0), undefined)
+  for (const b of [
+    null,
+    {},
+    { ...city, kind: 'video' },
+    { ...city, path: '../bad.png' },
+    { ...city, path: 'https://example.org/city.png' },
+    { ...city, path: 'image.svg' },
+    { ...city, yawDeg: Infinity },
+    { ...mountain, step: 0 },
+    { ...mountain, scaleM: 0 },
+    { ...mountain, snowLineM: NaN },
+  ]) {
+    assert.throws(() => parseEnvironment({ ...environment, background: b }))
+    assert.throws(() =>
+      parseEnvironment({ ...environment, tiles: [{ ...environment.tiles[0], background: b }] }),
+    )
+  }
 })

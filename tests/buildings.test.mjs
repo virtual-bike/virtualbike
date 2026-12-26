@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { elevation } from '../src/geography.ts'
 import { buildings } from '../src/buildings.ts'
 
 const site = {
@@ -26,16 +27,11 @@ function home(x = 0, height = 6.3) {
 }
 function draw(houses, nearest = near) {
   const shrubs = []
-  const mesh = buildings(
-    { ...site, buildings: houses },
-    nearest,
-    () => assert.fail('Consumed the shared grove RNG'),
-    {
-      tree(p) {
-        shrubs.push(p)
-      },
+  const mesh = buildings(houses, nearest, (x, z) => elevation(site, x, z), {
+    tree(p) {
+      shrubs.push(p)
     },
-  )
+  })
   assert.equal(mesh.isMesh, true)
   assert.equal(mesh.castShadow, true)
   assert.equal(mesh.geometry.groups.length, 0)

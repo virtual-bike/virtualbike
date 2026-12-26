@@ -113,6 +113,34 @@ A minimal grid with optional features looks like this. Real worlds should cover 
 - Street polylines are scenery. Rideable streets belong in `roads.json`. Keep the combined vertex count for street lines, water and building rings at or below 60,000 per tile.
 - The client blends the terrain into a road bed and clears vegetation at the road. Grade and ride distance always come from the network. Heights at stacked roads, tunnel entrances and bridge decks need separate modeling. A missing tile can leave a visible gap while the road remains rideable.
 
+### Custom terrain backgrounds
+
+Set `environment.background` once for a geographic world. An individual entry in `environment.tiles` can override it with the same `background` field. The closest tile center within its horizontal radius wins. Ties follow manifest order. Tiles without an override inherit the world setting. Switching depends on the rider's position, so turning the camera or receiving a tile late does not change the selection.
+
+```json
+{
+  "environment": {
+    "kind": "geographic",
+    "waterLevelM": -12000,
+    "attribution": "Example survey",
+    "background": {
+      "kind": "relief", "path": "olympics.png",
+      "x": -40800, "z": -11400, "step": 60,
+      "baseM": 0, "scaleM": 10, "snowLineM": 1530
+    },
+    "tiles": [
+      {"path": "terrain/0.json", "positionM": [0, 0, 0], "radiusM": 226.3},
+      {"path": "terrain/1.json", "positionM": [320, 0, 0], "radiusM": 226.3,
+       "background": {"kind": "panorama", "path": "sky/town.png", "yawDeg": 90}}
+    ]
+  }
+}
+```
+
+- **Panorama** uses a full 360° × 180° equirectangular sRGB PNG. The top is the zenith. The center faces north by default and `yawDeg` rotates it clockwise. Use a 2:1 image.
+- **Relief** uses an opaque 8-bit grayscale PNG as a regional elevation grid. The northwest pixel is at `[x, z]` in world meters. Samples advance east and rows advance south by `step` meters (1–1,000). Elevation equals `baseM + scaleM × red byte`, with `0 < scaleM ≤ 100`. Use the same vertical datum as the road. The renderer draws a distant terrain mesh around the rider. Optional `snowLineM` adds simulated snow to the regional slopes and the nearby ground. The road grade stays unchanged. See [Hurricane Ridge](https://huggingface.co/datasets/virtualbike/hurricane-ridge).
+- Use relative `.png` paths inside the world, up to 4096 × 2048 pixels and 24 MiB per file. Include the images in the dataset and list their sources in `credits`. The offline packer follows both world and tile references. Old clients ignore these optional fields. A background does not disable a water plane. For dry terrain keep the plane below the ground.
+
 ## Publishing and loading on Hugging Face
 
 ### Prepare the dataset

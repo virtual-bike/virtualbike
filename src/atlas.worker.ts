@@ -124,6 +124,7 @@ const vectors = cache(async (i, j) => {
           'industrial',
           'commercial',
           'sand',
+          'beach',
           'bare_rock',
           'ice',
         ].includes(kind)
@@ -298,6 +299,7 @@ const classes: Record<string, number> = {
   wood: 4,
   forest: 4,
   sand: 5,
+  beach: 5,
   bare_rock: 6,
   ice: 7,
   water: 8,
@@ -382,7 +384,7 @@ function populate(t: AtlasTile, features: Map<string, Feature[]>) {
       // Approximate species and tree line where detailed vegetation data
       // is unavailable. Mapped woodland takes precedence over this heuristic.
       const cold = Math.abs(latitude - v / 111195) + Math.max(0, t.heights[i]) / 90
-      const chance = code !== 4 && cold > 72 ? 0 : ([0.057, 0.026, 0.055, 0.002, 0.29][code] ?? 0)
+      const chance = code !== 4 && cold > 72 ? 0 : ([0.014, 0.006, 0.018, 0.002, 0.29][code] ?? 0)
       if (random() >= chance || [1, cols, cols + 1].some((n) => cover[i + n] >= 8)) continue
       const height = code === 4 ? 7 + random() * 14 : 4 + random() * 8
       t.trees.push([

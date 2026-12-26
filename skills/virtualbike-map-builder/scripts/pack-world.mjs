@@ -19,7 +19,7 @@ async function pack(folder, archive) {
   let total = 0,
     count = 0
   async function read(path) {
-    if (!pathOK(path) || !/\.(json|glb)$/.test(path))
+    if (!pathOK(path) || !/\.(json|glb|png)$/.test(path))
       throw Error('Unsafe or unsupported asset path')
     if (files[path]) return files[path]
     const file = resolve(root, path)
@@ -38,8 +38,11 @@ async function pack(folder, archive) {
   const manifest = JSON.parse(files['world.json'].toString('utf8'))
   for (const tile of [...(manifest.tiles ?? []), ...(manifest.environment?.tiles ?? [])])
     await read(tile.path)
-  if (manifest.environment)
-    execFileSync(process.execPath, ['tools/geo/check.mjs', root], { stdio: 'inherit' })
+  const env = manifest.environment
+  if (env) {
+    for (const ref of [env, ...env.tiles]) if (ref.background) await read(ref.background.path)
+  }
+  if (env) execFileSync(process.execPath, ['tools/geo/check.mjs', root], { stdio: 'inherit' })
 
   const bytes = zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) })
   if (bytes.byteLength > 100 * mb) throw Error('Archive exceeds 100 MiB. Use folder import.')

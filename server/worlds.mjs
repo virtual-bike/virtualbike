@@ -1,4 +1,4 @@
-// Only publish JSON and GLB files beneath explicit, locally generated world directories.
+// Only publish JSON, PNG and GLB files beneath explicit, locally generated world directories.
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { createReadStream } from 'node:fs'
@@ -45,7 +45,7 @@ export function localWorlds(root = resolve('.local/worlds')) {
       !validId.test(id) ||
       !parts.length ||
       !parts.every((p) => /^[\w-][\w. -]*$/.test(p)) ||
-      !/\.(glb|json)$/.test(parts.at(-1))
+      !/\.(glb|json|png)$/.test(parts.at(-1))
     )
       return fail('Invalid local world path.')
     try {
@@ -53,7 +53,11 @@ export function localWorlds(root = resolve('.local/worlds')) {
       const info = await stat(file)
       if (!info.isFile() || info.size > 24 * 1024 * 1024) return fail('Invalid world file.')
       res.writeHead(200, {
-        'Content-Type': file.endsWith('.glb') ? 'model/gltf-binary' : 'application/json',
+        'Content-Type': file.endsWith('.png')
+          ? 'image/png'
+          : file.endsWith('.glb')
+            ? 'model/gltf-binary'
+            : 'application/json',
         'Content-Length': info.size,
         'Cache-Control': 'no-store',
       })

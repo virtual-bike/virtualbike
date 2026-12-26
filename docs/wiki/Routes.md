@@ -6,7 +6,7 @@ Select **Change route** beside the course name. Pick a ride from **Ride now**, c
 
 | Mode | What you'll see |
 | --- | --- |
-| **Procedural** | An alpine landscape with randomly placed rocks and vegetation. This is the default for GPS tracks. It makes no requests for geographic tiles. |
+| **Procedural** | The default for GPS tracks. Elevation and slope guide the mix of simulated streets, meadows, forests and rocky climbs. It works offline. |
 | **Geographic** | Local relief, water, woodland, nearby streets and buildings generated from public map data as you ride. Requires internet access for new areas. |
 | **Import world** | A prepared world with its own roads and scenery from Hugging Face, a local folder, a `.vbike` archive or the library. |
 
@@ -49,6 +49,16 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 ```
 
 Use `build.py` for an open route or select a section with `--start-km` and `--length-km`. Use `loop.py` for a lap whose endpoints are within 10 m. Global data needs an initial download. For a local approximation without map requests, use `--provider track --offline` with a GPX.
+
+## Try the new landscapes
+
+| [Harbor Coast · beach at 0.92 km](../harbor-coast.jpg) | [Hurricane Ridge · snow at 30.85 km](../hurricane-ridge.jpg) |
+| --- | --- |
+| ![Harbor Coast](../harbor-coast.jpg) | ![Hurricane Ridge](../hurricane-ridge.jpg) |
+
+Select **Change route → Ride now → Harbor Coast** for a fictional 5.0 km offline ride. Preview the waterfront buildings at the start, the beach around 0.9 km and the cliffs around 2.3 km. Lake Aurora also passes through lakeside sand, town streets, open meadows and forest. For an imported GPS track, choose **Geographic** to place beaches and buildings using mapped features. Elevation alone cannot identify a coastline.
+
+Select **Change route → Ride now → Hurricane Ridge** for the [public 3D ascent](https://huggingface.co/datasets/virtualbike/hurricane-ridge) from Port Angeles. It climbs 1,614 m over 30.87 km. Preview the three tunnels from 16.8 km or the snow-covered Olympic Mountains near 30.85 km. Snow is simulated. The [world format](../world-format.md#custom-terrain-backgrounds) supports separate panoramas and terrain backgrounds for individual tiles.
 
 ## Ride Lake Washington
 

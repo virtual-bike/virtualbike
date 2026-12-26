@@ -65,7 +65,7 @@ export async function localWorld(files: File[]) {
           throw Error('World exceeds archive limits.')
         if (f.name.endsWith('/')) return false
         if (!pathOK(f.name)) throw Error('Unsafe archive path.')
-        return /\.(json|glb)$/.test(f.name)
+        return /\.(json|glb|png)$/.test(f.name)
       },
     })
     return openWorld(async (p) => {
@@ -80,9 +80,10 @@ export async function localWorld(files: File[]) {
     return new Uint8Array(await f.arrayBuffer())
   })
 }
-export async function api(path: string, body?: Blob) {
+export async function api(path: string, body?: Blob, signal?: AbortSignal) {
   const r = await fetch('/api/' + path, {
     method: body ? 'POST' : 'GET',
+    signal,
     headers: { 'X-VirtualBike': '1' },
     body,
   })

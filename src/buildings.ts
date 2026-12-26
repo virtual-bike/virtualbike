@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Surface } from './surface.ts'
-import { elevation, type Terrain, type RoadIndex } from './geography.ts'
+import { type Terrain, type RoadIndex } from './geography.ts'
 import type { createGrove } from './landscape.ts'
 
 type Plan = {
@@ -240,21 +240,21 @@ function balcony(s: Surface, at: Placement, x: number, base: number, w: number, 
 }
 
 export function buildings(
-  t: Terrain,
+  footprints: Terrain['buildings'],
   nearest: RoadIndex,
-  _rng: () => number,
+  heightAt: (x: number, z: number) => number,
   grove: ReturnType<typeof createGrove>,
 ) {
   const s = new Surface()
   let shrubs = 0
-  for (const { ring, height } of t.buildings) {
+  for (const { ring, height } of footprints) {
     const pts = ring
       .map(([x, z]) => new T.Vector2(x, z))
       .filter((p, i, a) => !p.equals(a[(i + 1) % a.length]))
     if (pts.length < 3 || Math.abs(T.ShapeUtils.area(pts)) < 1) continue
     const edges = pts.map((p) => nearest(p.x, p.y).edge)
     if (Math.min(...edges) < 0.85) continue
-    const floors = pts.map((p) => elevation(t, p.x, p.y))
+    const floors = pts.map((p) => heightAt(p.x, p.y))
     const foundation = Math.min(...floors) - 0.5
     const base = floors.reduce((a, b) => a + b, 0) / pts.length + 0.14
     const levels = Math.max(1, Math.round(height / 3.2)),
@@ -304,7 +304,7 @@ export function buildings(
       const doorX = (door + 0.5) * bay
       const ground = (u: number) => {
         const p = at(u, 0, 1.25)
-        return elevation(t, p.x, p.z)
+        return heightAt(p.x, p.z)
       }
       const storyBottom = Math.min(base - 0.12, foundation)
       const opening = w < 1.75 ? 0 : 32 * (style + 1)

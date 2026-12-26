@@ -71,7 +71,12 @@ export const zh: Readonly<Record<string, string>> = {
   'Ride now': '精选路线',
   'Import route': '导入路线',
   '12.8 km · Alpine lakeside · Offline': '12.8 km · 高山湖畔 · 可离线骑行',
+  '5.0 km · City, beach and cliffs · Offline': '5.0 km · 城区、沙滩和海崖 · 可离线骑行',
   '77.8 km · Real terrain · Online': '77.8 km · 实景地形 · 需联网',
+  '30.9 km · 1,614 m climb · Online': '30.9 km · 爬升 1,614 m · 需联网',
+  'Could not load Hurricane Ridge. Check your internet connection or choose an offline route.':
+    'Hurricane Ridge 地图未能加载。请检查网络，或选择可离线骑行的路线。',
+  'Could not load the terrain background.': '地形背景加载失败。',
   '3 short routes · Offline': '3 条短路线 · 可离线骑行',
   'Could not load Lake Washington. Check your internet connection or choose an offline route.':
     '华盛顿湖地图未能加载。请检查网络，或选择可离线骑行的路线。',
@@ -97,8 +102,8 @@ export const zh: Readonly<Record<string, string>> = {
   'Import world': '导入地图',
   'Open GPX file': '打开 GPX 文件',
   'Use current GPS track': '使用当前 GPS 轨迹',
-  'Follow the track and elevation through a randomly planted alpine landscape.':
-    '保留路线和坡度，随机布置高山湖畔的植被和岩石。',
+  'Use the route profile to generate scenery offline. Buildings and vegetation are simulated.':
+    '根据海拔和坡度离线生成沿途场景，建筑和植被为模拟效果。',
   'Use local terrain, water, vegetation and buildings. OpenFreeMap and AWS receive nearby tile coordinates as you ride or preview.':
     '按当地地形、水域、植被和建筑生成场景。骑行或预览时，会向 OpenFreeMap 和 AWS 请求附近区域的地图瓦片。',
   'Load a ready-made 3D world from Hugging Face or this device.':
@@ -170,6 +175,28 @@ export const zh: Readonly<Record<string, string>> = {
   'Show TV window': '显示电视窗口',
   'Close TV window': '关闭电视窗口',
   'Mirror this window': '镜像当前窗口',
+  'Cast destination': '投屏设备',
+  'Cast directly to TV': '直接投屏到电视',
+  'AirPlay may share your entire screen, including notifications. Confirm any prompts on your Mac.':
+    'AirPlay 可能会共享整个屏幕，包括通知。请在 Mac 上按提示确认。',
+  'Choose a TV in Chrome to cast this tab. Stop casting in Chrome.':
+    '在 Chrome 中选择电视以投放当前标签页，结束时在 Chrome 中停止投放。',
+  'Choose your TV in Chrome. Stop casting in Chrome before leaving TV mode.':
+    '请在 Chrome 中选择电视。退出电视模式前，请先在 Chrome 中停止投放。',
+  'Finish sharing on your Mac. Stop AirPlay in Control Center before leaving TV mode.':
+    '请在 Mac 上按提示完成投屏。退出电视模式前，请先在控制中心停止 AirPlay。',
+  'Allow the app running VirtualBike in System Settings → Privacy & Security → Accessibility, then try again. You can also cast manually.':
+    '在「系统设置 → 隐私与安全性 → 辅助功能」中允许启动 VirtualBike 的应用后重试，也可以手动投屏。',
+  'Keep VirtualBike active in Chrome and try again, or use View → Cast.':
+    '请在 Chrome 前台打开 VirtualBike 后重试，或使用 Chrome 菜单中的「投放」。',
+  'Could not start AirPlay. Search again or use Control Center → Screen Mirroring.':
+    '未能启动 AirPlay。请重新搜索，或使用「控制中心 → 屏幕镜像」。',
+  'Search again': '重新搜索',
+  'Searching for AirPlay displays…': '正在搜索 AirPlay 显示设备…',
+  'No displays found. Check Wi-Fi and AirPlay, or try Screen Mirroring directly.':
+    '未找到显示设备。请检查 Wi-Fi 和 AirPlay，或直接尝试屏幕镜像。',
+  'Search unavailable. Use Screen Mirroring in Control Center.':
+    '暂时无法搜索。请在控制中心使用屏幕镜像。',
   'AirPlay from a Mac': '从 Mac 使用 AirPlay 投屏',
   'Share VirtualBike TV from Control Center → Screen Mirroring on your Mac, or move it to an extended display. Keep this ride visible on your Mac.':
     '在 Mac 的“控制中心 → 屏幕镜像”里共享 VirtualBike 电视画面，或将窗口移到扩展显示器。请保持 Mac 上的骑行页面可见。',
@@ -180,8 +207,8 @@ export const zh: Readonly<Record<string, string>> = {
     '单独共享电视窗口，或将其拖到扩展显示器。请保持 Mac 上的骑行页面可见。',
   'Choose screen mirroring on your Mac. Press T to leave the TV layout.':
     '在 Mac 上选择屏幕镜像，按 T 退出电视模式。',
-  'AirPlay starts and stops in Control Center. Your trainer stays connected to this browser.':
-    '请在控制中心启动或停止 AirPlay。骑行台会保持与浏览器的连接。',
+  'Stop sharing in Control Center or Chrome. Your trainer stays connected to this browser.':
+    '请在控制中心或 Chrome 中停止投屏。骑行台会保持与浏览器的连接。',
   'Fullscreen unavailable. Use the Mac window controls.':
     '无法进入全屏，请使用 Mac 的窗口控制按钮。',
   'Allow pop-ups for VirtualBike, or choose Mirror this window.':

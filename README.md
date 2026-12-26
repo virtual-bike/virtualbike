@@ -23,6 +23,8 @@ npx virtualbike
 
 Select **Start ride** to try Lake Aurora. To ride your own route, [connect Ride with GPS or Strava locally](docs/wiki/Connections.md), then select **Change route → Import route** and paste the route link. You can also open a GPX file.
 
+Under **Change route → Ride now**, try [Harbor Coast or Hurricane Ridge](docs/wiki/Routes.md#try-the-new-landscapes). Harbor Coast works offline. Hurricane Ridge streams a 30.87 km climb through three tunnels to the Olympic Mountains. On a Mac, press **T** to [cast to a TV](docs/wiki/Display.md#cast-directly-to-tv).
+
 ## Race friends online
 
 Got an invite? Open the link and select **Join race**.
@@ -32,6 +34,19 @@ Got an invite? Open the link and select **Join race**.
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/5SKtpA)
 
 [Setup and costs](docs/wiki/Racing.md#deploy-on-railway) · [Self-hosting](docs/wiki/Racing.md#run-a-shared-server)
+
+## Run from source
+
+To try local changes, use [Node.js 22.18+](https://nodejs.org/) and a browser with WebGL 2 and hardware acceleration enabled.
+
+```sh
+git clone https://github.com/virtual-bike/virtualbike.git
+cd virtualbike
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/). On subsequent runs, start the server with `npm run dev` from the project root. See the [development guide](docs/wiki/Development.md) for tests and builds.
 
 ## Guides
 

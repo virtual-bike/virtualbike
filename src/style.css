@@ -543,6 +543,13 @@ dialog::backdrop {
 #close {
   padding: 7px;
 }
+#castTarget {
+  width: 100%;
+  margin: 8px 0 4px;
+}
+#airplayResults:empty {
+  display: none;
+}
 #panel {
   margin-top: 18px;
 }
@@ -1380,6 +1387,8 @@ main:not(.ready) #startHint,
 }
 #readyRoutes .entry small {
   font-size: 13px;
+  white-space: normal;
+  text-wrap: balance;
 }
 #trackSources,
 #worldSources {

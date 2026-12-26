@@ -1,3 +1,4 @@
+import { createBackdrop, backgroundShader, type Backdrop } from './background.ts'
 import { buildings } from './buildings.ts'
 import { Surface } from './surface.ts'
 import * as T from 'three'
@@ -26,7 +27,9 @@ function texture(name: string) {
 }
 
 const skyShader = `uniform sampler2D panorama;
+ ${backgroundShader}
  vec3 horizonColor(vec3 d){
+  if(backgroundMode!=0) return customSky(d);
   float h=asin(d.y);
   float u=atan(d.x,-d.z)/3.14159265+.5;
   float t=.158+h*1.23;
@@ -37,10 +40,10 @@ const skyShader = `uniform sampler2D panorama;
 return c;
  }`
 
-function blended(group: T.Group) {
+function blended(group: T.Group, backdrop: Backdrop) {
   const panorama = texture('northwest/shore.png')
   group.traverse((node) => {
-    if (node instanceof T.Mesh) atmosphere(node.material, panorama, skyShader)
+    if (node instanceof T.Mesh) atmosphere(node.material, panorama, skyShader, backdrop)
   })
   return group
 }
@@ -51,7 +54,8 @@ export function waterfront() {
   const panorama = texture('northwest/shore.png')
   panorama.wrapS = T.MirroredRepeatWrapping
   panorama.wrapT = T.ClampToEdgeWrapping
-  const uniforms = { panorama: { value: panorama }, time: { value: 0 } }
+  const background = createBackdrop(panorama)
+  const uniforms = { ...background.backdrop, time: { value: 0 } }
   const sky = new T.Mesh(
     new T.SphereGeometry(2400, 60, 30),
     new T.ShaderMaterial({
@@ -75,6 +79,7 @@ export function waterfront() {
       uniforms,
       vertexShader: `varying vec3 surface;void main(){surface=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(surface,1.);}`,
       fragmentShader: `varying vec3 surface; uniform sampler2D panorama; uniform float time;
+ ${backgroundShader}
  float ripple(vec2 p){
  return sin(p.x*4.26+sin(p.y*2.3+time)+time)+.56*sin(8.1*p.x+p.y*1.98-time*1.74)+.24*sin(15.*p.x-1.12*p.y+sin(3.*p.y)+time*2.);
  }
@@ -87,7 +92,7 @@ export function waterfront() {
   vec3 sun=normalize(vec3(.93,.37,.25));
   float gleam=pow(max(0.,dot(sun,r)),280.);
   vec2 uv=vec2(atan(r.x,-r.z)/3.14159+.5,.156+max(.0,r.y)*.75);
-  vec3 refl=textureLod(panorama,uv,1.).rgb;
+  vec3 refl=backgroundMode==0 ? textureLod(panorama,uv,1.).rgb : customSky(r);
   vec3 base=vec3(.012,.185,.227)+vec3(wave*.28);
   vec3 c=mix(base,refl*vec3(.58,.81,.97),.19+.45*pow(1.-max(0.,-d.y),4.));
   c+=vec3(2.,1.4,.75)*gleam;
@@ -102,6 +107,7 @@ export function waterfront() {
   return {
     sky,
     water,
+    ...background,
     update(p: T.Vector3, y: number, seconds: number) {
       sky.position.copy(p)
       water.position.set(p.x, y, p.z)
@@ -180,12 +186,48 @@ function terrain(t: Terrain, waterLevel: number) {
       0.5 + 0.32 * Math.sin(x * 0.17 + z * 0.08) + 0.18 * Math.cos(z * 0.29),
     )
     const cover = t.cover?.[i]
-    if (cover) tint.lerp(new T.Color(coverColors[cover]), 0.78)
+    if (cover)
+      tint.lerp(new T.Color(coverColors[cover]), [1, 5, 6, 7, 8, 9, 10].includes(cover) ? 1 : 0.78)
     tint.lerp(new T.Color('#f6bd8b'), clamp(1.5 - (y - waterLevel), 0, 1))
     bed.vertex(x, y, z, tint.multiplyScalar(1 - 0.6 * Math.min(1, occlusion[i])), x / 5, z / 5)
     if (col > 0 && row > 0) idx.push(i - t.cols - 1, i - 1, i, i, i - t.cols, i - t.cols - 1)
   }
-  return bed.mesh(texture('northwest/leafy-grass.jpg'), idx)
+  const mesh = bed.mesh(texture('northwest/leafy-grass.jpg'), idx)
+  // Blend the mapped ground into the same snow line as the regional mesh.
+  mesh.geometry.setAttribute(
+    'cover',
+    new T.Float32BufferAttribute(
+      Array.from(t.cover ?? new Uint8Array(t.heights.length), (code) =>
+        [1, 5, 6, 7, 8, 9, 10].includes(code) ? 1 : 0,
+      ),
+      1,
+    ),
+  )
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute float cover; varying float mineral;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nmineral=cover;',
+      )
+    shader.fragmentShader =
+      'varying float mineral; uniform float snowLine;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+    #include <color_fragment>
+    vec3 p=ray+cameraPosition;
+    float grain=noise2d(p.xz*5.)-.5;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*(.68+.23*grain),mineral);
+    if(p.y>snowLine-150.){
+      float patchiness=100.*noise2d(p.xz*.028)+36.*noise2d(p.xz*.14)+14.*grain;
+      float snow=smoothstep(118.,139.,p.y-snowLine+patchiness-60.*(1.-abs(normalize(cross(dFdx(p),dFdy(p))).y)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.86,.97)*(.91+.14*grain),snow);
+    }
+    `,
+      )
+  }
+  return mesh
 }
 
 function streets(t: Terrain, nearest: RoadIndex) {
@@ -221,6 +263,7 @@ export function buildTerrain(
   raw: Terrain,
   nearest: RoadIndex,
   env: Environment,
+  backdrop: Backdrop,
   water?: T.ShaderMaterial,
 ) {
   const level = env.waterLevelM
@@ -230,7 +273,8 @@ export function buildTerrain(
     maples = new Surface()
   const rng = random(t.x * 313 + t.z * 127)
   group.add(terrain(t, level))
-  if (t.buildings.length) group.add(buildings(t, nearest, rng, grove))
+  if (t.buildings.length)
+    group.add(buildings(t.buildings, nearest, (x, z) => elevation(t, x, z), grove))
   if (t.streets.length) group.add(streets(t, nearest))
   const flora = random(t.x * 31 + t.z * 13 + 902)
   let remaining = 1400
@@ -290,7 +334,7 @@ export function buildTerrain(
     group.add(maple)
   }
   group.add(grove.build())
-  blended(group)
+  blended(group, backdrop)
   if (water && t.water.length) group.add(mappedWater(t, water))
   return group
 }
@@ -336,7 +380,13 @@ function bridgeSide(deck: Surface, a: Section, b: Section, side: number) {
   }
 }
 
-export function geoRoad(c: Course, start: number, end: number, weather: T.Vector4) {
+export function geoRoad(
+  c: Course,
+  start: number,
+  end: number,
+  weather: T.Vector4,
+  backdrop: Backdrop,
+) {
   const group = new T.Group(),
     shoulder = new Surface(),
     deck = new Surface(),
@@ -388,5 +438,5 @@ export function geoRoad(c: Course, start: number, end: number, weather: T.Vector
     grass.mesh(texture('northwest/leafy-grass.jpg')),
     grove.build(),
   )
-  return blended(group)
+  return blended(group, backdrop)
 }

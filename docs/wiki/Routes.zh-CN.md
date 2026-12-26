@@ -6,7 +6,7 @@
 
 | 模式 | 骑行场景 |
 | --- | --- |
-| **随机生成** | 默认模式。在高山湖畔随机布置植被和岩石，无需请求地理瓦片。 |
+| **随机生成** | 默认模式。根据海拔和坡度模拟街区、草甸、森林和岩坡，无需联网。 |
 | **地理生成** | 根据公开地图数据生成沿途地形、水域、林地、街道和建筑。进入新区域需要联网。 |
 | **导入地图** | 从 Hugging Face、本地文件夹、`.vbike` 压缩包或本地地图库加载已制作好的道路和场景。 |
 
@@ -55,6 +55,16 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 ```
 
 `build.py` 支持开放路线，可用 `--start-km` 和 `--length-km` 选取一段。`loop.py` 适用于起终点相距 10 米以内的闭环。全球数据首次构建需联网。只有本地 GPX 时，可加 `--provider track --offline` 生成近似地形。
+
+## 试骑海岸和雪山
+
+| [Harbor Coast · 0.92 km 的海滩](../harbor-coast.jpg) | [Hurricane Ridge · 30.85 km 的雪山](../hurricane-ridge.jpg) |
+| --- | --- |
+| ![Harbor Coast](../harbor-coast.jpg) | ![Hurricane Ridge](../hurricane-ridge.jpg) |
+
+选择 **换路线 → 精选路线 → Harbor Coast**，离线试骑 5.0 km 的虚构滨海路线。起点是临海街区，0.9 km 附近是沙滩，2.3 km 附近是海崖。Lake Aurora 也有湖滩、街区、草甸和林地。仅凭海拔无法确定海岸线。导入 GPS 轨迹后，可选 **地理生成**，按地图数据布置沙滩和建筑。
+
+选择 **换路线 → 精选路线 → Hurricane Ridge**，从安吉利斯港骑上奥林匹克山脉。[公开版三维地图](https://huggingface.co/datasets/virtualbike/hurricane-ridge)全长 30.87 km，累计爬升 1,614 m。可从 16.8 km 预览连续三座隧道，或在 30.85 km 远眺雪山。积雪为模拟效果。[地图格式](../world-format.md#custom-terrain-backgrounds)支持为每块地形单独设置全景图或三维远景。
 
 ## 骑行华盛顿湖
 

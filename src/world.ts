@@ -103,6 +103,21 @@ export function alpine() {
   return { ...course('Lake Aurora', 'Alpine Lakes', list), theme: 'alpine' }
 }
 
+export function coast() {
+  const list: Segment[] = []
+  let x = 0,
+    z = 0
+  for (let s = 0; s <= 5040; s += 5) {
+    const heading = 0.44 * Math.sin(s / 176) + 0.19 * Math.sin(s / 58)
+    x += 5 * Math.sin(heading)
+    z -= 5 * Math.cos(heading)
+    const headland = Math.max(0, 1 - ((s - 2570) / 1010) ** 2)
+    const y = 4.3 + 1.25 * Math.sin(s / 122) + 53 * headland ** 2
+    list.push({ p: [x, y, z], run: 5, width: 8 })
+  }
+  return { ...course('Harbor Coast', 'Seaside', list), theme: 'coast' }
+}
+
 export function geo(name: string, raw: (number | null)[][], region: string) {
   check(Array.isArray(raw) && raw.length > 1 && raw.length <= 150000, 'Missing or oversized track.')
   const list: Segment[] = [],

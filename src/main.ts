@@ -1,6 +1,6 @@
 import { raceClient } from './race.ts'
 import './style.css'
-import { credits, withScenery } from './atlas.ts'
+import { withScenery } from './atlas.ts'
 import { bindLabels, language, message, preferredLanguage, setLanguage, t } from './i18n.ts'
 import {
   createIcons,
@@ -40,7 +40,7 @@ import {
   X,
   Zap,
 } from 'lucide'
-import { alpine, clamp, geo, parseGPX, sample, type Choice, type Course } from './world.ts'
+import { alpine, clamp, coast, geo, parseGPX, sample, type Choice, type Course } from './world.ts'
 import { qualitySetting } from './quality.ts'
 import { conditions, forecasts, readWeather, type Weather } from './weather.ts'
 import { looks, readLook } from './film.ts'
@@ -426,7 +426,9 @@ function setCourse(c: Course, reuse = false) {
   group.reset(c, at)
   updateSceneryLabel()
   $('tileCredit').hidden = !c.environment?.attribution.includes('OpenFreeMap')
+  $('mapzenCredit').hidden = !c.environment?.attribution.includes('Mapzen')
   $('mapCredit').hidden = !c.environment?.attribution.includes('OpenStreetMap')
+  $('tileCredit').title = c.environment?.attribution ?? ''
   preview.max = String(Math.ceil(course.length))
   preview.value = String(at)
   ride = new Ride(c)
@@ -513,11 +515,7 @@ const tv = tvDisplay(
     time: $('time').textContent!,
     distance: (position() / 1000).toFixed(2),
     progress: clamp(position() / course.length, 0, 1),
-    credit: $('mapCredit').hidden
-      ? ''
-      : !$('tileCredit').hidden
-        ? credits
-        : '© OpenStreetMap contributors',
+    credit: course.environment?.attribution ?? '',
   }),
   () => scene.invalidate(),
   toggle,
@@ -542,21 +540,125 @@ window.addEventListener('languagechange', () => {
   if (modal.open) modal.addEventListener('close', refreshLanguage, { once: true })
   else refreshLanguage()
 })
-function television() {
+async function scanAirplay(previous = $<HTMLSelectElement>('castTarget').value) {
+  const results = $('airplayResults')
+  const display = $<HTMLSelectElement>('castTarget')
+  const retry = $<HTMLButtonElement>('scanAirplay')
+  retry.disabled = true
+  results.textContent = t('Searching for AirPlay displays…')
+  const castButton = $<HTMLButtonElement>('castTV')
+  castButton.disabled = true
+  display.disabled = true
+  display.querySelectorAll('[data-receiver]').forEach((el) => el.remove())
+  try {
+    const { displays } = await api('airplay')
+    if (!displays.length) {
+      results.textContent = t(
+        'No displays found. Check Wi-Fi and AirPlay, or try Screen Mirroring directly.',
+      )
+      return
+    }
+    results.textContent = ''
+    const receivers = displays.map((name: string) => {
+      const option = new Option(name + ' · AirPlay', 'airplay:' + name)
+      option.dataset.receiver = ''
+      return option
+    })
+    display.prepend(...receivers)
+    // Re-scanning must never silently switch a selected receiver to a different TV.
+    if (previous.startsWith('airplay:')) {
+      display.value = displays.includes(previous.slice('airplay:'.length)) ? previous : 'airplay'
+    } else if (previous === 'airplay' && receivers.length === 1) {
+      display.value = receivers[0].value
+    }
+  } catch {
+    results.textContent = t('Search unavailable. Use Screen Mirroring in Control Center.')
+  } finally {
+    display.disabled = castButton.disabled = retry.disabled = false
+  }
+}
+
+async function castDirectly() {
+  const choice = $<HTMLSelectElement>('castTarget').value
+  const chrome = choice === 'chrome'
+  const params = new URLSearchParams({ mode: chrome ? 'chrome' : 'airplay' })
+  if (choice.startsWith('airplay:')) params.set('display', choice.slice('airplay:'.length))
+  modal.close()
+  // Changing macOS Spaces for fullscreen can dismiss the system picker.
+  if (!tv.active) tv.open(false, false)
+  const signal = tv.signal!
+  let status: string
+  try {
+    const result = await api('cast?' + params, new Blob(), signal)
+    status = result.status
+  } catch {
+    status = 'unavailable'
+  }
+  if (signal.aborted) return
+  if (status === 'requested' || status === 'picker') {
+    toast(
+      chrome
+        ? 'Choose your TV in Chrome. Stop casting in Chrome before leaving TV mode.'
+        : 'Finish sharing on your Mac. Stop AirPlay in Control Center before leaving TV mode.',
+    )
+    return
+  }
+  if (tv.mirrored) tv.close()
+  if (modal.open) return
+  television(choice)
+  error(
+    status === 'permission'
+      ? 'Allow the app running VirtualBike in System Settings → Privacy & Security → Accessibility, then try again. You can also cast manually.'
+      : chrome
+        ? 'Keep VirtualBike active in Chrome and try again, or use View → Cast.'
+        : 'Could not start AirPlay. Search again or use Control Center → Screen Mirroring.',
+  )
+}
+
+function television(previous = '') {
   if (tv.mirrored) return tv.close()
-  panel(
-    'TV display',
-    tv.active
-      ? `<p>Share VirtualBike TV from Control Center → Screen Mirroring on your Mac, or move it to an extended display. Keep this ride visible on your Mac.</p>
+  const discover =
+    /^Mac/.test(navigator.platform) && ['127.0.0.1', 'localhost'].includes(location.hostname)
+  const chrome =
+    !tv.active && /Chrome\//.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent)
+  const search = discover
+    ? `<div class="title"><b>Cast destination</b><button class="outline" id="scanAirplay">Search again</button></div>
+       <select id="castTarget" aria-label="Cast destination">
+         <option value="airplay">AirPlay…</option>
+         ${chrome ? '<option value="chrome">Google Cast…</option>' : ''}
+       </select>
+       <small id="airplayResults" role="status" translate="no"></small>
+       <small id="castHint"></small>
+       <button class="primary" id="castTV"><i data-lucide="airplay"></i>Cast directly to TV</button>`
+    : ''
+  const controls = tv.active
+    ? `<p>Share VirtualBike TV from Control Center → Screen Mirroring on your Mac, or move it to an extended display. Keep this ride visible on your Mac.</p>
         <button class="primary" id="showTV">Show TV window</button>
         <button class="outline" id="stopTV">Close TV window</button>
         <small>Stop AirPlay separately in Control Center.</small>`
-      : `<label>AirPlay from a Mac</label>
-        <p>Connect your Mac and TV to the same Wi-Fi. In Control Center → Screen Mirroring, select your Apple TV or AirPlay TV.</p>
+    : `${discover ? '' : '<label>AirPlay from a Mac</label><p>Connect your Mac and TV to the same Wi-Fi. In Control Center → Screen Mirroring, select your Apple TV or AirPlay TV.</p>'}
         ${tv.supportsWindow ? entry('openTV', 'airplay', t('Open TV window'), 'Share only VirtualBike TV or drag it to an extended display. Keep this ride visible on your Mac.') : ''}
         ${entry('mirrorTV', 'maximize', t('Mirror this window'), 'Choose screen mirroring on your Mac. Press T to leave the TV layout.')}
-        <small>AirPlay starts and stops in Control Center. Your trainer stays connected to this browser.</small>`,
-  )
+        <small>Stop sharing in Control Center or Chrome. Your trainer stays connected to this browser.</small>`
+  panel('TV display', search + controls)
+  if (discover) {
+    const target = $<HTMLSelectElement>('castTarget')
+    const hint = () =>
+      text(
+        'castHint',
+        t(
+          target.value === 'chrome'
+            ? 'Choose a TV in Chrome to cast this tab. Stop casting in Chrome.'
+            : 'AirPlay may share your entire screen, including notifications. Confirm any prompts on your Mac.',
+        ),
+      )
+    if (previous === 'chrome' && chrome) target.value = previous
+    target.onchange = hint
+    hint()
+    on('castTV', castDirectly)
+    on('scanAirplay', scanAirplay)
+    void scanAirplay(previous || target.value)
+  }
   if (tv.active) {
     on('showTV', () => {
       modal.close()
@@ -761,7 +863,9 @@ function routes() {
     </div>
     <div id="readyRoutes">` +
       entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Alpine lakeside · Offline') +
+      entry('coast', 'route', 'Harbor Coast', '5.0 km · City, beach and cliffs · Offline') +
       entry('washington', 'route', 'Lake Washington Loop', '77.8 km · Real terrain · Online') +
+      entry('hurricane', 'mountain', 'Hurricane Ridge', '30.9 km · 1,614 m climb · Online') +
       entry('ridge', 'map', 'Pine Ridge', '3 short routes · Offline') +
       `</div>
     <div id="trackSources" hidden>
@@ -807,7 +911,7 @@ function routes() {
       t(
         local
           ? 'Use local terrain, water, vegetation and buildings. OpenFreeMap and AWS receive nearby tile coordinates as you ride or preview.'
-          : 'Follow the track and elevation through a randomly planted alpine landscape.',
+          : 'Use the route profile to generate scenery offline. Buildings and vegetation are simulated.',
       ),
     )
   }
@@ -817,16 +921,26 @@ function routes() {
   $('reuseTrack').hidden = !course.origin
   on('reuseTrack', () => setCourse(withScenery(course, geographic), true))
   $('readyRoutes').before($('error'))
-  on('washington', () =>
-    load(async () => {
-      try {
-        return await hub('virtualbike/lake-washington-loop')
-      } catch {
-        throw Error(
-          'Could not load Lake Washington. Check your internet connection or choose an offline route.',
-        )
-      }
-    }),
+  function onlineRide(id: string, repo: string, error: string) {
+    on(id, () =>
+      load(async () => {
+        try {
+          return await hub('virtualbike/' + repo)
+        } catch {
+          throw Error(error)
+        }
+      }),
+    )
+  }
+  onlineRide(
+    'washington',
+    'lake-washington-loop',
+    'Could not load Lake Washington. Check your internet connection or choose an offline route.',
+  )
+  onlineRide(
+    'hurricane',
+    'hurricane-ridge',
+    'Could not load Hurricane Ridge. Check your internet connection or choose an offline route.',
   )
   const list = $('installed')
   void library()
@@ -856,6 +970,7 @@ function routes() {
       /* Static sites can use folder import instead. */
     })
   on('alpine', () => setCourse(alpine()))
+  on('coast', () => setCourse(coast()))
   on('lake', () => rwgps('42329875', geographic))
   on('ridge', () => load(ridge))
   on('rwLoad', () => rwgps($<HTMLInputElement>('rw').value, geographic))

@@ -14,11 +14,25 @@ export type Terrain = {
   buildings: { ring: Pair[]; height: number }[]
   trees: [number, number, number, string?][]
 }
+export type Background =
+  | { kind: 'panorama'; path: string; yawDeg?: number }
+  | {
+      kind: 'relief'
+      path: string
+      x: number
+      z: number
+      step: number
+      baseM: number
+      scaleM: number
+      snowLineM?: number
+    }
+
 export type Environment = {
   kind: 'geographic'
   waterLevelM: number
   mappedWater?: boolean
-  tiles: Tile[]
+  background?: Background
+  tiles: (Tile & { background?: Background })[]
   attribution: string
   bridges?: { startM: number; endM: number }[]
   roadNames?: { startM: number; name: string }[]
@@ -30,12 +44,47 @@ const pair = (p: unknown): p is Pair => Array.isArray(p) && p.length === 2 && p.
 function valid(ok: unknown): asserts ok {
   if (!ok) throw Error('Invalid geographic world data.')
 }
+function validateBackground(b?: Background) {
+  if (b === undefined) return
+  valid(pathOK(b?.path) && b.path.endsWith('.png'))
+  if (b.kind === 'panorama') valid(b.yawDeg === undefined || finite(b.yawDeg))
+  else
+    valid(
+      b.kind === 'relief' &&
+        finite(b.x) &&
+        finite(b.z) &&
+        finite(b.step) &&
+        b.step >= 1 &&
+        b.step <= 1000 &&
+        finite(b.baseM) &&
+        finite(b.scaleM) &&
+        b.scaleM > 0 &&
+        b.scaleM <= 100 &&
+        (b.snowLineM === undefined || finite(b.snowLineM)),
+    )
+}
+
+// Select by the rider's position, independent of tile fetch order or camera direction.
+export function backgroundAt(env: Environment, x: number, z: number) {
+  let nearest = Infinity,
+    background = env.background
+  for (const tile of env.tiles) {
+    const d = (x - tile.positionM[0]) ** 2 + (z - tile.positionM[2]) ** 2
+    if (d < nearest && d <= tile.radiusM ** 2) {
+      nearest = d
+      background = tile.background ?? env.background
+    }
+  }
+  return background
+}
+
 export function parseEnvironment(value: unknown): Environment | undefined {
   if (value === undefined) return
   const env = value as Environment
   valid(
     env?.kind === 'geographic' && finite(env.waterLevelM) && typeof env.attribution === 'string',
   )
+  validateBackground(env.background)
   valid(env.mappedWater === undefined || typeof env.mappedWater === 'boolean')
   valid(Array.isArray(env.tiles) && env.tiles.length > 0 && env.tiles.length <= 10000)
   if (env.bridges !== undefined)
@@ -75,6 +124,7 @@ export function parseEnvironment(value: unknown): Environment | undefined {
         t.radiusM > 0 &&
         t.radiusM < 5000,
     )
+    validateBackground(t.background)
     names.add(t.path)
   }
   return env

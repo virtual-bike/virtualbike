@@ -23,6 +23,8 @@ npx virtualbike
 
 点击 **开始骑行** 即可试骑 Lake Aurora。想骑自己的路线，先[在本机连接 Ride with GPS 或 Strava](docs/wiki/Connections.zh-CN.md)，再点 **换路线 → 导入路线**，粘贴路线链接。也可以直接打开 GPX 文件。
 
+在 **换路线 → 精选路线** 中试骑[海岸和雪山](docs/wiki/Routes.zh-CN.md#试骑海岸和雪山)。Harbor Coast 支持离线骑行。Hurricane Ridge 需联网加载，全程 30.87 km，穿过三座隧道，爬上奥林匹克山脉。在 Mac 上按 **T** 可[投屏到电视](docs/wiki/Display.zh-CN.md#直接投屏到电视)。
+
 ## 联机对战
 
 收到好友邀请？打开链接，点击 **加入比赛**。
@@ -32,6 +34,19 @@ npx virtualbike
 [![在 Railway 部署](https://railway.com/button.svg)](https://railway.com/new/template/5SKtpA)
 
 [部署与费用说明](docs/wiki/Racing.zh-CN.md#部署到-railway) · [自建服务器](docs/wiki/Racing.zh-CN.md#自己部署)
+
+## 从源码运行
+
+要试用本地代码改动，请安装 [Node.js 22.18 或更高版本](https://nodejs.org/)，并使用支持 WebGL 2 且已开启硬件加速的浏览器。
+
+```sh
+git clone https://github.com/virtual-bike/virtualbike.git
+cd virtualbike
+npm ci
+npm run dev
+```
+
+打开 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。后续启动时，在项目根目录运行 `npm run dev` 即可。测试和构建步骤见[开发指南](docs/wiki/Development.zh-CN.md)。
 
 ## 使用指南
 

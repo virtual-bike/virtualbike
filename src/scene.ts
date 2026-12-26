@@ -2,7 +2,7 @@ import { liveTerrain } from './atlas.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { horizon, scenery, section } from './landscape.ts'
-import { parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
+import { backgroundAt, parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
 import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
 import { precipitation, weatherState, readWeather, type Weather } from './weather.ts'
 import { optics } from './optics.ts'
@@ -174,11 +174,13 @@ export function createScene(
     warned = false
     geography.clear()
     sky.visible = !c.environment
+    sky.material.uniforms.landMode.value = c.theme === 'alpine' ? 0 : c.theme === 'coast' ? 1 : 2
     if (c.environment && !coast) {
       coast = waterfront()
-      scene.add(coast.sky, coast.water)
+      scene.add(coast.sky, coast.water, coast.relief)
     }
     if (coast) {
+      coast.reset(!!atlas)
       coast.sky.visible = !!c.environment
       coast.water.visible = !!c.environment && !c.environment.mappedWater
     }
@@ -210,6 +212,7 @@ export function createScene(
           raw,
           nearest!,
           c.environment!,
+          coast!.backdrop,
           c.environment?.mappedWater && raw.cover ? coast!.water.material : undefined,
         )
         geography.set(tile, raw)
@@ -264,17 +267,23 @@ export function createScene(
       }
     for (let key = i - 1; key <= i + 3; key++) {
       if (key < 0 || key * 120 >= course.length || chunk.has(key)) continue
-      const obj = (course.environment ? geoRoad : scenery)(
-        course,
-        key === 0 ? -60 : key * 120,
-        (key + 1) * 120 >= course.length ? course.length + 60 : (key + 1) * 120,
-        weather.values,
-      )
+      const start = key === 0 ? -60 : key * 120
+      const end = (key + 1) * 120 >= course.length ? course.length + 60 : (key + 1) * 120
+      const obj = course.environment
+        ? geoRoad(course, start, end, weather.values, coast!.backdrop)
+        : scenery(course, start, end, weather.values)
       scene.add(obj)
       chunk.set(key, obj)
       refreshVisibility = true
     }
     if (refreshVisibility) {
+      if (course.environment && course.source) {
+        const background = backgroundAt(course.environment, p.x, p.z)
+        coast!.select(background, course.source, (ok) => {
+          dirty = true
+          if (!ok) warn('Could not load the terrain background.')
+        })
+      }
       const queue: { tile: Tile; d: number }[] = []
       const candidates = atlas ? atlas.around(p.x, p.z) : visibleTiles
       for (const [tile, obj] of tiles) {

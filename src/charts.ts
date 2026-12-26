@@ -107,7 +107,7 @@ export function map(
       ctx.lineTo((m.x - p.x) * scale + off, (m.z - p.z) * scale)
     }
   }
-  if (c.theme === 'alpine') {
+  if (c.theme === 'alpine' || c.theme === 'coast') {
     trace(-46)
     ctx.lineTo(-600, -500)
     ctx.lineTo(-600, 500)
