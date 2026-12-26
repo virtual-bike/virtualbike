@@ -5,7 +5,7 @@
 | Topic | In this guide |
 | --- | --- |
 | [Solo rides](Riding.md) | Setup, controls, language and riding partners |
-| [Multiplayer](Racing.md) | Race with 2–4 riders, invite friends or host your own server |
+| [Multiplayer](Racing.md) | Race with 2–10 riders, invite friends or host your own server |
 | [Trainers](Trainers.md) | Bluetooth pairing, Linux troubleshooting and slope control |
 | [Routes and worlds](Routes.md) | Strava, Ride with GPS, GPX, Hugging Face, Lake Washington and map creation |
 | [Activities and photos](Activities.md) | Statistics, heart rate, photos, FIT export and importing past rides |

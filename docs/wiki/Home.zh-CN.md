@@ -5,7 +5,7 @@
 | 主题 | 内容 |
 | --- | --- |
 | [单人骑行](Riding.zh-CN.md) | 安装、快捷键、语言与骑行伙伴 |
-| [多人对战](Racing.zh-CN.md) | 2–4 人在线比赛、邀请好友与自部署 |
+| [多人对战](Racing.zh-CN.md) | 2–10 人在线比赛、邀请好友与自部署 |
 | [骑行台](Trainers.zh-CN.md) | 蓝牙配对、Linux 排障与坡度控制 |
 | [路线与地图](Routes.zh-CN.md) | Strava、Ride with GPS、GPX、Hugging Face、华盛顿湖和自制地图 |
 | [记录与照片](Activities.zh-CN.md) | 骑行统计、心率、照片、FIT 导出与历史记录导入 |

@@ -1,3 +1,4 @@
+import { raceVersion, roomSize } from '../src/race-config.ts'
 import { randomInt } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 import { roadSpeed } from '../src/ride.ts'
@@ -56,6 +57,7 @@ function snapshot(room, now) {
     course: room.course,
     host: room.players[0].data.slot,
     elapsed,
+    ends: room.ends,
     riders,
   }
 }
@@ -96,9 +98,13 @@ export function attachRaces(
     const now = performance.now()
     advance(room, now)
     const state = snapshot(room, now)
-    for (const p of room.players) if (!p.data.left) send(p.ws, { state })
+    const payload = JSON.stringify({ state })
+    for (const p of room.players)
+      if (!p.data.left && p.ws.readyState === WebSocket.OPEN && p.ws.bufferedAmount < 65536)
+        p.ws.send(payload)
   }
   wss.on('connection', (ws) => {
+    send(ws, { version: raceVersion })
     let room,
       player,
       pending = false,
@@ -158,6 +164,10 @@ export function attachRaces(
       }
       if (!m || typeof m !== 'object' || pending) return
       if (!room) {
+        if (m.version !== raceVersion) {
+          fail(ws, 'Version mismatch. Refresh the game or update your server.')
+          return ws.close(1008, 'Version mismatch')
+        }
         if (
           !['create', 'join'].includes(m.type) ||
           typeof m.name !== 'string' ||
@@ -170,6 +180,7 @@ export function attachRaces(
           return fail(ws, 'Enter a name of up to 24 characters.')
         let next
         if (m.type === 'create') {
+          if (![60, 120].includes(m.minutes)) return fail(ws, 'Invalid duration.')
           const route = await getCourse(m.course)
           if (!route) return
           if (rooms.size >= 64) return fail(ws, 'Race server is full.')
@@ -185,19 +196,21 @@ export function attachRaces(
             players: [],
             start: null,
             elapsed: 0,
-            created: performance.now(),
+            ends: Date.now() + m.minutes * 60000,
           }
           rooms.set(code, next)
         } else {
           next = rooms.get(m.code)
           if (!next) return fail(ws, 'Room not found. Check the code.')
           if (next.start !== null) return fail(ws, 'This race has already started.')
-          if (next.players.length >= 4) return fail(ws, 'This room is full.')
+          if (next.players.length >= roomSize) return fail(ws, 'This room is full.')
           if (next.players.some((p) => p.data.name === m.name.trim()))
             return fail(ws, 'This name is already in use.')
         }
         room = next
-        const slot = [0, 1, 2, 3].find((n) => room.players.every((p) => p.data.slot !== n))
+        const slot = Array.from({ length: roomSize }, (_, i) => i).find((n) =>
+          room.players.every((p) => p.data.slot !== n),
+        )
         player = {
           ws,
           kg: m.kg,
@@ -241,8 +254,13 @@ export function attachRaces(
         player.data.ready = m.ready === true
         broadcast(room)
       } else if (m.type === 'start' && room.start === null && player === room.players[0]) {
-        if (room.players.length < 2 || !room.players.every((p) => p.data.ready))
+        if (
+          m.revision !== room.revision ||
+          room.players.length < 2 ||
+          !room.players.slice(1).every((p) => p.data.ready)
+        )
           return fail(ws, 'Wait for all riders to be ready.')
+        player.data.ready = true
         room.start = now + countdown
         broadcast(room)
       } else if (
@@ -263,8 +281,7 @@ export function attachRaces(
   const tick = setInterval(() => {
     const now = performance.now()
     for (const room of rooms.values()) {
-      const expired =
-        room.start === null ? now - room.created > 1800000 : now - room.start > 43200000
+      const expired = Date.now() >= room.ends
       if (expired) {
         for (const p of room.players) p.ws.close(1001, 'Room expired')
         rooms.delete(room.code)

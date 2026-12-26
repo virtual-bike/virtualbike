@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Ride in 3D in your browser. **Ride solo** on your own routes or **race online with 2–4 riders**. Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power.
+Ride in 3D in your browser. **Ride solo** on your own routes or **race online with 2–10 riders**. Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power.
 
 ![Lake Aurora with route distance, ascent and the Start ride button](docs/lake-aurora-group.jpg)
 
@@ -10,7 +10,7 @@ Ride in 3D in your browser. **Ride solo** on your own routes or **race online wi
 
 ## Quick start
 
-Got a [multiplayer invitation](docs/wiki/Racing.md)? Open the link in your browser to join.
+**Join a race** by opening a friend's invite link. **Host a race** with [Railway's GitHub deployment](docs/wiki/Racing.md#deploy-on-railway) or [your own server](docs/wiki/Racing.md#run-a-shared-server).
 
 To run locally, use Node.js 22.18+ and a browser with WebGL 2 and hardware acceleration.
 
@@ -21,10 +21,7 @@ npm ci
 npm run dev
 ```
 
-Open [VirtualBike](http://127.0.0.1:5173/) and choose how to ride.
-
-- **Solo** — Select **Start ride**. Press **Space** to pause or resume.
-- **Multiplayer** — Select **More → Race friends**, enter the [race server address](docs/wiki/Racing.md#run-a-shared-server), then create a room or enter a code.
+Open [VirtualBike](http://127.0.0.1:5173/) and select **Start ride** for solo riding or **More → Race friends** to [join a room](docs/wiki/Racing.md#join-a-friend).
 
 ## Guides
 

@@ -49,6 +49,7 @@ export type Racer = {
 }
 export type RaceState = {
   code: string
+  ends: number
   revision: number
   course: CourseId
   host: number

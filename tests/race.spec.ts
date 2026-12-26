@@ -25,12 +25,13 @@ test('friends share a room, race on one clock and save independent results', asy
     }
     await page.click('#createRace')
     await expect(page.locator('#roomCode')).toHaveText(/^[A-Z2-9]{6}$/)
-    await page.click('#readyRace')
+    await expect(page.locator('#readyRace')).toBeHidden()
     await expect(page.locator('#startRace')).toBeDisabled()
     await friend.goto(await page.inputValue('#invite'))
     await expect(friend.locator('#joinRace')).toHaveText('加入比赛')
     await expect(friend.locator('#raceCourse')).toBeHidden()
     await expect(friend.locator('#createRace')).toBeHidden()
+    await expect(friend.locator('#joinCode')).toBeHidden()
     await friend.fill('#raceName', 'Lee <3')
     await friend.click('#joinRace')
     await expect(friend.locator('#startRace')).toBeHidden()
@@ -45,7 +46,7 @@ test('friends share a room, race on one clock and save independent results', asy
     await page.selectOption('#raceCourse', 'sprint')
     await expect(friend.locator('#roomCourse')).toContainText('250 m')
     await friend.click('#readyRace')
-    await page.click('#readyRace')
+    await expect(page.locator('#readyRace')).toBeHidden()
     await page.click('#startRace')
     await expect(friend.locator('#countdown')).toBeVisible()
     await expect(page.locator('#raceBoard')).toContainText('Lee <3', { timeout: 15000 })
@@ -64,5 +65,51 @@ test('friends share a room, race on one clock and save independent results', asy
     expect(errors).toEqual([])
   } finally {
     await friend.close()
+  }
+})
+
+test('a different server release gets no profile, even on a valid invitation', async ({ page }) => {
+  const sent: unknown[] = []
+  await page.routeWebSocket('**/race', (socket) => {
+    socket.onMessage((message) => sent.push(message))
+    socket.send(JSON.stringify({ version: '99.99.99' }))
+  })
+  await page.goto('/#race=ABCDEF')
+  await expect(page.locator('#raceHosting')).toBeHidden()
+  await page.click('#joinRace')
+  await expect(page.locator('#raceError')).toContainText('Version mismatch')
+  await expect(page.locator('#raceError')).toContainText('99.99.99')
+  expect(sent).toEqual([])
+  await page.click('#raceClose')
+  await page.click('#toggle')
+  await expect(page.locator('#toggle')).toHaveText('Pause')
+})
+
+test('the host picks a timed course before creating, and guests can paste the full invitation', async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage()
+  try {
+    await page.goto('/')
+    await page.click('#tools summary')
+    await page.click('#race')
+    await page.selectOption('#initialCourse', 'climb')
+    await page.selectOption('#raceDuration', '120')
+    await page.click('#createRace')
+    await expect(page.locator('#raceCourse')).toHaveValue('climb')
+    await expect(page.locator('#rosterTitle')).toContainText('1 / 10')
+    await guest.goto(page.url())
+    await guest.click('#tools summary')
+    await guest.click('#race')
+    await guest.click('#guestMode')
+    await guest.fill('#joinCode', await page.inputValue('#invite'))
+    await guest.fill('#raceName', 'Guest')
+    await guest.click('#joinRace')
+    await expect(guest.locator('#roomCourse')).toContainText('2 km')
+    await expect(guest.locator('#raceCourse')).toBeHidden()
+    await expect(page.locator('#rosterTitle')).toContainText('2 / 10')
+  } finally {
+    await guest.close()
   }
 })

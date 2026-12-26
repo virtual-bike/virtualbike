@@ -1,3 +1,4 @@
+import { raceVersion, roomSize } from '../src/race-config.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -49,10 +50,18 @@ async function game(t, countdown = 300) {
     }
   }
 }
-const create = { type: 'create', course: 'sprint', name: 'Kit', kg: 70, trainer: true }
-const join = (code, name = 'Lee') => ({ type: 'join', code, name, kg: 75 })
+const create = {
+  version: raceVersion,
+  minutes: 60,
+  type: 'create',
+  course: 'sprint',
+  name: 'Kit',
+  kg: 70,
+  trainer: true,
+}
+const join = (code, name = 'Lee') => ({ version: raceVersion, type: 'join', code, name, kg: 75 })
 const ready = { type: 'ready', ready: true, revision: 0 }
-const start = { type: 'start' }
+const start = { type: 'start', revision: 0 }
 const power = {
   type: 'power',
   watts: 300,
@@ -141,7 +150,7 @@ test('only the current host can change course and every rider must confirm the n
   host.send({ ...ready, revision: switched.revision })
   guest.send({ ...ready, revision: switched.revision })
   await host.state((s) => s.revision === 1 && s.riders.every((p) => p.ready))
-  host.send(start)
+  host.send({ ...start, revision: switched.revision })
   await host.state((s) => s.elapsed < 0)
   host.send({ ...change, course: 'lake' })
   assert.match((await host.wait((m) => m.error)).error, /started/)
@@ -187,6 +196,11 @@ test('the shared HTTP service exposes static assets without local integrations o
   })
   const base = 'http://127.0.0.1:' + server.address().port
   assert.equal(await (await fetch(base + '/?lang=en')).text(), '<title>Race</title>')
+  assert.deepEqual(await (await fetch(base + '/healthz')).json(), {
+    app: 'virtualbike',
+    version: raceVersion,
+    roomSize: 10,
+  })
   for (const path of [
     '/api/status',
     '/api/ble/scan',
@@ -197,4 +211,74 @@ test('the shared HTTP service exposes static assets without local integrations o
   ]) {
     assert.equal((await fetch(base + path)).status, 404)
   }
+})
+
+test('ten riders race, the eleventh is rejected and the last slot renders nine rivals', async (t) => {
+  const connect = await game(t)
+  const clients = [await connect()]
+  clients[0].send(create)
+  const { code } = await clients[0].state(() => true)
+  assert.equal(roomSize, 10)
+  for (let i = 1; i < roomSize; i++) {
+    const guest = await connect()
+    guest.send(join(code, 'Rider ' + i))
+    assert.equal((await guest.wait((m) => m.slot !== undefined)).slot, i)
+    guest.send(ready)
+    clients.push(guest)
+  }
+  const extra = await connect()
+  extra.send(join(code, 'Extra'))
+  assert.match((await extra.wait((m) => m.error)).error, /full/)
+  await clients[0].state((s) => s.riders.length === 10 && s.riders.slice(1).every((p) => p.ready))
+  clients[0].send(start)
+  await clients[9].state((s) => s.elapsed < 0)
+  clients.forEach((client, i) => client.send({ ...power, watts: 100 + i * 20 }))
+  const state = await clients[9].state((s) => s.elapsed >= 0)
+  const course = await raceCourse('sprint')
+  for (const me of state.riders) {
+    const group = new RideGroup(course)
+    group.syncRace(course, state.elapsed, me, state.riders)
+    assert.equal(group.riders.filter((p) => p.active).length, 9)
+    assert.equal(new Set(group.riders.map((p) => p.offset)).size, 9)
+    assert.ok(group.riders.every((p) => Number.isFinite(p.offset)))
+  }
+  const final = await clients[9].state((s) => s.riders.every((p) => p.finish !== null))
+  assert.equal(final.riders[0].slot, 9)
+})
+test('server announces its release and requires the exact version before create or join', async (t) => {
+  const connect = await game(t)
+  const host = await connect()
+  assert.equal((await host.wait((m) => m.version)).version, raceVersion)
+  host.send(create)
+  const { code } = await host.state(() => true)
+  for (const msg of [
+    { ...create, version: undefined },
+    { ...join(code), version: '0.1.0' },
+  ]) {
+    const visitor = await connect()
+    visitor.send(msg)
+    assert.match((await visitor.wait((m) => m.error)).error, /Version mismatch/)
+  }
+})
+
+test('one and two hour rooms expire independently, measured from creation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 })
+  const connect = await game(t)
+  const a = await connect(),
+    b = await connect()
+  a.send({ ...create, minutes: 30 })
+  assert.match((await a.wait((m) => m.error)).error, /duration/i)
+  a.send(create)
+  b.send({ ...create, minutes: 120 })
+  const first = await a.state(() => true),
+    second = await b.state(() => true)
+  assert.equal(first.ends, 3601000)
+  assert.equal(second.ends, 7201000)
+  t.mock.timers.tick(3600001)
+  await new Promise((resolve) => setTimeout(resolve, 210))
+  const guest = await connect()
+  guest.send(join(first.code))
+  assert.match((await guest.wait((m) => m.error)).error, /not found/i)
+  guest.send(join(second.code))
+  assert.equal((await guest.state(() => true)).riders.length, 2)
 })

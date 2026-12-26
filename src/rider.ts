@@ -239,6 +239,7 @@ export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string)
     phase: i * 1.34,
     pose: undefined as ReturnType<typeof rigCyclist> | undefined,
   }))
+  let build: ((rider: (typeof companions)[number]) => void) | undefined
   let animate = (phase: number, s: number) => {}
   let detail = (side: boolean) => {}
   let phase = 0.42
@@ -274,7 +275,7 @@ export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string)
           part.geometry = buffers.get(original)
         })
       }
-      for (const rider of companions) {
+      build = (rider) => {
         rider.pose = rigCyclist(
           rider.root,
           clone(personTemplate) as T.Group,
@@ -300,6 +301,7 @@ export function cyclist(load: (path: string) => Promise<GLTF>, warn: (s: string)
     companions,
     updateCompanion(i: number, dt: number, cadence: number, distance: number) {
       const rider = companions[i]
+      if (!rider.pose) build?.(rider)
       rider.phase += (dt * cadence * Math.PI) / 30
       rider.root.updateWorldMatrix(true, false)
       rider.pose?.(rider.phase, distance)

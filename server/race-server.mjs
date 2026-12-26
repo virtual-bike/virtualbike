@@ -1,3 +1,4 @@
+import { raceVersion, roomSize } from '../src/race-config.ts'
 import { createReadStream, readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, relative } from 'node:path'
@@ -27,10 +28,22 @@ export function createRaceServer(root = fileURLToPath(new URL('../dist/', import
     if (file.isFile() && types[extname(path)])
       files.set('/' + relative(root, path).replaceAll('\\', '/'), path)
   }
+  if (!files.has('/index.html')) throw Error('Missing client. Run npm run build first.')
   const server = createServer((req, res) => {
     const path = req.url.split('?')[0]
+    if (path === '/healthz' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      return res.end(
+        JSON.stringify({
+          app: 'virtualbike',
+          version: raceVersion,
+          roomSize,
+        }),
+      )
+    }
     const file = files.get(path === '/' ? '/index.html' : path)
     if (!file || !['GET', 'HEAD'].includes(req.method)) return res.writeHead(404).end()
+    if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache')
     res.setHeader('Content-Type', types[extname(file)])
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -44,9 +57,16 @@ export function createRaceServer(root = fileURLToPath(new URL('../dist/', import
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const host = process.env.HOST || '127.0.0.1'
+  // Railway provides PORT and routes public HTTPS to this process.
+  const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
   const port = Number(process.env.PORT || 8787)
-  createRaceServer().listen(port, host, () =>
-    console.log('VirtualBike • http://' + host + ':' + port),
+  const server = createRaceServer()
+  function shutdown() {
+    server.close(() => process.exit(0))
+    setTimeout(() => process.exit(0), 2000).unref()
+  }
+  process.once('SIGTERM', shutdown)
+  server.listen(port, host, () =>
+    console.log('VirtualBike ' + raceVersion + ' • http://' + host + ':' + port),
   )
 }

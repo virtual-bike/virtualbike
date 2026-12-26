@@ -1563,7 +1563,6 @@ main:not(.ready) #startHint,
   margin: 14px 0;
   cursor: pointer;
 }
-#joinCode,
 #roomCode {
   text-transform: uppercase;
   letter-spacing: 0.13em;
@@ -1582,7 +1581,8 @@ main:not(.ready) #startHint,
   display: none;
 }
 #roster {
-  margin-top: 18px;
+  max-height: min(39dvh, 340px);
+  overflow: auto;
 }
 #leaveRace {
   color: var(--mute);
@@ -1625,7 +1625,7 @@ main:not(.ready) #startHint,
   border-radius: 50%;
 }
 #roster .racer {
-  padding: 6px 0;
+  padding: 2px 0;
   border-bottom: 1px solid var(--edge);
 }
 #roster .racer span {
@@ -1645,4 +1645,83 @@ main:not(.ready) #startHint,
     gap: 5px;
     line-height: 1.7;
   }
+}
+
+#raceMode {
+  display: flex;
+  padding: 4px;
+  margin: 16px 0;
+  border-radius: 12px;
+  background: #091315;
+}
+#raceMode button {
+  flex: 1;
+  color: var(--mute);
+  height: 38px;
+  border-radius: 9px;
+}
+#raceMode [aria-pressed='true'] {
+  background: #2b3d40;
+  color: white;
+}
+#raceDevice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--mute);
+  font-size: 13px;
+  min-height: 36px;
+}
+#raceDevice button {
+  color: var(--acid);
+  font-size: 13px;
+}
+#raceOptions summary {
+  text-align: center;
+  color: var(--mute);
+  font-size: 12px;
+}
+#raceInvitation {
+  color: var(--acid);
+  font-weight: 600;
+}
+#rosterTitle {
+  color: var(--mute);
+  margin: 16px 0 4px;
+  font-size: 12px;
+}
+#roomTip:empty {
+  display: none;
+}
+#raceDialog .line {
+  margin: 6px 0;
+}
+#raceDialog #roomCourse {
+  color: white;
+  font-size: 16px;
+}
+#hostCourse {
+  margin-top: 16px;
+}
+#raceHosting .line,
+#raceProfile {
+  gap: 10px;
+  margin: 0;
+}
+#raceHosting label,
+#raceProfile label {
+  width: 25%;
+  flex: none;
+  letter-spacing: 0.7px;
+}
+#raceHosting select,
+#raceProfile input {
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0;
+}
+#raceRegion {
+  opacity: 1;
+  color: var(--mute);
 }

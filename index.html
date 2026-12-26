@@ -173,28 +173,51 @@
         <button id="raceClose" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div id="raceSetup">
-        <p id="raceSource"></p>
-        <label for="raceName">Your name</label>
-        <input id="raceName" maxlength="24" autocomplete="nickname" required />
-        <div class="field">
-          <input
-            id="joinCode"
-            aria-label="Room code"
-            placeholder="Room code"
-            maxlength="6"
-            autocomplete="off"
-          />
-          <button class="outline" id="joinRace">Join race</button>
+        <div id="raceMode">
+          <button id="hostMode" aria-pressed="true">Create room</button>
+          <button id="guestMode" aria-pressed="false">Join race</button>
+        </div>
+        <p id="raceInvitation" hidden></p>
+        <input
+          id="joinCode"
+          aria-label="Room code or invite link"
+          placeholder="Room code or invite link"
+          autocomplete="off"
+          hidden
+        />
+        <div id="raceHosting">
+          <div class="line">
+            <label for="initialCourse">Course</label
+            ><select id="initialCourse"></select>
+          </div>
+          <div class="line">
+            <label for="raceDuration">Duration</label>
+            <select id="raceDuration">
+              <option value="60">1 hour</option>
+              <option value="120">2 hours</option>
+            </select>
+          </div>
+          <div class="line"><label>Region</label><span id="raceRegion">Automatic</span></div>
+        </div>
+        <div class="line" id="raceProfile">
+          <label for="raceName">Your name</label
+          ><input id="raceName" maxlength="24" autocomplete="nickname" required />
+        </div>
+        <div id="raceDevice">
+          <span id="raceSource"></span><button id="racePair">Connect trainer</button>
         </div>
         <button class="primary" id="createRace">Create room</button>
+        <button class="primary" id="joinRace" hidden>Join race</button>
         <details class="fold" id="raceOptions">
-          <summary>Race server</summary>
+          <summary>Server &amp; privacy</summary>
+          <label for="raceServer">Race server</label>
           <input type="url" id="raceServer" aria-label="Race server" />
+          <small
+            >Riders see your name, power, cadence and input mode. The server uses your weight to
+            calculate speed.</small
+          >
+          <small id="raceVersion"></small>
         </details>
-        <small
-          >Riders see your name, power, cadence and input mode. The server uses your weight to
-          calculate speed.</small
-        >
       </div>
       <div id="raceRoom" hidden>
         <div id="hostCourse">
@@ -202,7 +225,7 @@
           <select id="raceCourse"></select>
         </div>
         <p id="roomCourse"></p>
-        <div class="line">
+        <div class="line" id="shareRace">
           <strong id="roomCode"></strong
           ><button class="outline" id="copyInvite">Copy invite link</button>
         </div>
@@ -210,10 +233,11 @@
         <small id="localInvite" hidden
           >This server is local. Use a shared server to invite friends online.</small
         >
+        <div id="rosterTitle"></div>
         <div id="roster"></div>
         <p id="roomTip"></p>
         <div class="line">
-          <button class="outline" id="readyRace"></button>
+          <button class="primary" id="readyRace"></button>
           <button class="primary" id="startRace">Start race</button>
         </div>
         <button id="leaveRace">Leave room</button>

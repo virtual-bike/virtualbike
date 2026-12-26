@@ -1453,6 +1453,10 @@ on('history', historyPanel)
 let solo: { group: RideGroup; course: Course; at: number } | undefined
 let result: Session['race']
 const race = raceClient({
+  pair: (resume) => {
+    devices()
+    modal.addEventListener('close', resume, { once: true })
+  },
   profile: () => ({ kg, trainer: trainer.connected }),
   reading: (countdown) => {
     const paused = (!countdown && !running) || document.hidden || (trainer.connected && !fresh())

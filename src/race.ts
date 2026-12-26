@@ -1,9 +1,11 @@
+import { raceVersion, roomSize } from './race-config.ts'
 import { jerseys } from './group.ts'
 import { t } from './i18n.ts'
 import { raceCourse, raceCourses, type Racer, type RaceState } from './race-course.ts'
 import type { Course } from './world.ts'
 
 type Hooks = {
+  pair: (resume: () => void) => void
   profile: () => { kg: number; trainer: boolean }
   reading: (countdown: boolean) => { watts: number; rpm: number; paused: boolean }
   prepare: (course: Course) => void
@@ -39,15 +41,16 @@ function validState(s: RaceState) {
     Object.hasOwn(raceCourses, s.course) &&
     Number.isSafeInteger(s.revision) &&
     s.revision >= 0 &&
+    Number.isSafeInteger(s.ends) &&
     /^[A-Z2-9]{6}$/.test(s.code) &&
     (s.elapsed === null || bounded(s.elapsed + 10, 43211)) &&
     Array.isArray(s.riders) &&
-    s.riders.length <= 4 &&
+    s.riders.length <= roomSize &&
     new Set(s.riders.map((p) => p.slot)).size === s.riders.length &&
     s.riders.every(
       (p) =>
         Number.isInteger(p.slot) &&
-        bounded(p.slot, 3) &&
+        bounded(p.slot, roomSize - 1) &&
         typeof p.name === 'string' &&
         p.name.length <= 24 &&
         bounded(p.distance, 100000) &&
@@ -116,26 +119,65 @@ export function raceClient(hooks: Hooks) {
     if (reason && dialog.open) error.textContent = t(reason)
     else dialog.close()
   }
+  const duration = el<HTMLSelectElement>('raceDuration')
+  const selection = el<HTMLSelectElement>('initialCourse')
+  for (const [id, title] of Object.entries(raceCourses)) selection.add(new Option(title, id))
+  function mode(join: boolean, invited = false) {
+    el('raceMode').hidden = invited
+    el('raceInvitation').hidden = !invited
+    el('raceInvitation').textContent = t('Room {0}', code.value)
+    for (const [id, active] of [
+      ['guestMode', join],
+      ['hostMode', !join],
+    ] as const)
+      button(id).setAttribute('aria-pressed', String(active))
+    code.hidden = !join || invited
+    button('createRace').hidden = join
+    button('joinRace').hidden = !join
+    error.textContent = ''
+    el('raceHosting').hidden = join
+  }
+  function device() {
+    const paired = hooks.profile().trainer
+    el('raceSource').textContent = t(paired ? 'Trainer paired' : 'Simulator')
+    button('racePair').hidden = paired
+  }
   function open() {
-    name.value = localStorage.getItem('raceName') || ''
+    name.value =
+      localStorage.getItem('raceName') || t('Rider {0}', Math.floor(Math.random() * 900 + 100))
     const invited = new URLSearchParams(location.hash.slice(1)).get('race')
     code.value = invited || ''
-    button('createRace').hidden = !!invited
-    button('joinRace').className = invited ? 'primary' : 'outline'
     server.value =
       (invited
         ? location.origin
         : localStorage.getItem('raceServer') || import.meta.env.VITE_RACE_SERVER) || location.origin
-    el<HTMLDetailsElement>('raceOptions').open = server.value !== location.origin
-    el('raceSource').textContent = hooks.profile().trainer
-      ? t('Trainer paired')
-      : t('Simulator · Pair a trainer before joining to use real power.')
-    error.textContent = ''
+    el<HTMLDetailsElement>('raceOptions').open = false
+    el('raceVersion').textContent = 'VirtualBike v' + raceVersion
+    device()
+    mode(!!invited, !!invited)
     dialog.showModal()
-    name.focus()
+    if (invited) name.select()
+  }
+  button('hostMode').onclick = () => mode(false)
+  button('guestMode').onclick = () => {
+    mode(true)
+    code.focus()
+  }
+  button('racePair').onclick = () => {
+    dialog.close()
+    hooks.pair(() => {
+      device()
+      dialog.showModal()
+    })
   }
   function standings(s: RaceState, me: Racer, lobby: boolean) {
-    const rows = s.riders.map((p, i) => {
+    const rank = s.riders.indexOf(me)
+    const firstNearby = Math.max(1, Math.min(rank - 1, s.riders.length - 3))
+    const rows = s.riders.flatMap((p, i) => {
+      // Always show the leader and the riders immediately around me.
+      if (!lobby && s.riders.length > 4 && i !== 0 && (i < firstNearby || i >= firstNearby + 3))
+        return []
+
       const row = document.createElement('div')
       row.className = 'racer' + (p === me ? ' mine' : '')
       const dot = document.createElement('i')
@@ -147,7 +189,7 @@ export function raceClient(hooks: Hooks) {
         status.textContent = [
           p.slot === s.host ? t('Host') : '',
           t(p.trainer ? 'Trainer' : 'Simulator'),
-          t(p.ready ? 'Ready' : 'Waiting'),
+          p.slot === s.host ? '' : t(p.ready ? 'Ready' : 'Waiting'),
         ]
           .filter(Boolean)
           .join(' · ')
@@ -169,7 +211,14 @@ export function raceClient(hooks: Hooks) {
       return row
     })
     const target = lobby ? el('roster') : board
-    target.replaceChildren(...rows)
+    if (!lobby && s.ends - Date.now() < 300000) {
+      const end = document.createElement('small')
+      end.textContent = t(
+        'Room closes in {0}',
+        hooks.time(Math.max(0, (s.ends - Date.now()) / 1000)),
+      )
+      target.replaceChildren(...rows, end)
+    } else target.replaceChildren(...rows)
   }
   function render(s: RaceState) {
     state = s
@@ -188,27 +237,39 @@ export function raceClient(hooks: Hooks) {
       el('roomCourse').textContent = raceCourses[s.course]
       if (!changing) course.value = s.course
       course.disabled = changing
+      el('shareRace').hidden = slot !== s.host
+      el('rosterTitle').textContent =
+        t('{0} / {1} riders', s.riders.length, roomSize) +
+        ' · ' +
+        t(
+          'Until {0}',
+          new Date(s.ends).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        )
       el('roomCode').textContent = s.code
       invite.value = server.value + '/#race=' + s.code
-      el('localInvite').hidden = !local(new URL(server.value))
+      el('localInvite').hidden = slot !== s.host || !local(new URL(server.value))
       standings(s, me, true)
       ready.disabled = changing || !route
       ready.textContent = t(me.ready ? 'Cancel ready' : 'Ready')
       start.hidden = slot !== s.host
-      start.disabled = changing || s.riders.length < 2 || !s.riders.every((p) => p.ready)
-      el('roomTip').textContent = t(
+      ready.hidden = !start.hidden
+      start.disabled =
+        changing ||
+        !route ||
+        s.riders.length < 2 ||
+        !s.riders.every((p) => p.slot === slot || p.ready)
+      el('roomTip').textContent =
         changing || !route
-          ? 'Loading course…'
-          : s.riders.length < 2
-            ? 'Invite up to three friends.'
-            : !me.ready
-              ? 'Ready when you are.'
-              : start.hidden
-                ? 'Waiting for the host.'
-                : start.disabled
-                  ? 'Wait for all riders to be ready.'
-                  : 'Everyone is ready.',
-      )
+          ? t('Loading course…')
+          : start.hidden
+            ? me.ready
+              ? t('Waiting for the host.')
+              : ''
+            : s.riders.length < 2
+              ? t('Share the link to invite friends.')
+              : start.disabled
+                ? t('Wait for all riders to be ready.')
+                : ''
       return
     }
     if (!route || !me.ready || !consent) return close('Could not load the race course.')
@@ -239,6 +300,19 @@ export function raceClient(hooks: Hooks) {
       name.focus()
       return
     }
+    if (join && /^https?:/i.test(code.value.trim())) {
+      try {
+        const link = new URL(code.value.trim())
+        const key = new URLSearchParams(link.hash.slice(1)).get('race')
+        if (!key || !/^[A-Z2-9]{6}$/i.test(key)) throw Error()
+        link.hash = ''
+        server.value = serverURL(link.href).origin
+        code.value = key
+      } catch {
+        error.textContent = t('Invalid invite link.')
+        return
+      }
+    }
     const key = code.value.trim().toUpperCase()
     if (join && !/^[A-Z2-9]{6}$/.test(key)) {
       error.textContent = t('Enter a six-character room code.')
@@ -263,22 +337,45 @@ export function raceClient(hooks: Hooks) {
       clearTimeout(timeout)
       timeout = window.setTimeout(() => close('Lost connection to the race.'), ms)
     }
-    watch(45000)
+    const mismatch = (version: string) =>
+      close(
+        t(
+          'Version mismatch. You have v{0}, server v{1}. Refresh or update the older copy.',
+          raceVersion,
+          version,
+        ),
+      )
+    let verified = false
+    watch(15000)
     ws.onopen = () => {
-      if (socket === ws)
-        send({
-          ...(join ? { type: 'join', code: key } : { type: 'create', course: 'sprint' }),
-          name: name.value.trim(),
-          ...profile,
-        })
+      if (socket === ws) {
+        clearTimeout(timeout)
+        timeout = window.setTimeout(() => mismatch('?'), 5000)
+      }
     }
-    ws.onclose = () => {
-      if (socket === ws) close('Lost connection to the race.')
+    ws.onclose = (event) => {
+      if (socket === ws)
+        close(event.reason === 'Room expired' ? 'Room expired.' : 'Lost connection to the race.')
     }
     ws.onmessage = async (event) => {
       if (socket !== ws) return
       try {
         const msg = JSON.parse(event.data)
+        if (!verified) {
+          if (msg.version !== raceVersion)
+            return mismatch(typeof msg.version === 'string' ? msg.version : '?')
+          verified = true
+          watch(45000)
+          send({
+            ...(join
+              ? { type: 'join', code: key }
+              : { type: 'create', course: selection.value, minutes: Number(duration.value) }),
+            version: raceVersion,
+            name: name.value.trim(),
+            ...profile,
+          })
+          return
+        }
         if (msg.error) {
           if (typeof msg.error !== 'string') throw Error()
           if (!state) return close(msg.error)
@@ -286,14 +383,14 @@ export function raceClient(hooks: Hooks) {
           render(state)
           error.textContent = t(msg.error)
         } else if (msg.slot !== undefined) {
-          if (slot !== -1 || !Number.isInteger(msg.slot) || msg.slot < 0 || msg.slot > 3)
+          if (slot !== -1 || !Number.isInteger(msg.slot) || msg.slot < 0 || msg.slot >= roomSize)
             throw Error()
           error.textContent = ''
           slot = msg.slot
           invite.hidden = true
           button('copyInvite').textContent = t('Copy invite link')
           localStorage.setItem('raceName', name.value.trim())
-          localStorage.setItem('raceServer', url.origin)
+          if (!join) localStorage.setItem('raceServer', url.origin)
           interval = window.setInterval(power, 200)
         } else if (msg.state) {
           const s: RaceState = msg.state
@@ -353,7 +450,10 @@ export function raceClient(hooks: Hooks) {
     consent = !mine()?.ready
     send({ type: 'ready', ready: consent, revision: state?.revision })
   }
-  start.onclick = () => send({ type: 'start' })
+  start.onclick = () => {
+    consent = true
+    send({ type: 'start', revision: state?.revision })
+  }
   button('leaveRace').onclick = button('raceClose').onclick = () => close()
   dialog.oncancel = (e) => {
     e.preventDefault()

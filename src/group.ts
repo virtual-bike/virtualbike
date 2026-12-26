@@ -2,7 +2,17 @@ import type { Racer } from './race-course.ts'
 import { roadSpeed, type Activity } from './ride.ts'
 import { sample, clamp, type Course } from './world.ts'
 
-export const jerseys = ['#20d8bd', '#ffbb25', '#bb84ff', '#c8ff41', '#42caff']
+export const jerseys = [
+  '#20d8bd',
+  '#ffbb25',
+  '#bb84ff',
+  '#c8ff41',
+  '#42caff',
+  '#ff7399',
+  '#ff8641',
+  '#6795ff',
+  '#fbf5d7',
+]
 export const paceIndex = 3,
   replayIndex = 4
 
@@ -71,6 +81,7 @@ export class RideGroup {
     this.time = 0
     this.player = this.previousPlayer = at
     this.tickDuration = 0
+    this.riders.length = starts.length
     for (const r of this.riders) {
       r.distance = at + starts[r.index]
       r.rpm = r.speed = 0
@@ -137,13 +148,21 @@ export class RideGroup {
     this.time = seconds
     this.previousPlayer = this.player
     this.player = me.distance
+    // Solo rides only allocate the five traffic, pacer and replay slots.
+    const count = Math.max(...riders.map((p) => p.slot))
+    while (this.riders.length < count)
+      this.riders.push({ ...this.riders[0], index: this.riders.length, active: false })
     // Keep jerseys and riding lines stable when two riders swap places.
     for (const p of riders) {
       if (p.slot === me.slot) continue
       const r = this.riders[p.slot < me.slot ? p.slot : p.slot - 1]
       r.previous = r.active ? r.distance : p.distance
       r.distance = p.distance
-      const offset = [0.035, -0.16, -0.35][r.index] * ridingWidth(course, p.distance)
+      const width = ridingWidth(course, p.distance)
+      const offset =
+        (count <= 4
+          ? [0.035, -0.16, -0.35, 0.4]
+          : [0.03, -0.16, -0.35, 0.415, -0.065, 0.125, -0.255, 0.32, -0.445])[r.index] * width
       r.previousOffset = r.active ? r.offset : offset
       r.offset = offset
       r.active = !p.left && p.finish === null
