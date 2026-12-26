@@ -15,7 +15,7 @@ Got a [multiplayer invitation](docs/wiki/Racing.md)? Open the link in your brows
 To run locally, use Node.js 22.18+ and a browser with WebGL 2 and hardware acceleration.
 
 ```sh
-git clone https://github.com/yzh119/virtualbike.git
+git clone https://github.com/virtual-bike/virtualbike.git
 cd virtualbike
 npm ci
 npm run dev

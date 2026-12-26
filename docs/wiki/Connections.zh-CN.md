@@ -14,7 +14,7 @@
 
 ## Strava
 
-在 [My API Application](https://www.strava.com/settings/api) 创建应用。本地安装时，Website 可填写[项目地址](https://github.com/yzh119/virtualbike)，Authorization Callback Domain 填写 `localhost`。Strava [允许使用两个回环主机名](https://developers.strava.com/docs/authentication/)。请始终通过同一个地址打开 VirtualBike，便于浏览器找到之前的活动。
+在 [My API Application](https://www.strava.com/settings/api) 创建应用。本地安装时，Website 可填写[项目地址](https://github.com/virtual-bike/virtualbike)，Authorization Callback Domain 填写 `localhost`。Strava [允许使用两个回环主机名](https://developers.strava.com/docs/authentication/)。请始终通过同一个地址打开 VirtualBike，便于浏览器找到之前的活动。
 
 将 `STRAVA_CLIENT_ID` 和 `STRAVA_CLIENT_SECRET` 写入项目或主目录下的 `.env.local`。
 

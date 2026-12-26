@@ -14,7 +14,7 @@ For personal use, configure `RWGPS_API_KEY` and `RWGPS_AUTH_TOKEN` from [API cli
 
 ## Strava
 
-Create an app under [My API Application](https://www.strava.com/settings/api). For a local installation use the [project page](https://github.com/yzh119/virtualbike) as the website and `localhost` as the authorization callback domain. Strava [allows both loopback hosts](https://developers.strava.com/docs/authentication/). Open VirtualBike using the same host each time so the browser can find your previous activities.
+Create an app under [My API Application](https://www.strava.com/settings/api). For a local installation use the [project page](https://github.com/virtual-bike/virtualbike) as the website and `localhost` as the authorization callback domain. Strava [allows both loopback hosts](https://developers.strava.com/docs/authentication/). Open VirtualBike using the same host each time so the browser can find your previous activities.
 
 Save `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` in the project or home `.env.local`.
 

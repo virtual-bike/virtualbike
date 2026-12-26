@@ -15,7 +15,7 @@
 在本机运行需要 Node.js 22.18 或更高版本，以及支持 WebGL 2 并开启硬件加速的浏览器。
 
 ```sh
-git clone https://github.com/yzh119/virtualbike.git
+git clone https://github.com/virtual-bike/virtualbike.git
 cd virtualbike
 npm ci
 npm run dev
