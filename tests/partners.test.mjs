@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { laneOffset, RideGroup, replayAt, paceIndex, replayIndex } from '../src/group.ts'
+import {
+  ridingWidth,
+  laneOffset,
+  RideGroup,
+  replayAt,
+  paceIndex,
+  replayIndex,
+} from '../src/group.ts'
 import { Ride, encodeFit } from '../src/ride.ts'
 import { alpine, geo } from '../src/world.ts'
 import { fromStrava, importFile, activityFromReadings } from '../src/activities.ts'
@@ -125,5 +132,63 @@ test('a full group has separated passing lines beside the player on both roads a
       assert.ok(Math.abs(x) < width / 2 - 0.25)
       if (i) assert.ok(x - offsets[i - 1] > 0.48)
     })
+  }
+})
+
+test('a pass keeps the outside rider steady and turns the bikes along their paths', () => {
+  for (const watts of [180, 300, 480]) {
+    const c = alpine(),
+      ride = new Ride(c),
+      group = new RideGroup(c)
+    group.configure(3, 205, c, 0, 0)
+    const outside = group.riders[0].offset
+    let turned = false,
+      leaned = false
+    for (let i = 0; i < 1200; i++) {
+      ride.tick(0.05, watts, 84, 75)
+      group.advance(c, ride.time, ride.distance, 75)
+      assert.equal(group.riders[0].offset, outside)
+      for (const r of group.riders) {
+        if (!r.active) continue
+        const dx = r.offset - r.previousOffset
+        assert.ok(Math.abs(dx) <= 0.55 * 0.05 + 1e-6)
+        assert.ok(Math.abs(r.steering) <= Math.atan(0.13) + 1e-6)
+        assert.ok(Math.abs(r.lean) < 0.08)
+        if (Math.abs(dx) > 0.001) {
+          assert.equal(Math.sign(r.steering), Math.sign(dx))
+          turned = true
+        }
+        if (Math.abs(r.lean) > 0.003) leaned = true
+        if (Math.abs(r.distance - ride.distance) < 1.75) assert.ok(Math.abs(r.offset - 1.24) > 0.65)
+        // When a distant rider is recycled, no rendered frame crosses the player.
+        assert.ok(Math.abs(r.distance - r.previous) < 2)
+      }
+    }
+    assert.ok(turned && leaned)
+    const paused = structuredClone(group.riders)
+    group.advance(c, ride.time, ride.distance, 75)
+    assert.deepEqual(group.riders, paused)
+  }
+})
+
+test('lines taper before a narrow path and open gradually after leaving it', () => {
+  const course = alpine()
+  for (const p of course.points) if (p.s >= 100 && p.s <= 160) p.width = 3.4
+  assert.ok(ridingWidth(course, 80) < ridingWidth(course, 20))
+  assert.ok(ridingWidth(course, 180) < ridingWidth(course, 230))
+  for (let s = 0; s < 230; s++) {
+    assert.ok(Math.abs(ridingWidth(course, s) - ridingWidth(course, s + 1)) < 0.071)
+  }
+  const group = new RideGroup(course)
+  const ride = new Ride(course)
+  group.configure(3, 205, course, 0, 0)
+  while (ride.distance < 230) {
+    ride.tick(0.05, 350, 85, 75)
+    group.advance(course, ride.time, ride.distance, 75)
+    for (const r of group.riders) {
+      if (!r.active) continue
+      assert.ok(Math.abs(r.offset - r.previousOffset) <= 0.55 * 0.05 + 0.00001)
+      if (r.distance >= 100 && r.distance < 160) assert.ok(Math.abs(r.offset) <= 1.38)
+    }
   }
 })

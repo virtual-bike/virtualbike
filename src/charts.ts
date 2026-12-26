@@ -124,7 +124,7 @@ export function map(
     // cyclists. Offset crowded markers to keep them legible on the map.
     const x = (q.x - p.x) * scale,
       z = (q.z - p.z) * scale
-    const offset = Math.hypot(x, z) < 28 ? (r.lane > 0 ? 31 : -31) : 0
+    const offset = Math.hypot(x, z) < 28 ? (r.offset > 0 ? 31 : -31) : 0
     ctx.arc(x + offset * Math.cos(a), z + offset * Math.sin(a), 9, 0, 2 * Math.PI)
     ctx.fillStyle = jerseys[r.index]
     ctx.fill()

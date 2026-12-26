@@ -11,7 +11,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { selectGroundCover } from './planting.ts'
 import { nearTrees } from './trees.ts'
-import { laneOffset, type RideGroup } from './group.ts'
+import { ridingWidth, type RideGroup } from './group.ts'
 import { cyclist } from './rider.ts'
 import { sample, direction, clamp, type Course, type Tile } from './world.ts'
 
@@ -211,11 +211,11 @@ export function createScene(
   }
   let idleTime = 0
   let groupTime = 0
-  function update(s: number, dt: number, rpm: number, group?: RideGroup) {
-    const riderDt = group ? clamp(group.time - groupTime, 0, 0.25) : 0
-    groupTime = group?.time ?? 0
-    if (riderDt && !rpm && s === lastDistance) dirty = true
-    if (!dirty && s === lastDistance && !rpm) {
+  function update(s: number, dt: number, rpm: number, group?: RideGroup, blend = 1) {
+    const renderTime = group ? group.time - group.tickDuration * (1 - blend) : 0
+    const riderDt = clamp(renderTime - groupTime, 0, 0.25)
+    groupTime = renderTime
+    if (!dirty && s === lastDistance && !rpm && !riderDt) {
       if (!weather.active) return
       idleTime += dt
       if (idleTime < 1 / 20 - 0.001) return
@@ -275,7 +275,7 @@ export function createScene(
       ahead = direction(course, s + 2, 12)
     const diff = ahead - heading
     heading += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-dt * 6))
-    const right = Math.min(p.width * 0.225, 1.24)
+    const right = Math.min(ridingWidth(course, s) * 0.225, 1.24)
     bike.root.position
       .copy(base)
       .add(new T.Vector3(Math.cos(a) * right, 0.002, Math.sin(a) * right))
@@ -289,18 +289,21 @@ export function createScene(
     bike.update(dt, rpm, s, mode === 3)
     for (const [i, r] of bike.companions.entries()) {
       const other = group?.riders[i]
-      const gap = (other?.distance ?? 0) - s
-      r.root.visible = !!other?.active && gap >= -3.5 && gap < 85
-      if (!other || !r.root.visible) continue
-      const q = sample(course, other.distance)
+      r.root.visible = false
+      if (!other?.active) continue
+      const distance = T.MathUtils.lerp(other.previous, other.distance, blend)
+      const gap = distance - s
+      if (gap < -12 || gap > 85) continue
+      r.root.visible = true
+      const q = sample(course, distance)
       const yaw = direction(course, q.s, 3)
       const turn = direction(course, q.s + 2, 10) - yaw
-      const lateral = laneOffset(other, q.width, gap, group!.riders)
-      r.root.position.copy(section(course, other.distance).pos(lateral, 0.002))
+      const lateral = T.MathUtils.lerp(other.previousOffset, other.offset, blend)
+      r.root.position.copy(section(course, distance).pos(lateral, 0.002))
       r.root.rotation.set(
         Math.atan(q.grade / 100),
-        -yaw,
-        -clamp(Math.sin(turn) * 0.5, -0.23, 0.23),
+        -yaw - other.steering,
+        -clamp(Math.sin(turn) * 0.5 + other.lean, -0.25, 0.25),
         'YXZ',
       )
       bike.updateCompanion(i, riderDt, other.rpm, q.s)

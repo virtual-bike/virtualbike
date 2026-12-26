@@ -293,6 +293,7 @@ function toggle() {
     hud()
   }
   lastTick = performance.now()
+  group.tickDuration = 0
   running = true
   buttons()
 }
@@ -979,7 +980,12 @@ function frame(now: number) {
   const dt = clamp((now - last) / 1000, 0, 0.3)
   last = now
   if (running) scene.adapt(dt)
-  scene.update(position(), dt, running ? rpm() : 0, group)
+  // Interpolate the whole pack on the same clock between physics ticks.
+  // The trainer, HUD and activity log continue to use measured ride distance.
+  const blend =
+    running && group.tickDuration ? clamp((now - lastTick) / (group.tickDuration * 1000), 0, 1) : 1
+  const s = group.previousPlayer + (position() - group.previousPlayer) * blend
+  scene.update(s, dt, running ? rpm() : 0, group, blend)
 }
 requestAnimationFrame(frame)
 setInterval(() => {

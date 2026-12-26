@@ -28,7 +28,14 @@ export type Companion = {
   distance: number
   speed: number
   rpm: number
-  lane: number
+  // Positions and lateral motion in metres, seconds and radians.
+  previous: number
+  offset: number
+  previousOffset: number
+  drift: number
+  lean: number
+  steering: number
+  holdUntil: number
   active: boolean
 }
 // The fast rider starts a few metres behind the start line. Negative
@@ -40,18 +47,29 @@ export class RideGroup {
     distance,
     speed: 0,
     rpm: 0,
-    lane: [0.27, 0.11, -0.12, 0.2, -0.24][index],
+    previous: distance,
+    offset: 0,
+    previousOffset: 0,
+    drift: 0,
+    lean: 0,
+    steering: 0,
+    holdUntil: 0,
     active: false,
   }))
   count = 3
   pace = 0
   replay?: Activity
   time = 0
+  player = 0
+  previousPlayer = 0
+  tickDuration = 0
   constructor(course: Course) {
     this.reset(course)
   }
   reset(course: Course, at = 0) {
     this.time = 0
+    this.player = this.previousPlayer = at
+    this.tickDuration = 0
     for (const r of this.riders) {
       r.distance = at + starts[r.index]
       r.rpm = r.speed = 0
@@ -61,6 +79,18 @@ export class RideGroup {
           (r.index === paceIndex && this.pace > 0) ||
           (r.index === replayIndex && !!this.replay && at === 0))
     }
+    for (const r of this.riders) this.place(course, r)
+  }
+  private place(course: Course, r: Companion) {
+    r.previous = r.distance
+    r.holdUntil = this.time
+    r.lean = r.steering = r.drift = 0
+    r.previousOffset = r.offset = laneOffset(
+      r,
+      ridingWidth(course, r.distance),
+      r.distance - this.player,
+      this.riders,
+    )
   }
   configure(
     count: number,
@@ -72,12 +102,15 @@ export class RideGroup {
   ) {
     this.count = count
     this.pace = pace
+    this.player = this.previousPlayer = at
+    this.tickDuration = 0
     for (const r of this.riders) {
       if (r.index === replayIndex) continue
       const enabled = r.index < count || (r.index === paceIndex && pace > 0)
       if (enabled && (!r.active || regroup)) {
         r.distance = at + starts[r.index]
         r.speed = speed
+        this.place(course, r)
       }
       r.active = enabled && r.distance < course.length
     }
@@ -85,6 +118,7 @@ export class RideGroup {
   setReplay(activity: Activity | undefined, course: Course, time: number) {
     this.replay = activity
     this.updateReplay(course, time)
+    this.place(course, this.riders[replayIndex])
   }
   updateReplay(course: Course, time: number) {
     const r = this.riders[replayIndex]
@@ -98,10 +132,19 @@ export class RideGroup {
     r.active = !point.finished && r.distance < course.length
   }
   advance(course: Course, time: number, player: number, kg: number) {
+    if (time <= this.time) return
+    this.previousPlayer = this.player
+    this.tickDuration = time - this.time
+    const playerSpeed = (player - this.player) / this.tickDuration
+    for (const r of this.riders) {
+      r.previous = r.distance
+      r.previousOffset = r.offset
+    }
     // Use the ride clock so pauses and slow render frames cannot create drift.
     while (this.time < time) {
       const dt = Math.min(0.05, time - this.time)
       this.time += dt
+      this.player += playerSpeed * dt
       for (const r of this.riders) {
         const i = r.index
         if (!r.active || i === replayIndex) continue
@@ -118,27 +161,107 @@ export class RideGroup {
             : clamp(58 + 0.1 * watts + Math.sin(this.time * 0.39 + i) * 4, 55, 105)
         // Reuse distant traffic out of sight. The pacer never teleports.
         if (!pacer) {
-          if (r.distance < player - 17) r.distance = player + 90 + 9 * i
-          if (r.distance > player + 136 && player > 35) r.distance = player - 12 - i
-          if (r.distance > player + 136 && player <= 35) r.distance = player + 92 + i * 9
+          const gap = r.distance - this.player
+          if (gap < -20 || gap > 136) {
+            r.distance = this.player + (gap > 136 && this.player > 35 ? -15 - i : 90 + 9 * i)
+            this.place(course, r)
+          }
         }
         if (r.distance >= course.length) r.active = false
       }
+      const ghost = this.riders[replayIndex]
+      const before = ghost.distance
+      this.updateReplay(course, this.time)
+      ghost.speed = (ghost.distance - before) / dt
+      for (const r of this.riders) {
+        if (r.active) steer(course, r, this.riders, this.player, playerSpeed, this.time, dt)
+      }
     }
-    this.updateReplay(course, time)
+    this.player = player
   }
 }
 
-// Each rider has a separate passing line. Move towards it before coming
-// alongside, then ease back into the normal riding position.
-const passing = [0.395, -0.09, -0.235, 0.055, -0.38]
-export function laneOffset(r: Companion, width: number, gap: number, riders: Companion[]) {
-  let clearance = Math.abs(gap)
-  for (const other of riders) {
-    if (other.active && other !== r)
-      clearance = Math.min(clearance, Math.abs(other.distance - r.distance))
+// A road may change width in discrete steps. Taper the riding lines on
+// both approaches, never extending beyond the narrower edge. Keep road
+// geometry, distance, grade and the recorded activity untouched.
+const widths = new WeakMap<Course, Float32Array>()
+const taper = 0.07 // metres of usable width per metre along the road
+export function ridingWidth(course: Course, s: number) {
+  const p = course.points
+  let w = widths.get(course)
+  if (!w) {
+    w = Float32Array.from(p, (point) => Math.min(6.2, point.width))
+    for (let i = 1; i < p.length; i++)
+      w[i] = Math.min(w[i], w[i - 1] + taper * (p[i].s - p[i - 1].s))
+    for (let i = p.length - 2; i >= 0; i--)
+      w[i] = Math.min(w[i], w[i + 1] + taper * (p[i + 1].s - p[i].s))
+    widths.set(course, w)
   }
-  const t = clamp((8 - clearance) / 5, 0, 1)
-  const blend = t * t * (3 - 2 * t)
-  return Math.min(width, 6.2) * (r.lane + (passing[r.index] - r.lane) * blend)
+  let a = 0,
+    b = p.length - 1
+  while (b - a > 1) {
+    const m = (a + b) >> 1
+    if (p[m].s <= s) a = m
+    else b = m
+  }
+  return w[a] + (w[b] - w[a]) * clamp((s - p[a].s) / (p[b].s - p[a].s), 0, 1)
+}
+
+// The slow rider holds the outside line. A rider only needs to make room for
+// the neighbouring line to their right. Passing a whole group should be one
+// continuous manoeuvre, without a sideways twitch between each pair of bikes.
+const cruise = [0.395, 0.035, -0.08, 0.17, -0.235]
+const passing = [0.395, -0.09, -0.235, 0.055, -0.38]
+const neighbour = [-1, paceIndex, 1, -1, 2]
+
+function clearance(r: Companion, gap: number, riders: Companion[], playerSpeed: number) {
+  const other = riders[neighbour[r.index]]
+  if (other && !other.active) return Infinity
+  const delta = other ? other.distance - r.distance : -gap
+  const closing = Math.sign(delta) * (r.speed - (other?.speed ?? playerSpeed))
+  return Math.abs(delta) - clamp(closing, 0, 15) * 3
+}
+
+export function laneOffset(
+  r: Companion,
+  width: number,
+  gap: number,
+  riders: Companion[],
+  playerSpeed = 0,
+  held = false,
+) {
+  const d = held ? 0 : clearance(r, gap, riders, playerSpeed)
+  // On a narrow path hold a stable line even between passes.
+  const t = clamp(Math.max((11 - d) / 6, (5.5 - width) / 2.1), 0, 1)
+  const lane = cruise[r.index] + (passing[r.index] - cruise[r.index]) * t * t * (3 - 2 * t)
+  return Math.min(2.15, Math.min(width, 6.2) * lane)
+}
+
+function steer(
+  course: Course,
+  r: Companion,
+  riders: Companion[],
+  player: number,
+  playerSpeed: number,
+  time: number,
+  dt: number,
+) {
+  const gap = r.distance - player
+  if (clearance(r, gap, riders, playerSpeed) < 5) r.holdUntil = time + 1.3
+  // Start tucking in before a path narrows. Do not chase each individual
+  // width sample at road/trail transitions.
+  const localWidth = sample(course, r.distance).width
+  const width = ridingWidth(course, r.distance + r.speed)
+  const target = laneOffset(r, width, gap, riders, playerSpeed, time < r.holdUntil)
+  // Critically damped steering with a speed-dependent heading limit.
+  const limit = Math.min(0.55, r.speed * 0.13)
+  const acceleration = clamp(4 * (target - r.offset) - 4 * r.drift, -0.72, 0.72)
+  const velocity = clamp(r.drift + dt * acceleration, -limit, limit)
+  const edge = Math.max(0, localWidth * 0.5 - 0.32)
+  r.offset = clamp(r.offset + velocity * dt, -edge, edge)
+  const moving = clamp(r.speed / 1.5, 0, 1)
+  const lean = Math.atan((velocity - r.drift) / (dt * 9.81)) * moving
+  r.lean += (lean - r.lean) * (1 - Math.exp(-dt * 8))
+  r.steering = Math.atan2(velocity, Math.max(r.speed, 0.5))
+  r.drift = velocity
 }
