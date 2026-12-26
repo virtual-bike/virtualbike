@@ -2,7 +2,7 @@
 
 Ride a GPX track, a Ride with GPS route, or a community-built world in a browser. The local prototype includes a power simulator, Bluetooth FTMS trainer support, four camera views, adjustable weather, a route map, an elevation profile, local ride history, and FIT export.
 
-![Lake Aurora in VirtualBike](docs/ride.png)
+![Three cyclists riding along Lake Aurora beneath sunlit peaks](docs/lake-aurora-group.jpg)
 
 ## Run locally
 
@@ -101,7 +101,7 @@ If Linux drops the connection seconds after pairing, check `journalctl -k --sinc
 
 **Optional slope control** appears only when the trainer reports support for FTMS indoor bike simulation. It requires explicit opt-in after pairing. The prototype sends at most one grade adjustment per second, limited to one percentage point per update and a range of −6% to +8%. The physics engine still uses the road's actual grade. Pausing requests a return to flat and a stop. A broken Bluetooth link cannot guarantee a reset. Stop pedaling and check the trainer if resistance behaves unexpectedly. Hardware compatibility is still being tested.
 
-![Side camera showing the animated rider and bicycle](docs/side.png)
+![Chase view of the group climbing toward a bend, with the 205 W pacer seven meters ahead](docs/lake-aurora-chase.jpg)
 
 ## Ride a different route
 
