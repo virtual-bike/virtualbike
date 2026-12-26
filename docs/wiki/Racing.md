@@ -43,7 +43,7 @@ If someone leaves during the countdown, everyone returns to the lobby. If the ho
 2. Open [Railway → New Project](https://railway.com/new), choose **GitHub Repo**, select your fork and click **Deploy Now**. Use the repository root. No trainer or Strava credentials are needed.
 3. In the service's **Settings → Networking**, select **Generate Domain**. Open the HTTPS address and [host a race](#host-a-race). Send friends the invitation from that site.
 
-[Railway's GitHub guide](https://docs.railway.com/quick-start) covers repository access. [railway.json](../../railway.json) selects Railpack, runs `npm run build` and `npm start`, and checks `/healthz`. Keep a single replica because rooms live in memory. Restarting or redeploying clears them.
+[Railway's GitHub guide](https://docs.railway.com/quick-start) covers repository access. The [template configuration](../../.railway/railway.ts) selects Railpack, runs `npm run build` and `npm start`, and checks `/healthz`. Keep a single replica because rooms live in memory. Restarting or redeploying clears them.
 
 **Room expiry closes the race.** The Railway service remains deployed. [Serverless sleep](https://docs.railway.com/deployments/serverless) is enabled for inactivity. Check your Railway dashboard and remove the service if you only wanted one session.
 

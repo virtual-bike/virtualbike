@@ -43,9 +43,9 @@
 2. 打开 [Railway 新建项目](https://railway.com/new)，选择 **GitHub Repo**，选中刚才复刻的仓库，点击 **Deploy Now**。保留仓库根目录，无需填写骑行台或 Strava 凭据。
 3. 在服务的 **Settings → Networking** 中点击 **Generate Domain**。打开生成的 HTTPS 网址，[创建房间](#创建房间)并分享邀请链接。
 
-仓库授权步骤见 [Railway 官方指南](https://docs.railway.com/quick-start)。[railway.json](../../railway.json) 指定 Railpack 构建，执行 `npm run build` 和 `npm start`，并通过 `/healthz` 检查服务。房间数据保存在内存中，请保留一个服务副本。重启或重新部署会清空房间。
+仓库授权步骤见 [Railway 官方指南](https://docs.railway.com/quick-start)。[模板配置](../../.railway/railway.ts) 指定 Railpack 构建，执行 `npm run build` 和 `npm start`，并通过 `/healthz` 检查服务。房间数据保存在内存中，请保留一个服务副本。重启或重新部署会清空房间。
 
-**房间到期时比赛结束，Railway 服务仍保留。** 配置已开启[空闲休眠](https://docs.railway.com/deployments/serverless)。如果只想玩一场，赛后请到 Railway 控制台确认并移除不再需要的服务。
+**房间到期时比赛结束，Railway 服务仍保留。** 模板已开启[空闲休眠](https://docs.railway.com/deployments/serverless)。如果只想玩一场，赛后请到 Railway 控制台确认并移除不再需要的服务。
 
 ## 自己部署
 
