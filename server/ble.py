@@ -12,6 +12,7 @@ def uuid(short):
 
 
 FTMS = uuid("1826")
+POWER = uuid("2a63")
 BIKE = uuid("2ad2")
 CONTROL = uuid("2ad9")
 FEATURE = uuid("2acc")
@@ -22,7 +23,7 @@ def emit(**fields):
 
 
 async def scan():
-    results = await BleakScanner.discover(timeout=5, return_adv=True)
+    results = await BleakScanner.discover(timeout=8, return_adv=True)
     devices = []
     for device, ad in results.values():
         name = ad.local_name or device.name or ""
@@ -31,24 +32,67 @@ async def scan():
     emit(devices=devices)
 
 
+LINK_LOST = ("Linux lost the Bluetooth link to the trainer. Wake it and scan again. "
+             "If this repeats, check the adapter for a controller reset (hci0 timeout).")
+
+
+async def subscribe(client, lost):
+    """Start telemetry before probing the optional FTMS control point."""
+    has = client.services.get_characteristic
+    power = False
+    if has(POWER):
+        try:
+            await client.start_notify(POWER, lambda _, data: emit(cps=list(data)))
+            power = True
+        except Exception:
+            if not has(BIKE):
+                raise
+    if not power:
+        if not has(BIKE):
+            raise RuntimeError("Missing cycling data")
+        await client.start_notify(BIKE, lambda _, data: emit(data=list(data)))
+
+    # Leave time for the initial BLE connection parameter update. With some
+    # Intel controllers, probing FTMS immediately races a BlueZ link reset.
+    try:
+        await asyncio.wait_for(lost.wait(), timeout=3)
+        return None
+    except TimeoutError:
+        pass
+
+    control = False
+    warning = ""
+    if has(CONTROL) and has(FEATURE):
+        try:
+            features = await client.read_gatt_char(FEATURE)
+            if len(features) < 8:
+                raise ValueError("Truncated FTMS features")
+            if int.from_bytes(features[4:8], "little") & (1 << 13):
+                await client.start_notify(CONTROL, lambda _, data: emit(reply=list(data)))
+                control = True
+        except Exception as exc:
+            warning = f"FTMS capability check failed ({type(exc).__name__}). Slope control unavailable."
+
+    # Keep CPS as a fallback for trainers that omit watts in Indoor Bike Data.
+    if power and has(BIKE) and client.is_connected:
+        with contextlib.suppress(Exception):
+            await client.start_notify(BIKE, lambda _, data: emit(data=list(data)))
+    if lost.is_set() or not client.is_connected:
+        return None
+    emit(ready=True, control=control, warning=warning)
+    return control
+
+
 async def ride(address):
     reader = asyncio.StreamReader()
     loop = asyncio.get_running_loop()
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     lost = asyncio.Event()
     async with BleakClient(address, disconnected_callback=lambda _: lost.set(), timeout=16) as client:
-        if not client.services.get_characteristic(BIKE):
-            emit(error="No FTMS Indoor Bike Data. Check trainer firmware and disconnect other apps.")
+        control = await subscribe(client, lost)
+        if control is None:
+            emit(error=LINK_LOST)
             return
-        await client.start_notify(BIKE, lambda _, data: emit(data=list(data)))
-        control = False
-        if client.services.get_characteristic(CONTROL):
-            with contextlib.suppress(Exception):
-                features = await client.read_gatt_char(FEATURE)
-                if int.from_bytes(features[4:8], "little") & (1 << 13):
-                    await client.start_notify(CONTROL, lambda _, data: emit(reply=list(data)))
-                    control = True
-        emit(ready=True, control=control)
         requested = False
         try:
             while not lost.is_set():
@@ -65,6 +109,8 @@ async def ride(address):
                 if control and (slope or cmd in (b"\0", b"\x07", b"\x08\x01")):
                     requested = cmd != b"\x08\x01"
                     await client.write_gatt_char(CONTROL, cmd, response=True)
+            if lost.is_set():
+                emit(error=LINK_LOST)
         finally:
             if requested and client.is_connected:
                 with contextlib.suppress(Exception):

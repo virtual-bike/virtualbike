@@ -123,10 +123,11 @@ let course: Course = alpine(),
   zoom = 1,
   kg = Number(localStorage.getItem('kg')) || 75
 let controlBusy = false
-const trainer = new Trainer(() => {
+const trainer = new Trainer((reason) => {
   pause()
   status()
-  error('Trainer disconnected. Ride paused. Reconnect to resume.')
+  if (modal.open && ($('live') || $('detach'))) devices()
+  error((reason || 'Trainer disconnected.') + (ride.id ? ' Ride paused. Reconnect to resume.' : ''))
 })
 const rpm = () =>
   trainer.connected
@@ -323,15 +324,20 @@ function routes() {
 on('routes', routes)
 on('routeName', routes)
 
+function telemetry() {
+  if (!trainer.last) return 'Waiting for the first power reading…'
+  if (!fresh()) return 'Power signal stalled. Pedal or reconnect.'
+  return Math.round(trainer.power) + ' W · ' + Math.round(trainer.cadence) + ' rpm'
+}
 function devices() {
   if (!trainer.connected) {
     panel(
       'Connect trainer',
-      `<p>Wake up your KICKR and close any other apps controlling it. Choose your Bluetooth FTMS trainer in the browser dialog.</p>
+      `<p>Wake up your KICKR and close any other apps controlling it. On Linux, scan via the local Bluetooth service.</p>
  <button class="primary" id="pair">Choose trainer</button>
  <button class="outline" id="linux">Scan via Linux Bluetooth</button>
  <p id="scan"></p>
- <small>Pairing reads power and cadence only. Slope control is optional. Use desktop Chrome with Web Bluetooth enabled.</small>`,
+ <small>Pairing reads power and cadence only. Slope control is optional. The Linux option also works without Web Bluetooth.</small>`,
     )
     if (!navigator.bluetooth) {
       $('pair').hidden = true
@@ -362,7 +368,15 @@ function devices() {
             if (running) pause()
             panel('Connecting', '<p>Connecting to ' + escape(d.name) + '…</p>')
             const active = popup
-            await trainer.localConnect(d.id, d.name)
+            try {
+              await trainer.localConnect(d.id, d.name)
+            } catch (e) {
+              if (modal.open && popup === active) {
+                devices()
+                error(e)
+              }
+              return
+            }
             if (!modal.open || popup !== active) {
               trainer.disconnect()
               return
@@ -390,8 +404,8 @@ function devices() {
   }
   panel(
     'Trainer',
-    `<p>${escape(trainer.device?.name || trainer.localName || 'Bluetooth FTMS')} · <span id="live"></span></p>
- <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : 'This trainer is connected in read-only mode.'}</p>
+    `<p>${escape(trainer.device?.name || trainer.localName || 'Bluetooth FTMS')} · <span id="live">${telemetry()}</span></p>
+ <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(trainer.warning || 'Power and cadence only. No FTMS slope control was reported.')}</p>
  ${trainer.cp ? '<button class="primary" id="sim">' + (trainer.active ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
  <button class="outline" id="detach">Disconnect</button>`,
   )
@@ -598,8 +612,7 @@ function frame(now: number) {
 requestAnimationFrame(frame)
 setInterval(() => {
   if (running || trainer.connected) hud()
-  if ($('live'))
-    text('live', fresh() ? trainer.power + ' W · ' + trainer.cadence + ' rpm' : 'Waiting for power')
+  if ($('live')) text('live', telemetry())
 }, 200)
 setInterval(async () => {
   if (!trainer.active || !running || !fresh()) return

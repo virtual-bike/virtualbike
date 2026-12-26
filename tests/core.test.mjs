@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { alpine, geo, manifest, pathOK, sample } from '../src/world.ts'
 import { Ride, encodeFit, crc } from '../src/ride.ts'
-import { Trainer, simulation, decodeBike } from '../src/trainer.ts'
+import { Trainer, CyclingPower, simulation, decodeBike } from '../src/trainer.ts'
 const read = (name) => JSON.parse(fs.readFileSync('examples/worlds/ridge/' + name + '.json'))
 const world = () => manifest(read('world'), read('roads'), async () => new Uint8Array())
 test('routes share a summit, support reverse traversal and retain physical distances', () => {
@@ -185,4 +185,58 @@ test('an offline archive loads the same roads and embedded GLB', async () => {
   const c = w.routes[0].load()
   assert.equal(c.gain, 8)
   assert.equal((await c.source('pines.glb')).length, 11500)
+})
+
+test('Cycling Power packets decode optional fields, idle values and both crank rollovers', () => {
+  const cps = new CyclingPower()
+  const data = new DataView(new ArrayBuffer(16))
+  data.setUint16(0, 0x34, true) // torque, wheel, cranks
+  data.setUint16(12, 65535, true)
+  data.setUint16(14, 65000, true)
+  assert.deepEqual(cps.read(data, 100), { power: 0, cadence: undefined })
+  data.setInt16(2, 218, true)
+  data.setUint16(12, 1, true)
+  data.setUint16(14, 1000, true)
+  assert.deepEqual(cps.read(data, 1600), { power: 218, cadence: 80 })
+  assert.equal(cps.read(data, 2600).cadence, undefined)
+  assert.equal(cps.read(data, 4700).cadence, 0)
+})
+
+test('Linux power-only notifications keep zero watts live and preserve link errors', async () => {
+  const original = globalThis.fetch
+  let source
+  let reason
+  const t = new Trainer((message) => {
+    reason = message
+  })
+  try {
+    globalThis.fetch = async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            source = controller
+            controller.enqueue(
+              new TextEncoder().encode(
+                '{"id":"test"}\n{"cps":[0,0,0,0]}\n{"ready":true,"control":false,"warning":"Probe failed"}\n',
+              ),
+            )
+          },
+        }),
+      )
+    await t.localConnect('test', 'Test KICKR')
+    assert.equal(t.power, 0)
+    assert.ok(t.last > 0)
+    assert.equal(t.warning, 'Probe failed')
+    source.enqueue(new TextEncoder().encode('{"data":[68,0]}\n{"cps":[0,0,210,0]}\n'))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(t.power, 210)
+    source.enqueue(new TextEncoder().encode('{"error":"Adapter reset"}\n'))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(reason, 'Adapter reset')
+    assert.equal(t.connected, false)
+    assert.equal(t.last, 0)
+  } finally {
+    t.disconnect()
+    globalThis.fetch = original
+  }
 })

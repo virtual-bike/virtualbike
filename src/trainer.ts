@@ -16,6 +16,30 @@ export function decodeBike(d: DataView) {
   if (flags & 64) power = d.getInt16(i, true)
   return { cadence, power }
 }
+// Cycling Power Measurement (0x2A63). Both crank counters roll over at 16 bits.
+export class CyclingPower {
+  private last?: { turns: number; tick: number; seen: number }
+  read(d: DataView, now: number) {
+    const flags = d.getUint16(0, true)
+    const power = d.getInt16(2, true)
+    let cadence: number | undefined
+    const i = 4 + (flags & 1 ? 1 : 0) + (flags & 4 ? 2 : 0) + (flags & 16 ? 6 : 0)
+    if (flags & 32 && d.byteLength >= i + 4) {
+      const turns = d.getUint16(i, true),
+        tick = d.getUint16(i + 2, true)
+      const prev = this.last
+      if (!prev || turns !== prev.turns) {
+        this.last = { turns, tick, seen: now }
+        if (prev && now - prev.seen < 64000) {
+          const dt = (tick - prev.tick) & 0xffff
+          if (dt) cadence = (((turns - prev.turns) & 0xffff) * 60 * 1024) / dt
+        }
+      } else if (now - prev.seen >= 3000) cadence = 0
+    }
+    return { power, cadence }
+  }
+}
+
 export function simulation(percent: number) {
   const cmd = new Uint8Array([0x11, 0, 0, 0, 0, 40, 51])
   new DataView(cmd.buffer).setInt16(3, Math.round(clamp(percent, -6, 8) * 100), true)
@@ -26,6 +50,9 @@ export class Trainer {
   cp?: Pick<BluetoothRemoteGATTCharacteristic, 'writeValueWithResponse'>
   private local?: AbortController
   localName = ''
+  warning = ''
+  private cps = new CyclingPower()
+  private ftmsCadenceAt = -Infinity
   active = false
   power = 0
   cadence = 0
@@ -33,20 +60,30 @@ export class Trainer {
   grade = 0
   busy = false
   private reply?: (v?: DataView) => void
-  lost: () => void
-  constructor(lost: () => void) {
+  lost: (reason?: string) => void
+  constructor(lost: (reason?: string) => void) {
     this.lost = lost
   }
   get connected() {
     return !!this.localName || !!this.device?.gatt?.connected
   }
-  private read(packet: DataView) {
-    const { power, cadence } = decodeBike(packet)
+  private read(packet: DataView, cps = false) {
+    const now = performance.now()
+    let power, cadence
+    try {
+      ;({ power, cadence } = cps ? this.cps.read(packet, now) : decodeBike(packet))
+    } catch (e) {
+      if (e instanceof RangeError) return
+      throw e
+    }
     if (power != null && power >= -500 && power <= 4000) {
       this.power = Math.max(0, power)
-      this.last = performance.now()
+      this.last = now
     }
-    if (cadence != null && cadence < 260) this.cadence = cadence
+    if (cadence != null && cadence < 260) {
+      if (!cps) this.ftmsCadenceAt = now
+      if (!cps || now - this.ftmsCadenceAt > 2500) this.cadence = cadence
+    }
   }
   async localConnect(id: string, name: string) {
     const controller = new AbortController()
@@ -57,7 +94,10 @@ export class Trainer {
       signal: controller.signal,
       headers,
     })
-    if (!response.ok || !response.body) throw Error('Trainer unavailable. Try scanning again.')
+    if (!response.ok || !response.body) {
+      this.clear()
+      throw Error('Trainer unavailable. Try scanning again.')
+    }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
     let session = '',
       buffer = '',
@@ -78,7 +118,7 @@ export class Trainer {
       try {
         while (true) {
           const { done, value } = await reader.read()
-          if (done) throw Error('Bluetooth stream closed.')
+          if (done) throw Error('The local Bluetooth service closed the connection. Scan again.')
           buffer += value
           const messages = buffer.split('\n')
           buffer = messages.pop()!
@@ -86,11 +126,13 @@ export class Trainer {
             const msg = JSON.parse(line)
             if (msg.id) session = msg.id
             if (msg.error) throw Error(msg.error)
+            if (msg.cps) this.read(new DataView(Uint8Array.from(msg.cps).buffer), true)
             if (msg.data) this.read(new DataView(Uint8Array.from(msg.data).buffer))
             if (msg.reply) this.reply?.(new DataView(Uint8Array.from(msg.reply).buffer))
             if (msg.ready) {
               paired = true
               this.localName = name
+              this.warning = msg.warning || ''
               if (msg.control) this.cp = { writeValueWithResponse: send }
             }
           }
@@ -102,14 +144,19 @@ export class Trainer {
         throw e
       }
     }
-    await consume()
+    try {
+      await consume()
+    } catch (err) {
+      if (this.local === controller) this.clear()
+      throw err
+    }
     const loop = async () => {
       try {
         while (!controller.signal.aborted) await consume()
-      } catch {
+      } catch (err) {
         if (this.local === controller) {
           this.clear()
-          this.lost()
+          this.lost(err instanceof Error ? err.message : undefined)
         }
       } finally {
         clearInterval(heartbeat)
@@ -220,6 +267,9 @@ export class Trainer {
     this.local?.abort()
     this.local = undefined
     this.localName = ''
+    this.warning = ''
+    this.cps = new CyclingPower()
+    this.ftmsCadenceAt = -Infinity
     this.active = false
     this.cp = undefined
     this.device = undefined
