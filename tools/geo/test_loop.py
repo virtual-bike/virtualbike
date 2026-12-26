@@ -5,17 +5,9 @@ import unittest
 
 import numpy as np
 import shapely as shp
-from build import SIZE, WIDTH, road_names
-from loop import (
-    bridge_spans,
-    close_lap,
-    corridor,
-    dem_window,
-    local,
-    repair_profile,
-    road_network,
-)
+from geometry import SIZE, WIDTH, bridge_spans, close_lap, road_names, road_network
 from osm import cached_extract, height
+from seattle import corridor, dem_window, local, repair_profile
 from sources import Sources
 
 
@@ -72,7 +64,7 @@ class LakeLoop(unittest.TestCase):
         samples[-1, 1:] = samples[0, 1:]
         path = shp.LineString([(120, 0), (400, 0)])
         original = samples.copy()
-        network = road_network(samples, [("Burke-Gilman Trail", path)])
+        network = road_network(samples, [path], loop=True)
         np.testing.assert_array_equal(samples, original)
         widths = []
         stitched = []
@@ -94,7 +86,7 @@ class LakeLoop(unittest.TestCase):
         self.assertEqual(max(widths), WIDTH)
         self.assertLess(np.max(abs(np.diff(widths))), 0.5)
         np.testing.assert_allclose(np.vstack(stitched), original)
-        self.assertEqual(len(road_network(samples, [])["edges"]), 1)
+        self.assertEqual(len(road_network(samples, [], loop=True)["edges"]), 1)
         self.assertEqual(
             road_names(samples, [("68th Avenue NE", path)])[0]["name"], "68th Avenue NE"
         )

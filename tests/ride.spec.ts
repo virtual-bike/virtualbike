@@ -19,10 +19,12 @@ test('ride, pause, export FIT, recover history and switch worlds', async ({ page
   await expect(page.locator('#ride0')).toContainText('Lake Aurora')
   await click('close')
   await click('routes')
+  await click('imported')
   await click('ridge')
   await click('r1')
   await expect(page.locator('#routeName')).toContainText('观景台')
   await click('routes')
+  await click('procedural')
   await page.locator('#file').setInputFiles({
     name: 'loop.gpx',
     mimeType: 'application/gpx+xml',
@@ -126,6 +128,7 @@ test('preview a geographic world without moving the ride or changing its start',
   )
   await page.goto('/')
   await page.locator('#routes').click()
+  await page.click('#imported')
   const tile = page.waitForResponse('**/terrain/test.json')
   await page.getByText('Local world').click()
   await tile

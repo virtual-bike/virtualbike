@@ -1012,3 +1012,121 @@ dialog:has(#photos) {
     display: none;
   }
 }
+#language {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  min-width: 42px;
+  height: 32px;
+  color: var(--mute);
+  font-size: 13px;
+}
+#language:hover {
+  color: var(--acid);
+  border-color: currentColor;
+}
+:lang(zh-CN) .stats label,
+:lang(zh-CN) .mode {
+  letter-spacing: normal;
+}
+@media (max-width: 500px) {
+  .actions {
+    gap: 8px;
+  }
+  nav {
+    left: 41%;
+  }
+}
+@media (max-width: 380px) {
+  .brand {
+    display: none;
+  }
+  nav {
+    position: static;
+    transform: none;
+  }
+}
+#panel .route-source {
+  margin: 16px 0 0;
+}
+.route-source label {
+  margin: 0;
+}
+#panel #myRoutes {
+  flex: none;
+  color: var(--acid);
+  font-size: 13px;
+}
+.private-routes {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 8px;
+  cursor: pointer;
+}
+.private-routes input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.scenery-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #091415;
+  padding: 4px;
+  border-radius: 12px;
+}
+.mini:has(#tileCredit:not([hidden])) .zoom {
+  bottom: 46px;
+}
+.scenery-options button {
+  transition: transform 0.16s;
+  padding: 10px 3px;
+  font-size: clamp(11px, 3vw, 13px);
+  font-weight: 650;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--mute);
+}
+.scenery-options button[aria-pressed='true'] {
+  background: var(--acid);
+  color: #16211d;
+}
+#panel #modeInfo {
+  display: block;
+  line-height: 1.55;
+  margin: 12px 0 16px;
+}
+#reuseTrack,
+#open {
+  width: 100%;
+  margin: 14px 0;
+}
+#sceneryMode {
+  display: block;
+  color: var(--acid);
+  font-size: 10px;
+  font-weight: 650;
+  margin-bottom: 4px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#tileCredit {
+  margin: 3px 8px 0;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--mute);
+}
+#tileCredit a {
+  color: inherit;
+}
+@media (max-width: 700px) {
+  main:has(#tileCredit:not([hidden])) .views {
+    top: 168px;
+  }
+  #sceneryMode {
+    font-size: 9px;
+    letter-spacing: 0;
+    max-width: 34vw;
+  }
+}

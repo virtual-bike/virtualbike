@@ -24,6 +24,7 @@ async function check(course) {
   const features = { trees: 0, buildings: 0, streets: 0, water: 0 }
   for (const tile of env.tiles) {
     const raw = parseTerrain(JSON.parse(await course.source(tile.path)))
+    if (env.mappedWater && !raw.cover) throw Error('Missing land cover in ' + tile.path)
     const t = gradeTerrain(raw, nearest, env)
     for (const key of Object.keys(features)) features[key] += t[key].length
     size ??= (t.cols - 1) * t.step

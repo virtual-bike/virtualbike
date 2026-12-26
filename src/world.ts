@@ -21,6 +21,8 @@ export type Course = {
   source?: Source
   theme?: string
   environment?: Environment
+  origin?: [number, number]
+  scenerySeed?: number
 }
 export type Choice = { name: string; routes: { name: string; load: () => Course }[] }
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
@@ -160,10 +162,10 @@ export function geo(name: string, raw: (number | null)[][], region: string) {
       heights[i - 1] + list[i].run * 0.28,
     )
   for (let i = list.length - 1; i >= 0; i--) list[i].p[1] = heights[i]
-  return course(name.slice(0, 100), region, list)
+  return { ...course(name.slice(0, 100), region, list), origin: [lon, lat] as [number, number] }
 }
 
-export function parseGPX(xml: string, name: string) {
+export function parseGPX(xml: string, name: string, region = 'GPX import') {
   check(!/<!DOCTYPE/i.test(xml), 'XML document types are unsupported.')
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   check(!doc.querySelector('parsererror'), 'Invalid GPX file.')
@@ -176,7 +178,11 @@ export function parseGPX(xml: string, name: string) {
       e ? Number(e) : null,
     ]
   })
-  return geo(doc.querySelector('trk > name, rte > name')?.textContent || name, points, 'GPX import')
+  return geo(
+    doc.querySelector('trk > name, rte > name, metadata > name')?.textContent || name,
+    points,
+    region,
+  )
 }
 export function pathOK(path: string) {
   return (

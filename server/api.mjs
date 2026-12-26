@@ -64,14 +64,25 @@ export function localApi(port = 5173) {
           q.get('state') !== state.nonce ||
           state.origin !== origin
         )
-          return fail('Invalid or expired Strava authorization.')
+          return fail(
+            state?.chinese
+              ? 'Strava 授权无效或已过期。'
+              : 'Invalid or expired Strava authorization.',
+          )
         const request = state
         state = null
         const scopes = q.get('scope')?.split(',') || []
         const read = scopes.includes('activity:read') || scopes.includes('activity:read_all')
         const write = scopes.includes('activity:write')
-        if (!q.get('code') || !(request.upload ? write : read))
-          return fail('Permission was declined. Return to VirtualBike to retry.')
+        const privateRoutes = scopes.includes('read_all')
+        const routes = privateRoutes || scopes.includes('read')
+        const granted = { sync: read, upload: write, routes, privateRoutes }
+        if (!q.get('code') || !granted[request.mode])
+          return fail(
+            request.chinese
+              ? '未获得授权，请返回 VirtualBike 重试。'
+              : 'Permission was declined. Return to VirtualBike to retry.',
+          )
         const data = await exchange({
           grant_type: 'authorization_code',
           code: q.get('code'),
@@ -80,14 +91,16 @@ export function localApi(port = 5173) {
         listed.clear()
         pending.clear()
         refresh = null
-        account = { ...data, read, write }
+        account = { ...data, read, write, routes, privateRoutes }
         res.writeHead(200, {
           'Cache-Control': 'no-store',
-          'Content-Type': 'text/html',
+          'Content-Type': 'text/html; charset=utf-8',
           'Referrer-Policy': 'no-referrer',
         })
         return res.end(
-          '<p>Strava connected. You can close this tab.</p><script>window.close()</script>',
+          request.chinese
+            ? '<p lang="zh-CN">Strava 已连接。可以关闭此标签页。</p><script>window.close()</script>'
+            : '<p>Strava connected. You can close this tab.</p><script>window.close()</script>',
         )
       }
       if (
@@ -134,15 +147,27 @@ export function localApi(port = 5173) {
           connected: !!account,
           canRead: !!account?.read,
           canUpload: !!account?.write,
+          canRoutes: !!account?.routes,
+          canPrivateRoutes: !!account?.privateRoutes,
         })
       if (!id || !secret)
         return fail('Set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET in .env.local and restart.')
       if (path === '/api/strava/connect') {
-        const upload = q.get('mode') === 'upload'
+        const mode = q.get('mode') ?? 'sync'
+        if (!['sync', 'upload', 'routes', 'privateRoutes'].includes(mode))
+          return fail('Invalid Strava authorization mode.')
         const scopes = []
-        if (!upload || account?.read) scopes.push('activity:read')
-        if (upload || account?.write) scopes.push('activity:write')
-        state = { upload, nonce: randomUUID(), expires: Date.now() + 600000, origin }
+        if (mode === 'routes' || mode === 'privateRoutes' || account?.routes) scopes.push('read')
+        if (mode === 'privateRoutes' || account?.privateRoutes) scopes.push('read_all')
+        if (mode === 'sync' || account?.read) scopes.push('activity:read')
+        if (mode === 'upload' || account?.write) scopes.push('activity:write')
+        state = {
+          mode,
+          chinese: q.get('lang') === 'zh-CN',
+          nonce: randomUUID(),
+          expires: Date.now() + 600000,
+          origin,
+        }
         return send(200, {
           url:
             strava +
@@ -175,6 +200,61 @@ export function localApi(port = 5173) {
         if (account !== session) return fail('Strava session changed.', 401)
       }
       const headers = { Authorization: 'Bearer ' + session.access_token }
+      if (path === '/api/strava/route' || path === '/api/strava/routes') {
+        if (!session.routes) return fail('Authorize Strava routes first.', 403)
+        const list = path.endsWith('/routes')
+        const route = q.get('id')
+        const page = q.get('page') ?? '1'
+        if (list && (!Number.isSafeInteger(session.athlete?.id) || !/^[1-9]\d{0,3}$/.test(page)))
+          return fail('Strava route list unavailable. Reconnect Strava.')
+        if (!list && !/^[1-9]\d{0,18}$/.test(route)) return fail('Enter a Strava route URL or ID.')
+        const resource = list
+          ? '/athletes/' + session.athlete.id + '/routes?per_page=30&page=' + page
+          : '/routes/' + route + '/export_gpx'
+        const r = await fetch(strava + '/api/v3' + resource, {
+          headers,
+          signal: AbortSignal.timeout(25000),
+          redirect: 'error',
+        })
+        if (account !== session) return fail('Strava session changed.', 401)
+        if (r.status === 429) return fail('Strava request limit reached. Try again later.', 429)
+        if (r.status === 401) {
+          session.routes = session.privateRoutes = false
+          return fail('Reconnect Strava to grant route access.', 401)
+        }
+        if (!r.ok || !r.body)
+          return fail('Strava route unavailable. Check the route ID and access permissions.', 502)
+        const parts = []
+        let size = 0
+        for await (const chunk of r.body) {
+          size += chunk.length
+          if (size > 20_000_000) return fail('Strava route data exceeds 20 MB.')
+          parts.push(chunk)
+        }
+        if (account !== session) return fail('Strava session changed.', 401)
+        const body = Buffer.concat(parts).toString('utf8')
+        if (!list) return send(200, { gpx: body })
+        // Strava route IDs exceed JavaScript's safe integer range. Preserve
+        // the original decimal digits even when id_str is absent.
+        const data = JSON.parse(body, (key, value, context) =>
+          key === 'id' && typeof value === 'number' ? context.source : value,
+        )
+        const routes = []
+        for (const item of data) {
+          const id = item.id_str || item.id
+          if (
+            !/^[1-9]\d{0,18}$/.test(id) ||
+            (item.private && !(session.privateRoutes && q.get('private') === '1'))
+          )
+            continue
+          routes.push({
+            id,
+            name: String(item.name || 'Strava ' + id).slice(0, 100),
+            distance: Number.isFinite(item.distance) ? item.distance : 0,
+          })
+        }
+        return send(200, { routes, more: data.length === 30 })
+      }
       if (path === '/api/strava/rides' || path === '/api/strava/streams') {
         if (!session.read) return fail('Authorize activity reading in Strava.', 403)
         const list = path.endsWith('/rides')

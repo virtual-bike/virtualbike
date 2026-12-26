@@ -1,4 +1,5 @@
 import styles from './tv.css?inline'
+import { bindLabels, language, t } from './i18n.ts'
 
 type Readout = {
   status: string
@@ -47,6 +48,8 @@ export function tvDisplay(
         <div>Distance<div><b data-stat="distance"></b> km</div></div>
         <div class="tv-progress"></div>
       </div>`
+    const refresh = bindLabels(view)
+    let locale = ''
     const style = doc.createElement('style')
     style.textContent = styles
     view.append(style)
@@ -64,9 +67,19 @@ export function tvDisplay(
     }
     function update() {
       if (win.closed) return close()
+      if (locale !== language) {
+        locale = language
+        if (separate) {
+          doc.documentElement.lang = language
+          doc.title = t('VirtualBike TV')
+        }
+        refresh()
+        fullscreenChanged()
+      }
       const values = read()
       stats.forEach((el) => {
-        const value = values[el.dataset.stat as keyof Readout]
+        const value =
+          el.dataset.stat === 'status' ? t(values.status) : values[el.dataset.stat as keyof Readout]
         if (el.textContent !== value) el.textContent = String(value)
       })
       progress.style.transform = 'scaleX(' + values.progress + ')'
@@ -77,7 +90,7 @@ export function tvDisplay(
             : values.status === 'Paused'
               ? 'Resume'
               : 'Start ride'
-        if (ride.textContent !== label) ride.textContent = label
+        if (ride.textContent !== t(label)) ride.textContent = t(label)
         view.classList.toggle('tv-stopped', values.status !== 'Riding')
       }
     }
@@ -102,7 +115,7 @@ export function tvDisplay(
       timer = window.setTimeout(() => view.classList.add('tv-idle'), 3200)
     }
     function fullscreenChanged() {
-      full.textContent = doc.fullscreenElement ? 'Windowed' : 'Fullscreen'
+      full.textContent = t(doc.fullscreenElement ? 'Windowed' : 'Fullscreen')
     }
     async function fullscreen() {
       try {
@@ -127,7 +140,6 @@ export function tvDisplay(
     doc.addEventListener('keydown', reveal, options)
     window.addEventListener('pagehide', close, options)
     if (separate) {
-      doc.title = 'VirtualBike TV'
       doc.body.style.cssText = 'margin:0;background:#0b1416'
       win.addEventListener('pagehide', close, options)
       // Only the rendered scene crosses windows. Leave the trainer, dialogs and history on the Mac.

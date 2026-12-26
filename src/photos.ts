@@ -1,4 +1,5 @@
 import { zipSync } from 'fflate'
+import { bindLabels } from './i18n.ts'
 
 export type View = 'side' | 'wide' | 'chase' | 'current'
 export type RidePhoto = { image: Blob; time: number; distance: number; view: View }
@@ -91,6 +92,7 @@ export function gallery(
     <div class="line"><button class="outline" id="jpg">Save JPEG</button>
     <button class="outline" id="zip" ${photos.length === 1 ? 'hidden' : ''}>Save all (ZIP)</button></div>
     <small>Photos stay in this browser. To add them on Strava, open the activity and choose Edit → Media.</small>`
+  bindLabels(el)
   let index = 0,
     url = ''
   const image = el.querySelector('img')!

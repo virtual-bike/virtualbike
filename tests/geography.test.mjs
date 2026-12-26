@@ -114,3 +114,13 @@ test('bridge spans keep lower terrain below the road and reject reversed or over
     assert.throws(() => parseEnvironment({ ...environment, bridges }))
   }
 })
+
+test('offline land cover is a bounded grid and mapped water is opt-in', () => {
+  const mapped = parseEnvironment({ ...environment, mappedWater: true })
+  assert.equal(mapped.mappedWater, true)
+  assert.throws(() => parseEnvironment({ ...environment, mappedWater: 1 }))
+  const t = parseTerrain({ ...terrain, cover: [0, 4, 8, 10] })
+  assert.deepEqual(t.cover, new Uint8Array([0, 4, 8, 10]))
+  for (const cover of [[1], [0, 4, 11, 9], [0, -1, 0, 0], [0.5, 0, 1, 2]])
+    assert.throws(() => parseTerrain({ ...terrain, cover }))
+})

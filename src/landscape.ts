@@ -571,7 +571,8 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
     rocks = new Outcrops(),
     grove = createGrove(),
     fence = new Balustrade()
-  const rng = random(start + 6818)
+  const seed = c.scenerySeed ?? 0
+  const rng = random(start + 6818 + seed)
   const land = (d: number, s: number) =>
     d < 0
       ? -Math.max(0, -d - 2) * 0.81
@@ -644,7 +645,7 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
       }
       // Sample the whole hillside. Nearby seeds share a habitat, but have
       // different ages and crown widths. Shoreline gaps preserve lake views.
-      const woods = random(Math.imul(Math.floor(s), 79639) + side * 257193)
+      const woods = random(Math.imul(Math.floor(s), 79639) + side * 257193 + seed)
       const count = side === 1 ? 3 + (woods() < 0.42 ? 1 : 0) : 1
       for (let j = 0; j < count; j++) {
         const d = side === 1 ? 3.65 + woods() * 44 : 3.6 + woods() * 4.8

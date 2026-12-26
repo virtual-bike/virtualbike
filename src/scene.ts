@@ -1,3 +1,4 @@
+import { liveTerrain } from './atlas.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { horizon, scenery, section } from './landscape.ts'
@@ -158,9 +159,16 @@ export function createScene(
       o.castShadow = d < 85 && detail.get(o)!
     })
   }
+  let atlas: ReturnType<typeof liveTerrain> | undefined
+  let partial = false
   let mapRevision = 0
   function reset(c: Course) {
     const index = c.environment ? roadIndex(c) : undefined
+    const next = c.origin && c.environment ? liveTerrain(c) : undefined
+    atlas?.stop()
+    atlas = next
+    partial = false
+    mapRevision++
     nearest = index
     visibleTiles = c.tiles.concat(c.environment?.tiles ?? [])
     warned = false
@@ -170,7 +178,10 @@ export function createScene(
       coast = waterfront()
       scene.add(coast.sky, coast.water)
     }
-    if (coast) coast.sky.visible = coast.water.visible = !!c.environment
+    if (coast) {
+      coast.sky.visible = !!c.environment
+      coast.water.visible = !!c.environment && !c.environment.mappedWater
+    }
     scene.fog = c.environment ? new T.FogExp2(0xbdd1d6, 0.0042) : new T.FogExp2(0xe4d8bb, 0.0049)
     chunk.forEach(dispose)
     chunk.clear()
@@ -187,10 +198,20 @@ export function createScene(
     try {
       let obj: T.Group
       if (tile.path.endsWith('.json')) {
-        const bytes = await c.source!(tile.path)
+        const raw = atlas
+          ? await atlas.load(tile)
+          : parseTerrain(JSON.parse(new TextDecoder().decode(await c.source!(tile.path))))
         if (c !== course || !tiles.has(tile)) return
-        const raw = parseTerrain(JSON.parse(new TextDecoder().decode(bytes)))
-        obj = buildTerrain(raw, nearest!, c.environment!)
+        if ('missing' in raw && Array.isArray(raw.missing) && raw.missing.length && !partial) {
+          partial = true
+          warn('Some map data is unavailable. Missing scenery is estimated.')
+        }
+        obj = buildTerrain(
+          raw,
+          nearest!,
+          c.environment!,
+          c.environment?.mappedWater && raw.cover ? coast!.water.material : undefined,
+        )
         geography.set(tile, raw)
         mapRevision++
       } else obj = await tileMesh(c, tile)
@@ -201,6 +222,10 @@ export function createScene(
       }
     } catch {
       if (c === course && !warned) {
+        if (atlas) {
+          partial = true
+          mapRevision++
+        }
         warned = true
         warn('A scenery tile could not load. The route is still rideable.')
       }
@@ -251,16 +276,20 @@ export function createScene(
     }
     if (refreshVisibility) {
       const queue: { tile: Tile; d: number }[] = []
-      for (const tile of visibleTiles) {
+      const candidates = atlas ? atlas.around(p.x, p.z) : visibleTiles
+      for (const [tile, obj] of tiles) {
+        const [x, , z] = tile.positionM
+        const range = tile.path.endsWith('.json') ? 240 : 350
+        if (Math.hypot(x - p.x, z - p.z) - tile.radiusM <= range + 100) continue
+        if (obj) dispose(obj)
+        tiles.delete(tile)
+        if (geography.delete(tile)) mapRevision++
+      }
+      for (const tile of candidates) {
         const [x, , z] = tile.positionM
         const d = Math.hypot(x - p.x, z - p.z) - tile.radiusM
         const range = tile.path.endsWith('.json') ? 240 : 350
-        if (d > range + 100 && tiles.has(tile)) {
-          const obj = tiles.get(tile)
-          if (obj) dispose(obj)
-          tiles.delete(tile)
-          if (geography.delete(tile)) mapRevision++
-        } else if (d < range && !tiles.has(tile) && !pending.has(tile)) queue.push({ tile, d })
+        if (d < range && !tiles.has(tile) && !pending.has(tile)) queue.push({ tile, d })
       }
       queue.sort((a, b) => a.d - b.d)
       for (const { tile } of queue) {
@@ -417,6 +446,9 @@ export function createScene(
       if (budget.observe(dt)) resize()
     },
     geography,
+    get partial() {
+      return partial
+    },
     get mapRevision() {
       return mapRevision
     },

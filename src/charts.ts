@@ -64,7 +64,13 @@ export function map(
       }
     }
     for (const t of terrain) {
-      for (const polygon of t.water) draw(polygon, '#2a6178')
+      if (c.origin && t.cover) {
+        // Draw adjacent water runs in one pass to avoid antialiasing gaps.
+        ctx.beginPath()
+        for (const [a, b, , d] of t.water) ctx.rect(a[0], a[1], b[0] - a[0], d[1] - a[1])
+        ctx.fillStyle = '#2a6178'
+        ctx.fill()
+      } else for (const polygon of t.water) draw(polygon, '#2a6178')
       ctx.fillStyle = '#355443'
       for (const [x, z, h] of t.trees) {
         if (Math.abs(x - p.x) * scale > w * 0.53 || Math.abs(z - p.z) * scale > 235) continue

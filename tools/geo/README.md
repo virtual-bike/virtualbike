@@ -1,8 +1,6 @@
-# Build a Seattle riding world
+# Build a VirtualBike world from a route
 
-Generate a local [VirtualBike world](../../docs/world-format.md) from one Ride with GPS route or GPX track. The builder runs separately from the browser and trainer. A complete world works without a GIS service at ride time.
-
-Use `loop.py` for a complete lap around Lake Washington or `build.py` for a short Seattle route. Both use King County layers, a local elevation project and one lake level. The loop uses OpenStreetMap for buildings and streets throughout the region. The short-route builder uses city data and targets surface streets on the Seattle side of the lake. Other regions need their own sources.
+Use `build.py` for an open course or a section of a longer track. Use `loop.py` for a closed lap. Both accept GPX and Ride with GPS routes across regions and produce a self-contained [VirtualBike world](../../docs/world-format.md). The Seattle survey is an optional high-resolution provider.
 
 ## Setup
 
@@ -15,9 +13,46 @@ python -m pip install -r tools/geo/requirements.txt
 python -m unittest discover -s tools/geo
 ```
 
-For the first import, configure the [local Ride with GPS connection](../../README.md) and run `npm run dev` in another terminal. The builder requests the track from the app at `127.0.0.1:5173`. It does not need a copy of your credentials.
+For the first uncached Ride with GPS import, configure the [local connection](../../docs/wiki/Connections.md#ride-with-gps) and run `npm run dev` in another terminal. The builder requests the track from the app at `127.0.0.1:5173`. It does not need a copy of your credentials.
 
-## Ride the full Lake Washington Loop
+## Build your route
+
+Put a continuous GPX track or route in `.local/ride.gpx`. The following examples are independent. Supply the name and output directory you want. The folder name becomes the world ID and accepts 1–96 letters, digits, hyphens or underscores. Rebuilding into the same folder replaces generated files.
+
+```sh
+# Entire open route
+python tools/geo/build.py --gpx .local/ride.gpx --output .local/worlds/my-ride
+
+# A 12 km section beginning 2 km into the route
+python tools/geo/build.py --gpx .local/ride.gpx --start-km 2 --length-km 12 \
+  --name "Valley road" --output .local/worlds/valley
+
+# Closed route with endpoints at most 10 m apart
+python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
+
+# Replace the numeric ID with the desired public or authorized route
+python tools/geo/loop.py --rwgps 42329875 --provider global --output .local/worlds/loop-global
+```
+
+With Node 22.18+ and npm dependencies installed, run `node tools/geo/check.mjs .local/worlds/my-ride`. Open **Routes → Import world** or [preview my-ride](http://127.0.0.1:5173/?world=my-ride). See [the map builder skill](../../skills/virtualbike-map-builder/SKILL.md) for archive packaging and screenshot checks.
+
+| Option | Behaviour |
+| --- | --- |
+| `--provider auto` | Default. Uses global data for custom routes. Preserves the two historical survey examples below for route 42329875. |
+| `--provider global` | Downloads [Mapzen elevation](https://registry.opendata.aws/terrain-tiles/) and [OpenFreeMap](https://openfreemap.org/) vector tiles near the route. Requires Web Mercator coverage including the surrounding terrain, approximately 85° S to 85° N. |
+| `--provider track` | Approximates the surroundings from the track alone. No map requests. Vegetation is synthetic. Without elevations, the road is flat. Use a local GPX with `--offline` for a completely disconnected build. |
+| `--provider seattle` | Uses the regional survey for the Lake Washington lap or a Seattle surface-road segment. Requires the regional layers below. |
+| `--elevation auto` | Uses at least two valid source heights, interpolates gaps and smooths the profile. Falls back to DEM heights with the global provider. The Seattle survey uses its own DEM. |
+| `--elevation track` or `--elevation dem` | Require the selected height source. Inspect bridges and tunnels when deriving grades from the ground surface. |
+| `--offline` | Forbids downloads. A missing required cache entry fails the build. Use a new `--cache` directory for a fresh map snapshot. |
+
+The global builder uses a local azimuthal equidistant projection anchored near the selected start and WGS84 geodesic distances. It resamples the road, smooths the lap seam only for closed routes, and creates 320 m square terrain tiles with shared 4 m grid samples. The terrain follows the road's vertical reference. Map features include buildings, water masks, tree distributions, nearby roads and estimated bridge spans where available. A 4 m grid interpolates the underlying elevation source. Individual trees, building heights and water surfaces are approximate.
+
+The global and track providers accept 2–150,000 input points, require a continuous selection of at least 20 m and reject gaps over 3 km. For a lap, supply at least three vertices and a closing point. Split long rides when they exceed the 10,000-tile format limit. Use a folder or Hugging Face dataset when an archive exceeds client limits.
+
+## Seattle survey examples
+
+### Ride the full Lake Washington Loop
 
 ```sh
 python tools/geo/loop.py
@@ -43,7 +78,7 @@ This recipe targets [Ride with GPS route 42329875](https://ridewithgps.com/route
 
 The same renderer reads both worlds. The terrain and route files use the [geographic world format](../../docs/world-format.md). The route does not require a simultaneous Ride with GPS or GIS connection once built.
 
-## Ride the short Seattle sample
+### Ride the short Seattle sample
 
 ```sh
 python tools/geo/build.py --rwgps 42329875 \
@@ -53,25 +88,25 @@ python tools/geo/build.py --rwgps 42329875 \
 
 Open the local route library, then select **Lake Washington Boulevard**. You can also select the output folder using **World folder**. Expect about 3.68 km of riding and 51 m of ascent. Look left at the start for lake views. The ride follows Lake Washington Boulevard S, climbs S Juneau Street at 2.83 km and joins Seward Park Avenue S. The steepest modeled section reaches about 13%. These estimates come from the terrain model. Review the profile before using trainer resistance.
 
-## Use your own GPX
+### Use a local GPX with the Seattle survey
 
 Supply a single continuous GPX track segment or route. No Ride with GPS account or running app is needed for this build. Adjust the offset and length for your track.
 
 ```sh
-python tools/geo/build.py --gpx my-seattle-ride.gpx \
+python tools/geo/build.py --provider seattle --gpx my-seattle-ride.gpx \
   --start-km 0 --length-km 1.5 \
   --name "Morning ride" --output .local/worlds/morning
 ```
 
-Use an output folder dedicated to this world. Rebuilding replaces its generated files. The local library uses the directory name as the ID. Use letters, digits, hyphens or underscores. The short-route builder supports a 20 m to 8 km selection, a maximum bounding area of 32 km² including scenery and at most 150,000 source points. Stay on roads at ground level. A bare-earth model may put a bridge deck at water level or follow the hillside above a tunnel.
+Use an output folder dedicated to this world. Rebuilding replaces its generated files. The local library uses the directory name as the ID. Use letters, digits, hyphens or underscores. The Seattle survey segment provider supports a 20 m to 8 km selection, a maximum bounding area of 32 km² including scenery and at most 150,000 source points. Stay on roads at ground level. A bare-earth model may put a bridge deck at water level or follow the hillside above a tunnel.
 
 ## Privacy and offline operation
 
-The first build downloads elevation windows from USGS and queries ArcGIS by bounding box. Those requests disclose the general area of the selected segment. The GIS providers receive neither the GPX file nor a Ride with GPS token. The local cache includes the full source track for Ride with GPS imports and responses from each GIS service. The world includes the selected geometry, geographic origin and source route ID.
+Global builds request elevation and vector tiles for the route corridor. Seattle survey builds download elevation windows from USGS and query ArcGIS by bounding box. Those requests disclose the general area of the selected segment. The GIS providers receive neither the GPX file nor a Ride with GPS token. The local cache includes the full source track for Ride with GPS imports and responses from each GIS service. The world includes the selected geometry, geographic origin and source route ID.
 
 Repeat the same command with `--offline` to rebuild from cache, even with the local server stopped. Missing data stops the build. Use a new `--cache .local/cache/geo-fresh` for a fresh snapshot. The default cache lives in `.local/cache/geo`. Leave private routes, caches and generated worlds under the ignored `.local/` directory. Keep both generated worlds private until their sources and redistribution permissions have been reviewed.
 
-## How geometry is generated
+## Seattle survey geometry
 
 - **Coordinates** use NAD83 / UTM zone 10N (EPSG 26910). Local X points east, Z south and Y up in meters. Y uses NAVD88 elevations with zero at the vertical datum. The manifest stores the origin longitude and latitude in WGS84.
 - **Roads** use the input track for the horizontal course. The builder resamples at about 2 m, smooths the line over about 5 m and samples 1 m bare-earth LiDAR elevations. A median filter and a Gaussian filter with a 12 m standard deviation suppress small elevation spikes. The smoothed line shortens sharp corners slightly. Asphalt and a 7.6 m road width are defaults. Street names come from sustained matches to the nearest street centerline. They are approximate near intersections.
@@ -81,7 +116,7 @@ Repeat the same command with `--offline` to rebuild from cache, even with the lo
 
 ## Data provenance and reuse
 
-The repository license covers the builder code. Review the following sources before sharing any derived world.
+The repository license covers the builder code. Global maps use [OpenFreeMap](https://openfreemap.org/), [© OpenMapTiles](https://openmaptiles.org/), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Check applicable terms and route permissions before sharing a world. The Seattle survey examples use the following sources.
 
 | Source | Use and terms |
 | --- | --- |

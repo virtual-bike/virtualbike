@@ -73,7 +73,7 @@ The engine generates the default road surface. Keep trees and buildings clear of
 
 ## Geographic environments
 
-A builder can supply map features separately from the rideable road network. Add this optional object to the manifest. The [Seattle tool](../tools/geo/README.md) is an example provider. The browser does not call any GIS service during a ride.
+A builder can supply map features separately from the rideable road network. Add this optional object to the manifest. The [route builders](../tools/geo/README.md) produce self-contained maps. Imported worlds load their own assets without contacting live GIS services.
 
 ```json
 {
@@ -106,7 +106,9 @@ A minimal grid with optional features looks like this. Real worlds should cover 
 ```
 
 - The northwest corner is `[x,z]`. Each row runs east, with rows advancing south. Supply exactly `rows × cols` finite heights, in the road's vertical datum. Each dimension spans 2–513 vertices. The sample interval `step` is 0.25–100 m. Adjacent tiles share their border samples.
-- The renderer draws a horizontal plane at `waterLevelM`. Lower the submerged grid points below that level. For a dry world, set the plane below all terrain. Minimap water polygons use rings of `[x,z]` points.
+- By default the renderer draws a horizontal plane at `waterLevelM`. Lower the submerged grid points below that level. For a dry world, set the plane below all terrain. Minimap water polygons use rings of `[x,z]` points.
+- Set `environment.mappedWater` to `true` to disable the single plane and draw local water over the terrain grid. Supply a `cover` array in every terrain tile and keep `waterLevelM` below the entire map. Use `water` polygons for the minimap. This mode approximates water height from the mesh.
+- Optional `cover` contains one integer per height in the same order. Codes are 0 unknown, 1 developed, 2 grass, 3 farmland, 4 forest, 5 sand, 6 rock, 7 ice, 8 water, 9 building and 10 road. Water cells use the northwest corner code.
 - Each tree uses `[x,z,heightM,kind?]`. The renderer recognizes `conifer` and `deciduous`. Use up to 15,000 trees per tile. A building supplies a simple exterior footprint ring and a height above ground, in meters. Use up to 2,000 buildings per tile with at most 1,024 vertices per footprint.
 - Street polylines are scenery. Rideable streets belong in `roads.json`. Keep the combined vertex count for street lines, water and building rings at or below 60,000 per tile.
 - The client blends the terrain into a road bed and clears vegetation at the road. Grade and ride distance always come from the network. Heights at stacked roads, tunnel entrances and bridge decks need separate modeling. A missing tile can leave a visible gap while the road remains rideable.

@@ -23,6 +23,7 @@
       </nav>
       <div class="actions">
         <button id="trainer"><i data-lucide="bluetooth"></i><span>Connect trainer</span></button
+        ><button id="language" translate="no" aria-label="切换到简体中文">中文</button
         ><button id="settings" aria-label="Settings"><i data-lucide="settings"></i></button>
       </div>
     </header>
@@ -61,6 +62,22 @@
         <div class="zoom">
           <button aria-label="Zoom in" id="zin"><i data-lucide="plus"></i></button
           ><button aria-label="Zoom out" id="zout"><i data-lucide="minus"></i></button>
+        </div>
+        <div id="tileCredit" hidden>
+          <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer"
+            >OpenFreeMap</a
+          >
+          ·
+          <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer"
+            >© OpenMapTiles</a
+          >
+          ·
+          <a
+            href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Mapzen</a
+          >
         </div>
         <a
           id="mapCredit"
@@ -114,6 +131,7 @@
       </div>
       <footer class="glass">
         <div class="routeInfo">
+          <span id="sceneryMode"></span>
           <button id="routeName"><span>Lake Aurora</span><i data-lucide="chevron-down"></i></button>
           <div>
             <i data-lucide="route"></i><span id="length"></span><i data-lucide="mountain"></i

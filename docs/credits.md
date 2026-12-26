@@ -20,3 +20,7 @@ The athlete and kit are fitted offline. The game adds the procedural helmet, mir
 The UI uses Inter and Barlow Condensed under the SIL Open Font License and Lucide icons under the ISC and MIT licenses. Three.js provides the GLTF loader, Meshopt decoder, and Basis Universal transcoder. The rider and bicycle use the [meshoptimizer](https://github.com/zeux/meshoptimizer) simplifier under the MIT license. See the installed packages for license notices. No Ride with GPS track or private ride data is bundled.
 
 The optional Seattle builder documents [geographic data sources and reuse terms](../tools/geo/README.md#data-provenance-and-reuse). Generated maps have their own credits.
+
+## Geographic mode
+
+[OpenFreeMap](https://openfreemap.org/) serves vector tiles from [© OpenMapTiles](https://openmaptiles.org/) with data from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) provide elevation. See [data sources and regional credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The browser decodes vector data with [@mapbox/vector-tile](https://github.com/mapbox/vector-tile-js) and [pbf](https://github.com/mapbox/pbf). These third-party geographic datasets are fetched on demand and retain their own licenses.

@@ -1,4 +1,14 @@
 import './style.css'
+import { credits, withScenery } from './atlas.ts'
+import {
+  bindLabels,
+  language,
+  message,
+  preferredLanguage,
+  setLanguage,
+  t,
+  type Language,
+} from './i18n.ts'
 import {
   createIcons,
   Activity,
@@ -54,6 +64,16 @@ import { tvDisplay } from './tv.ts'
 import { profile, map } from './charts.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+setLanguage(preferredLanguage(localStorage.getItem('language'), navigator.language))
+const refreshLabels = bindLabels(document.body)
+function languageButton() {
+  const button = $('language')
+  button.textContent = language === 'en' ? '中文' : 'EN'
+  button.lang = language === 'en' ? 'zh-CN' : 'en'
+  button.title = language === 'en' ? '切换到简体中文' : 'Switch to English'
+  button.setAttribute('aria-label', button.title)
+}
+languageButton()
 const icons = () =>
   createIcons({
     icons: {
@@ -112,14 +132,16 @@ const modal = $<HTMLDialogElement>('modal')
 let notice = 0
 function toast(message: string) {
   clearTimeout(notice)
-  text('toast', message)
+  text('toast', t(message))
   $('toast').hidden = false
   notice = window.setTimeout(() => ($('toast').hidden = true), 4300)
 }
 function error(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e)
-  if (modal.open) text('error', msg)
-  else toast(msg)
+  if (modal.open) {
+    text('error', message(msg))
+    $('error').scrollIntoView({ block: 'nearest' })
+  } else toast(message(msg))
 }
 const on = (id: string, action: () => unknown) => {
   $(id).onclick = () => {
@@ -131,7 +153,7 @@ const on = (id: string, action: () => unknown) => {
   }
 }
 const entry = (id: string, icon: string, title: string, detail: string) =>
-  `<button class="entry" id="${id}"><i data-lucide="${icon}"></i><span>${escape(title)}<small>${escape(detail)}</small></span><i data-lucide="chevron-right"></i></button>`
+  `<button class="entry" id="${id}"><i data-lucide="${icon}"></i><span translate="no">${escape(title)}<small>${escape(t(detail))}</small></span><i data-lucide="chevron-right"></i></button>`
 let popup = 0
 let clearGallery: (() => void) | undefined
 function resetPanel() {
@@ -139,12 +161,14 @@ function resetPanel() {
   clearGallery = undefined
   popup++
 }
-function panel(title: string, html: string) {
+function panel(title: string, html: string, userTitle = false) {
   resetPanel()
-  modal.querySelector('h2')!.textContent = title
+  modal.querySelector('h2')!.textContent = userTitle ? title : t(title)
   $('panel').innerHTML = html + '<p id="error" role="alert"></p>'
+  const refresh = bindLabels($('panel'))
   icons()
   if (!modal.open) modal.showModal()
+  return refresh
 }
 on('close', () => modal.close())
 modal.onclose = () => {
@@ -161,11 +185,11 @@ const scene = createScene($('scene'), toast, initialWeather)
 let photos = new RidePhotos(scene.photograph)
 let autoPhotos = localStorage.getItem('autoPhotos') !== 'off'
 const heart = new HeartMonitor()
-for (const key of conditions) weather.add(new Option(forecasts[key].label, key))
+for (const key of conditions) weather.add(new Option(t(forecasts[key].label), key))
 function showWeather(name: Weather) {
   weather.value = name
   const { label, icon } = forecasts[name]
-  text('conditions', label)
+  text('conditions', t(label))
   $('weatherIcon').innerHTML = `<i data-lucide="${icon}"></i>`
   icons()
 }
@@ -194,7 +218,10 @@ const trainer = new Trainer((reason) => {
   pause()
   status()
   if (modal.open && ($('live') || $('detach'))) devices()
-  error((reason || 'Trainer disconnected.') + (ride.id ? ' Ride paused. Reconnect to resume.' : ''))
+  error(
+    message(reason || 'Trainer disconnected.') +
+      (ride.id ? ' ' + t('Ride paused. Reconnect to resume.') : ''),
+  )
 })
 const rpm = () =>
   trainer.connected
@@ -212,20 +239,22 @@ function pulse() {
     text(
       'heartStatus',
       heart.device
-        ? (heart.device.name || 'Heart rate monitor') +
-            (heart.bpm ? ' · ' + heart.bpm + ' bpm' : ' · Waiting for signal')
-        : 'Pair a Bluetooth heart rate monitor or use heart rate from your trainer.',
+        ? (heart.device.name || t('Heart rate monitor')) +
+            (heart.bpm ? ' · ' + heart.bpm + ' bpm' : ' · ' + t('Waiting for signal'))
+        : t('Pair a Bluetooth heart rate monitor or use heart rate from your trainer.'),
     )
-    text('heartPair', heart.device ? 'Disconnect monitor' : 'Pair heart rate monitor')
+    text('heartPair', t(heart.device ? 'Disconnect monitor' : 'Pair heart rate monitor'))
   }
 }
 const fresh = () => trainer.last > 0 && performance.now() - trainer.last < 5000
 function status() {
   const el = $('trainer')
-  el.querySelector('span')!.textContent = trainer.connected ? 'Trainer paired' : 'Connect trainer'
+  el.querySelector('span')!.textContent = t(
+    trainer.connected ? 'Trainer paired' : 'Connect trainer',
+  )
   el.classList.toggle('connected', trainer.connected)
   $('controls').hidden = trainer.connected
-  text('mode', trainer.active ? 'Slope control' : trainer.connected ? 'Trainer' : 'Simulator')
+  text('mode', t(trainer.active ? 'Slope control' : trainer.connected ? 'Trainer' : 'Simulator'))
 }
 const preview = $<HTMLInputElement>('preview')
 let at = 0
@@ -237,19 +266,19 @@ function hud() {
   const s = position()
   const gap = (i: number) => {
     const r = group.riders[i]
-    if (!r.active) return 'Finished'
+    if (!r.active) return t('Finished')
     const d = r.distance - ride.distance,
       abs = Math.abs(d)
     return abs < 1
-      ? 'Alongside'
-      : (abs < 1000 ? Math.round(abs) + ' m' : km(abs)) + (d > 0 ? ' ahead' : ' behind')
+      ? t('Alongside')
+      : t(d > 0 ? '{0} ahead' : '{0} behind', abs < 1000 ? Math.round(abs) + ' m' : km(abs))
   }
   $('partners').classList.toggle('active', !!(group.pace || group.replay))
   $('gaps').hidden = !!at || (!group.pace && !group.replay)
   $('paceGap').hidden = !group.pace
   $('ghostGap').hidden = !group.replay
-  if (group.pace) text('paceGap', group.pace + ' W pacer · ' + gap(paceIndex))
-  if (group.replay) text('ghostGap', 'Replay · ' + gap(replayIndex))
+  if (group.pace) text('paceGap', t('{0} W pacer', group.pace) + ' · ' + gap(paceIndex))
+  if (group.replay) text('ghostGap', t('Replay') + ' · ' + gap(replayIndex))
   const street = course.environment?.roadNames?.findLast((r) => r.startM <= s)?.name
   $('street').hidden = !street
   text('street', street ?? '')
@@ -260,8 +289,8 @@ function hud() {
   text('distance', (ride.distance / 1000).toFixed(2))
   text('gain', Math.round(ride.gain))
   text('time', fmt(ride.time))
-  text('done', (at ? 'Preview · ' : '') + km(s))
-  text('remaining', !ride.id && !at ? 'Click to preview' : km(course.length - s) + ' left')
+  text('done', (at ? t('Preview') + ' · ' : '') + km(s))
+  text('remaining', !ride.id && !at ? t('Click to preview') : t('{0} left', km(course.length - s)))
   text('grade', sample(course, s).grade.toFixed(1) + '%')
   profile($('profile'), course, s)
   map($('map'), course, s, zoom, scene.geography.values(), group.riders)
@@ -280,21 +309,42 @@ on('backStart', () => seek(0))
 function buttons() {
   preview.hidden = !!ride.id || running
   $('toggle').innerHTML =
-    `<i data-lucide="${running ? 'pause' : 'play'}"></i>${running ? 'Pause' : ride.id ? 'Resume' : 'Start ride'}`
+    `<i data-lucide="${running ? 'pause' : 'play'}"></i>${t(running ? 'Pause' : ride.id ? 'Resume' : 'Start ride')}`
   $('end').hidden = !ride.id && !running
   $('photo').hidden = !ride.id
   tv.update()
   icons()
 }
-function setCourse(c: Course) {
+function updateSceneryLabel() {
+  const live = course.environment && course.origin
+  text(
+    'sceneryMode',
+    t(
+      live
+        ? scene.partial
+          ? 'Geographic · partial'
+          : scene.geography.size
+            ? 'Geographic'
+            : 'Loading geography…'
+        : course.source
+          ? 'Imported world'
+          : 'Procedural',
+    ),
+  )
+}
+function setCourse(c: Course, reuse = false) {
   scene.reset(c)
   course = c
-  group.replay = undefined
-  group.reset(c)
+  if (!reuse) {
+    group.replay = undefined
+    at = 0
+  }
+  group.reset(c, at)
+  updateSceneryLabel()
+  $('tileCredit').hidden = !c.environment?.attribution.includes('OpenFreeMap')
   $('mapCredit').hidden = !c.environment?.attribution.includes('OpenStreetMap')
-  at = 0
   preview.max = String(Math.ceil(course.length))
-  preview.value = '0'
+  preview.value = String(at)
   ride = new Ride(c)
   running = false
   $('routeName').querySelector('span')!.textContent = c.name
@@ -347,7 +397,7 @@ on('photo', async () => {
   const roll = photos
   const shot = await roll.take('current', ride.time, ride.distance)
   if (roll === photos)
-    toast(shot ? 'Photo saved · ' + km(shot.distance) : 'Could not capture this view.')
+    toast(shot ? t('Photo saved') + ' · ' + km(shot.distance) : 'Could not capture this view.')
 })
 on('minus', () => adjust(-10))
 on('plus', () => adjust(10))
@@ -378,25 +428,44 @@ const tv = tvDisplay(
     time: $('time').textContent!,
     distance: (position() / 1000).toFixed(2),
     progress: clamp(position() / course.length, 0, 1),
-    credit: $('mapCredit').hidden ? '' : '© OpenStreetMap contributors',
+    credit: $('mapCredit').hidden
+      ? ''
+      : !$('tileCredit').hidden
+        ? credits
+        : '© OpenStreetMap contributors',
   }),
   () => scene.invalidate(),
   toggle,
   toast,
 )
+function switchLanguage(value: Language) {
+  setLanguage(value)
+  localStorage.setItem('language', value)
+  refreshLabels()
+  updateSceneryLabel()
+  languageButton()
+  $('toast').hidden = true
+  for (const option of weather.options) option.text = t(forecasts[readWeather(option.value)].label)
+  showWeather(readWeather(weather.value))
+  status()
+  pulse()
+  hud()
+  buttons()
+}
+on('language', () => switchLanguage(language === 'en' ? 'zh-CN' : 'en'))
 function television() {
   if (tv.mirrored) return tv.close()
   panel(
     'TV display',
     tv.active
-      ? `<p>Share <b>VirtualBike TV</b> from Control Center → Screen Mirroring on your Mac, or move it to an extended display. Keep this ride visible on your Mac.</p>
+      ? `<p>Share VirtualBike TV from Control Center → Screen Mirroring on your Mac, or move it to an extended display. Keep this ride visible on your Mac.</p>
         <button class="primary" id="showTV">Show TV window</button>
         <button class="outline" id="stopTV">Close TV window</button>
         <small>Stop AirPlay separately in Control Center.</small>`
       : `<label>AirPlay from a Mac</label>
-        <p>Connect your Mac and TV to the same Wi-Fi. In <b>Control Center → Screen Mirroring</b>, select your Apple TV or AirPlay TV.</p>
-        ${tv.supportsWindow ? entry('openTV', 'airplay', 'Open TV window', 'Share only VirtualBike TV or drag it to an extended display. Keep this ride visible on your Mac.') : ''}
-        ${entry('mirrorTV', 'maximize', 'Mirror this window', 'Choose screen mirroring on your Mac. Press T to leave the TV layout.')}
+        <p>Connect your Mac and TV to the same Wi-Fi. In Control Center → Screen Mirroring, select your Apple TV or AirPlay TV.</p>
+        ${tv.supportsWindow ? entry('openTV', 'airplay', t('Open TV window'), 'Share only VirtualBike TV or drag it to an extended display. Keep this ride visible on your Mac.') : ''}
+        ${entry('mirrorTV', 'maximize', t('Mirror this window'), 'Choose screen mirroring on your Mac. Press T to leave the TV layout.')}
         <small>AirPlay starts and stops in Control Center. Your trainer stays connected to this browser.</small>`,
   )
   if (tv.active) {
@@ -431,7 +500,7 @@ function partners() {
     <hr><div class="line"><label for="pacemaker">Pace rider</label><input type="checkbox" id="pacemaker" ${group.pace ? 'checked' : ''}></div>
     <div class="line">Target power (W)<input type="number" id="pace" aria-label="Pacer power" min="50" max="600" step="5" value="${group.pace || 180}"></div>
     <small>The lime jersey rides at constant power using your weight. Your trainer stays under your control.</small>
-    <hr>${group.replay ? '<p>Blue jersey · ' + escape(group.replay.name) + '</p><button class="outline" id="unreplay">Remove replay</button>' : '<button class="outline" id="past">Ride with a past activity</button>'}
+    <hr>${group.replay ? '<p>' + t('Blue jersey') + ' · ' + escape(group.replay.name) + '</p><button class="outline" id="unreplay">Remove replay</button>' : '<button class="outline" id="past">Ride with a past activity</button>'}
     <button id="join" class="primary">Apply</button>
     ${ride.id ? '<button class="outline" id="regroup">Bring riders back to me</button>' : ''}`,
   )
@@ -484,7 +553,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyS' && !e.repeat) $('photo').click()
   if (e.code === 'KeyF' && !e.repeat) {
     scene.setLook(looks[(looks.indexOf(scene.look) + 1) % looks.length])
-    toast(scene.look + ' filter')
+    toast(t('{0} filter', t(scene.look)))
   }
 })
 document.addEventListener('visibilitychange', () => {
@@ -500,6 +569,7 @@ function choose(w: Choice) {
   panel(
     w.name,
     w.routes.map((r, i) => entry('r' + i, 'route', r.name, 'Follow this route')).join(''),
+    true,
   )
   w.routes.forEach((r, i) => on('r' + i, () => setCourse(r.load())))
 }
@@ -518,15 +588,47 @@ async function load(task: () => Promise<Choice | Course>) {
     }
   }
 }
-function rwgps(value: string) {
-  const match = /^(?:https?:\/\/(?:www\.)?ridewithgps\.com\/routes\/)?(\d+)(?:[/?#].*)?$/.exec(
-    value.trim(),
-  )
+function rwgps(value: string, geographic: boolean) {
+  const match =
+    /^(?:(?:https?:\/\/)?(?:www\.)?ridewithgps\.com\/routes\/)?(\d{1,12})\/?(?:[?#].*)?$/i.exec(
+      value.trim(),
+    )
   if (!match) throw Error('Enter a route ID or ridewithgps.com/routes/ link.')
   return load(async () => {
     const data = await api('route?id=' + match[1])
-    return geo(data.name, data.points, 'Ride with GPS')
+    return withScenery(geo(data.name, data.points, 'Ride with GPS'), geographic)
   })
+}
+type StravaRouteRequest = { geographic: boolean; privateRoutes: boolean; id?: string }
+function openStravaRoute(geographic: boolean, id: string, name = 'Strava ' + id) {
+  return load(async () => {
+    const { gpx } = await api('strava/route?id=' + id)
+    return withScenery(parseGPX(gpx, name, 'Strava'), geographic)
+  })
+}
+async function chooseStravaRoute(request: StravaRouteRequest, page = 1) {
+  if (request.id) return openStravaRoute(request.geographic, request.id)
+  panel('My Strava routes', '<p>Loading your routes…</p>')
+  const token = popup
+  const data: { routes: { id: string; name: string; distance: number }[]; more: boolean } =
+    await api('strava/routes?page=' + page + (request.privateRoutes ? '&private=1' : ''))
+  if (popup !== token || !modal.open) return
+  const items = data.routes.map((r, i) =>
+    entry('sr' + i, 'route', r.name, r.distance ? km(r.distance) : 'Follow this route'),
+  )
+  panel(
+    'My Strava routes',
+    (items.join('') || '<p>No routes found on this page.</p>') +
+      `<div class="line">${page > 1 ? '<button class="outline" id="prevRoutes">Previous</button>' : ''}
+    <button class="outline" id="backRoutes">Routes</button>
+    ${data.more ? '<button class="outline" id="nextRoutes">Next</button>' : ''}</div>`,
+  )
+  data.routes.forEach((r, i) =>
+    on('sr' + i, () => openStravaRoute(request.geographic, r.id, r.name)),
+  )
+  on('backRoutes', routes)
+  if (page > 1) on('prevRoutes', () => chooseStravaRoute(request, page - 1))
+  if (data.more) on('nextRoutes', () => chooseStravaRoute(request, page + 1))
 }
 function routes() {
   if (running) pause()
@@ -537,7 +639,7 @@ function routes() {
     )
     on('save', finish)
     on('discard', () => {
-      if (confirm('Discard this ride without saving?')) {
+      if (confirm(t('Discard this ride without saving?'))) {
         setCourse(course)
         queueMicrotask(routes)
       }
@@ -546,24 +648,55 @@ function routes() {
   }
   panel(
     'Routes',
-    '<div id="installed"></div>' +
+    `<div class="scenery-options" role="group" aria-label="Scenery">
+      <button id="procedural">Procedural</button><button id="geographic">Geographic</button><button id="imported">Import world</button>
+    </div>
+    <small id="modeInfo"></small>
+    <div id="trackSources">
+      <button class="outline" id="reuseTrack">Use current GPS track</button>
+      <label for="rw">Ride with GPS</label><div class="field"><input id="rw" placeholder="Route URL or ID"><button id="rwLoad">Import</button></div>
+      <div class="line route-source"><label for="stravaRoute">Strava</label><button id="myRoutes">My routes</button></div>
+      <div class="field"><input id="stravaRoute" placeholder="Route URL or ID"><button id="stravaLoad">Import</button></div>
+      <label class="private-routes"><input type="checkbox" id="privateRoutes">Include my private Strava routes</label>
+      <button class="outline" id="open">Open GPX file</button>
+      <input type="file" accept=".gpx" hidden id="file">
+      <hr>` +
+      entry('lake', 'route', 'Lake Washington Loop', '77.6 km · Ride with GPS') +
       entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Fictional alpine coast') +
-      entry(
-        'lake',
-        'route',
-        'Lake Washington Loop',
-        '77.6 km · Ride with GPS · Generated scenery',
-      ) +
+      `</div><div id="worldSources" hidden>
+      <label for="hf">Hugging Face dataset</label><div class="field"><input id="hf" placeholder="owner/world or dataset URL"><button id="hfLoad">Load</button></div>
+      <div class="line"><button class="outline" id="archiveButton">.vbike</button><button class="outline" id="dir">World folder</button></div>
+      <input type="file" accept=".vbike" hidden id="archive"><input type="file" webkitdirectory multiple hidden id="folder">
+      <hr><div id="installed"></div>` +
       entry('ridge', 'map', 'Pine Ridge', '3 routes · Sample world') +
-      `<hr><label for="rw">Ride with GPS</label><div class="field"><input id="rw" placeholder="Route URL or ID"><button id="rwLoad">Import</button></div>
- <label for="hf">Hugging Face dataset</label><div class="field"><input id="hf" placeholder="owner/world or dataset URL"><button id="hfLoad">Load</button></div>
- <div class="line"><button class="outline" id="open">GPX / .vbike</button><button class="outline" id="dir">World folder</button></div>
- <input type="file" accept=".gpx,.vbike" hidden id="file"><input type="file" webkitdirectory multiple hidden id="folder">
- <small>GPX and Ride with GPS imports use the route geometry with generated scenery. Local files stay on this device.</small>` +
+      '</div>' +
       (course.environment
-        ? '<small>Current map · ' + escape(course.environment.attribution) + '</small>'
+        ? '<small>' + t('Current map') + ' · ' + escape(course.environment.attribution) + '</small>'
         : ''),
   )
+  let geographic = false
+  const modes = {
+    procedural: 'Follow the track and elevation through a randomly planted alpine landscape.',
+    geographic:
+      'Use local terrain, water, vegetation and buildings. OpenFreeMap and AWS receive nearby tile coordinates as you ride or preview.',
+    imported: 'Load a ready-made 3D world from Hugging Face or this device.',
+  }
+  function selectMode(mode: keyof typeof modes) {
+    geographic = mode === 'geographic'
+    for (const id of Object.keys(modes)) $(id).setAttribute('aria-pressed', String(id === mode))
+    $('trackSources').hidden = mode === 'imported'
+    $('worldSources').hidden = mode !== 'imported'
+    $('alpine').hidden = geographic
+    $('reuseTrack').hidden = !course.origin
+    text('modeInfo', t(modes[mode]))
+    text('error', '')
+  }
+  for (const mode of Object.keys(modes) as (keyof typeof modes)[]) on(mode, () => selectMode(mode))
+  selectMode(
+    course.source ? 'imported' : course.origin && course.environment ? 'geographic' : 'procedural',
+  )
+  on('reuseTrack', () => setCourse(withScenery(course, geographic), true))
+  $('modeInfo').after($('error'))
   const list = $('installed')
   void library()
     .then((items) => {
@@ -592,16 +725,37 @@ function routes() {
       /* Static sites can use folder import instead. */
     })
   on('alpine', () => setCourse(alpine()))
-  on('lake', () => rwgps('42329875'))
+  on('lake', () => rwgps('42329875', geographic))
   on('ridge', () => load(ridge))
-  on('rwLoad', () => rwgps($<HTMLInputElement>('rw').value))
+  on('rwLoad', () => rwgps($<HTMLInputElement>('rw').value, geographic))
+  const privateRoutes = $<HTMLInputElement>('privateRoutes')
+  on('myRoutes', () => connectStrava({ geographic, privateRoutes: privateRoutes.checked }))
+  on('stravaLoad', () => {
+    const value = $<HTMLInputElement>('stravaRoute').value.trim()
+    const match =
+      /^(?:(?:https?:\/\/)?(?:www\.)?strava\.com\/routes\/)?([1-9]\d{0,18})\/?(?:[?#].*)?$/i.exec(
+        value,
+      )
+    if (!match)
+      throw Error('Enter a Strava route URL or ID. For activities, use History → Sync Strava.')
+    return connectStrava({ geographic, privateRoutes: privateRoutes.checked, id: match[1] })
+  })
+  for (const [field, button] of [
+    ['stravaRoute', 'stravaLoad'],
+    ['rw', 'rwLoad'],
+  ]) {
+    $(field).onkeydown = (event) => {
+      if (event.key === 'Enter' && !event.isComposing) $(button).click()
+    }
+  }
   on('hfLoad', () => {
     const val = $<HTMLInputElement>('hf').value
     return load(() => hub(val))
   })
   on('open', () => $('file').click())
+  on('archiveButton', () => $('archive').click())
   on('dir', () => $('folder').click())
-  for (const id of ['file', 'folder']) {
+  for (const id of ['file', 'archive', 'folder']) {
     const input = $<HTMLInputElement>(id)
     input.onchange = () => {
       const files = Array.from(input.files || []),
@@ -610,7 +764,7 @@ function routes() {
       void load(async () => {
         if (id === 'file' && /\.gpx$/i.test(f.name)) {
           if (f.size > 20e6) throw Error('GPX exceeds 20 MB.')
-          return parseGPX(await f.text(), f.name.slice(0, -4))
+          return withScenery(parseGPX(await f.text(), f.name.slice(0, -4)), geographic)
         }
         return localWorld(files)
       })
@@ -621,8 +775,8 @@ on('routes', routes)
 on('routeName', routes)
 
 function telemetry() {
-  if (!trainer.last) return 'Waiting for the first power reading…'
-  if (!fresh()) return 'Power signal stalled. Pedal or reconnect.'
+  if (!trainer.last) return t('Waiting for the first power reading…')
+  if (!fresh()) return t('Power signal stalled. Pedal or reconnect.')
   return Math.round(trainer.power) + ' W · ' + Math.round(trainer.cadence) + ' rpm'
 }
 function devices() {
@@ -643,12 +797,12 @@ function devices() {
     on('linux', async () => {
       const current = popup
       $<HTMLButtonElement>('linux').disabled = true
-      text('scan', 'Scanning nearby FTMS trainers…')
+      text('scan', t('Scanning nearby FTMS trainers…'))
       try {
         const { devices: list } = await api('ble/scan')
         if (!modal.open || popup !== current) return
         if (!list.length) {
-          text('scan', 'No trainers found. Pedal to wake up your KICKR and try again.')
+          text('scan', t('No trainers found. Pedal to wake up your KICKR and try again.'))
           return
         }
         panel(
@@ -662,7 +816,7 @@ function devices() {
         list.forEach((d: any, i: number) =>
           on('dev' + i, async () => {
             if (running) pause()
-            panel('Connecting', '<p>Connecting to ' + escape(d.name) + '…</p>')
+            panel('Connecting', '<p>' + escape(t('Connecting to {0}…', d.name)) + '</p>')
             const active = popup
             try {
               await trainer.localConnect(d.id, d.name)
@@ -701,7 +855,7 @@ function devices() {
   panel(
     'Trainer',
     `<p>${escape(trainer.device?.name || trainer.localName || 'Bluetooth FTMS')} · <span id="live">${telemetry()}</span></p>
- <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(trainer.warning || 'Power and cadence only. No FTMS slope control was reported.')}</p>
+ <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(message(trainer.warning || 'Power and cadence only. No FTMS slope control was reported.'))}</p>
  ${trainer.cp ? '<button class="primary" id="sim">' + (trainer.active ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
  <button class="outline" id="detach">Disconnect</button>`,
   )
@@ -739,9 +893,11 @@ function devices() {
 on('trainer', devices)
 function settings() {
   if (running) pause()
-  panel(
+  const refresh = panel(
     'Settings',
-    `<div class="line">Rider weight (kg)<input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
+    `<div class="line"><label for="locale">Language</label>
+    <select id="locale" translate="no"><option lang="en" value="en">English</option><option lang="zh-CN" value="zh-CN">简体中文</option></select></div>
+    <div class="line">Rider weight (kg)<input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
  <small>Bike weight is fixed at 9 kg. Changes apply on your next pedal stroke.</small>
  <hr><label>Heart rate</label><p id="heartStatus"></p>
  <button class="outline" id="heartPair"></button>
@@ -751,7 +907,7 @@ function settings() {
  </select></div>
  <small>Adaptive adjusts resolution while riding. Power saver limits rendering to 30 fps and skips extra lighting effects.</small>
  <div class="line"><label for="look">Camera filter</label><select id="look">
- ${looks.map((name) => `<option>${name}</option>`).join('')}
+ ${looks.map((name) => `<option value="${name}">${name}</option>`).join('')}
  </select></div>
  <small>Press F on the road to compare filters without pausing.</small>
  <div class="line"><label for="autoPhotos">Automatic ride photos</label><input type="checkbox" id="autoPhotos" ${autoPhotos ? 'checked' : ''}></div>
@@ -759,6 +915,14 @@ function settings() {
  <hr><label>Keyboard</label><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p><hr>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
+  const locale = $<HTMLSelectElement>('locale')
+  locale.value = language
+  locale.onchange = () => {
+    switchLanguage(locale.value as Language)
+    modal.querySelector('h2')!.textContent = t('Settings')
+    refresh()
+    text('error', '')
+  }
   const quality = $<HTMLSelectElement>('quality')
   pulse()
   on('heartPair', async () => {
@@ -791,21 +955,32 @@ function settings() {
 }
 on('settings', settings)
 async function connectStrava(
-  mode: 'sync' | 'upload' | 'settings' = 'settings',
+  mode: 'sync' | 'upload' | 'settings' | StravaRouteRequest = 'settings',
   activity?: Session,
 ) {
+  const previous = popup
   const state = await api('status')
+  if (previous !== popup || !modal.open) return
   if (!state.configured) {
     panel(
       'Connect Strava',
       `<p>Set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET in ~/.env.local or the project .env.local.</p>
     <a class="outline" href="https://www.strava.com/settings/api" target="_blank" rel="noopener noreferrer">Strava API settings</a>
-    <p>Callback domain · ${escape(location.hostname)}</p><button id="retryAuth" class="primary">Check credentials</button>`,
+    <p>${t('Callback domain')} · ${escape(location.hostname)}</p><button id="retryAuth" class="primary">Check credentials</button>`,
     )
     on('retryAuth', () => connectStrava(mode, activity))
     return
   }
   const upload = mode === 'upload'
+  const route = typeof mode === 'object' ? mode : undefined
+  const permission = route
+    ? route.privateRoutes
+      ? 'canPrivateRoutes'
+      : 'canRoutes'
+    : upload
+      ? 'canUpload'
+      : 'canRead'
+  if (route && state[permission]) return chooseStravaRoute(route)
   if (mode === 'sync' && state.canRead) return stravaList()
   if (mode === 'settings' && state.connected) {
     panel(
@@ -821,23 +996,39 @@ async function connectStrava(
     })
     return
   }
-  const data = await api('strava/connect?mode=' + (upload ? 'upload' : 'sync'))
+  const action = route
+    ? route.privateRoutes
+      ? 'privateRoutes'
+      : 'routes'
+    : upload
+      ? 'upload'
+      : 'sync'
+  const data = await api('strava/connect?mode=' + action + '&lang=' + language)
+  if (previous !== popup || !modal.open) return
+  const prompt = route
+    ? route.privateRoutes
+      ? 'Strava read_all allows access to your private routes, segments and events. VirtualBike only requests routes.'
+      : 'Allow access to public Strava routes. Your route will open after authorization.'
+    : upload
+      ? 'Authorize uploads, then confirm Upload to Strava in your ride summary.'
+      : 'Allow access to rides shared with everyone or followers. Select rides to save locally, including available GPS tracks.'
   panel(
     'Connect Strava',
-    `<p>${upload ? 'Authorize uploads, then confirm Upload to Strava in your ride summary.' : 'Allow access to rides shared with everyone or followers. Select rides to save locally, including available GPS tracks.'}</p>
+    `<p>${prompt}</p>
    <button class="primary" id="oauth">Authorize Strava</button><small id="authStatus">Strava opens in a new tab.</small>`,
   )
   const token = popup
   on('oauth', () => {
     window.open(data.url, '_blank', 'noopener,noreferrer')
     $<HTMLButtonElement>('oauth').disabled = true
-    text('authStatus', 'Waiting for authorization…')
+    text('authStatus', t('Waiting for authorization…'))
     const poll = async () => {
       if (!modal.open || popup !== token) return
       try {
         const status = await api('status')
         if (!modal.open || popup !== token) return
-        if (upload ? status.canUpload : status.canRead) {
+        if (status[permission]) {
+          if (route) return await chooseStravaRoute(route)
           if (upload) {
             if (activity) details(activity)
             toast('Connected. Choose Upload to Strava to confirm.')
@@ -845,7 +1036,7 @@ async function connectStrava(
           return
         }
         if (Date.now() - since < 600000) window.setTimeout(poll, 1500)
-        else text('authStatus', 'Authorization expired. Close and retry.')
+        else text('authStatus', t('Authorization expired. Close and retry.'))
       } catch (e) {
         error(e)
       }
@@ -866,8 +1057,8 @@ async function stravaList(page = 1) {
   const fresh = rides.filter((a) => !existing.has('strava-' + a.id))
   panel(
     'Strava rides',
-    `<small>Page ${page} · Select a ride to import its samples and available GPS track into this browser.</small>
-    ${fresh.length ? '<button class="outline" id="syncNew">Sync ' + fresh.length + ' new on this page</button>' : ''}
+    `<small>${t('Page {0} · Select a ride to import its samples and available GPS track into this browser.', page)}</small>
+    ${fresh.length ? '<button class="outline" id="syncNew">' + t('Sync {0} new on this page', fresh.length) + '</button>' : ''}
     ${
       rides
         .map((r, i) =>
@@ -875,7 +1066,7 @@ async function stravaList(page = 1) {
             'stravaRide' + i,
             existing.has('strava-' + r.id) ? 'check' : 'download',
             r.name,
-            new Date(r.start).toLocaleDateString() +
+            new Date(r.start).toLocaleDateString(language) +
               ' · ' +
               km(r.distance) +
               ' · ' +
@@ -915,9 +1106,8 @@ async function stravaList(page = 1) {
       await historyPanel()
       text(
         'error',
-        saved +
-          ' imported' +
-          (saved < list.length ? ' · ' + (list.length - saved) + ' skipped or unavailable' : ''),
+        t('{0} imported', saved) +
+          (saved < list.length ? ' · ' + t('{0} skipped or unavailable', list.length - saved) : ''),
       )
     }
   }
@@ -942,7 +1132,7 @@ function details(a: Session) {
   const uploaded = /^\d+$/.test(a.stravaId || '')
   panel(
     'Ride summary',
-    `<h3>${escape(a.name)}</h3>
+    `<h3 translate="no">${escape(a.name)}</h3>
     <div class="ride-totals">
       <div><label>Distance</label>${km(p.distance)}</div>
       <div><label>Time</label>${fmt(p.t)}</div>
@@ -951,19 +1141,19 @@ function details(a: Session) {
     <div class="ride-record"><div>${statsTable(a)}
     ${
       a.source
-        ? '<small>' + escape(a.source) + ' · Saved locally in this browser</small>'
+        ? '<small>' + escape(a.source) + ' · ' + t('Saved locally in this browser') + '</small>'
         : `
       <div class="line exports">
         <button class="outline" id="fit"><i data-lucide="download"></i>Download FIT</button>
         ${uploaded ? '<a class="outline" id="stravaActivity" target="_blank" rel="noopener noreferrer" href="https://www.strava.com/activities/' + a.stravaId + '">Open on Strava ↗</a>' : '<button class="outline" id="upload">Upload to Strava</button>'}
       </div>
-      <small id="uploadStatus" role="status">${uploaded ? 'Saved to Strava. ' : ''}FIT includes available heart rate and excludes photos and GPS coordinates.</small>`
+      <small id="uploadStatus" role="status">${uploaded ? t('Saved to Strava.') + ' ' : ''}${t('FIT includes available heart rate and excludes photos and GPS coordinates.')}</small>`
     }
     </div>
     ${a.photos?.length ? '<section id="photos" aria-label="Ride photos"></section>' : ''}
     </div>
     <hr><button class="outline" id="replay">Race on current route</button>
-    <small>Compare distance at equal elapsed time on ${escape(course.name)}. The blue rider follows the recording until it ends.</small>
+    <small>${escape(t('Compare distance at equal elapsed time on {0}. The blue rider follows the recording until it ends.', course.name))}</small>
     ${a.track && !ride.id ? '<button class="primary" id="rideTrack">Ride recorded GPS route</button><small>Generated scenery. Uses the available GPS track and starts a new comparison.</small>' : ''}
     ${a.source ? '<hr><button class="outline" id="removeActivity">Delete imported ride</button>' : ''}`,
   )
@@ -976,7 +1166,7 @@ function details(a: Session) {
         ' · ' +
         km(shot.distance) +
         ' · ' +
-        (shot.view === 'current' ? 'Manual' : 'Auto'),
+        t(shot.view === 'current' ? 'Manual' : 'Auto'),
       error,
     )
   const replay = () => {
@@ -985,7 +1175,7 @@ function details(a: Session) {
     scene.invalidate()
     hud()
     modal.close()
-    toast('Blue jersey · ' + a.name)
+    toast(t('Blue jersey') + ' · ' + a.name)
   }
   on('replay', replay)
   if (a.track && !ride.id)
@@ -995,7 +1185,7 @@ function details(a: Session) {
     })
   if (a.source) {
     on('removeActivity', async () => {
-      if (!confirm('Delete this activity from this browser?')) return
+      if (!confirm(t('Delete this activity from this browser?'))) return
       await deleteRide(a.id)
       if (group.replay?.id === a.id) {
         group.setReplay(undefined, course, ride.time)
@@ -1015,7 +1205,7 @@ function details(a: Session) {
     button.disabled = true
     try {
       if (!(await api('status')).canUpload) return await connectStrava('upload', a)
-      text('uploadStatus', 'Uploading virtual ride…')
+      text('uploadStatus', t('Uploading virtual ride…'))
       const upload = await api(
         'strava/upload?ride=' + a.id + '&name=' + encodeURIComponent(a.name),
         file(),
@@ -1037,7 +1227,7 @@ function details(a: Session) {
           return
         }
       }
-      text('uploadStatus', 'Still processing. Check Strava before retrying.')
+      text('uploadStatus', t('Still processing. Check Strava before retrying.'))
     } catch (e) {
       button.disabled = false
       throw e
@@ -1092,7 +1282,7 @@ async function historyPanel() {
                 'ride' + i,
                 'bike',
                 (a.source ? a.source + ' · ' : '') + a.name,
-                new Date(a.start).toLocaleDateString() + ' · ' + summary(a),
+                new Date(a.start).toLocaleDateString(language) + ' · ' + summary(a),
               ),
             )
             .join('')
@@ -1158,9 +1348,13 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame)
 setInterval(() => {
-  if (running || trainer.connected) hud()
-  else if (course.environment && lastRevision !== scene.mapRevision) {
+  const changed = lastRevision !== scene.mapRevision
+  if (changed) {
+    updateSceneryLabel()
     lastRevision = scene.mapRevision
+  }
+  if (running || trainer.connected) hud()
+  else if (course.environment && changed) {
     map($('map'), course, position(), zoom, scene.geography.values(), group.riders)
   }
   if ($('live')) text('live', telemetry())

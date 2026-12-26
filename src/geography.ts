@@ -8,6 +8,7 @@ export type Terrain = {
   cols: number
   rows: number
   heights: number[]
+  cover?: Uint8Array
   water: Pair[][]
   streets: Pair[][]
   buildings: { ring: Pair[]; height: number }[]
@@ -16,6 +17,7 @@ export type Terrain = {
 export type Environment = {
   kind: 'geographic'
   waterLevelM: number
+  mappedWater?: boolean
   tiles: Tile[]
   attribution: string
   bridges?: { startM: number; endM: number }[]
@@ -34,6 +36,7 @@ export function parseEnvironment(value: unknown): Environment | undefined {
   valid(
     env?.kind === 'geographic' && finite(env.waterLevelM) && typeof env.attribution === 'string',
   )
+  valid(env.mappedWater === undefined || typeof env.mappedWater === 'boolean')
   valid(Array.isArray(env.tiles) && env.tiles.length > 0 && env.tiles.length <= 10000)
   if (env.bridges !== undefined)
     valid(
@@ -82,6 +85,14 @@ export function parseTerrain(value: unknown): Terrain {
   valid(finite(t?.x) && finite(t.z) && finite(t.step) && t.step >= 0.25 && t.step <= 100)
   valid([t.rows, t.cols].every((n) => Number.isInteger(n) && n >= 2 && n <= 513))
   valid(Array.isArray(t.heights) && t.heights.length === t.cols * t.rows && t.heights.every(finite))
+  if (t.cover !== undefined) {
+    valid(
+      Array.isArray(t.cover) &&
+        t.cover.length === t.heights.length &&
+        t.cover.every((code) => Number.isInteger(code) && code >= 0 && code <= 10),
+    )
+    t.cover = Uint8Array.from(t.cover)
+  }
   t.streets ??= []
   t.water ??= []
   t.trees ??= []

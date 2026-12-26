@@ -1,0 +1,4 @@
+interface:
+  display_name: "VirtualBike Map Builder"
+  short_description: "Build and verify rideable 3D worlds from GPS tracks"
+  default_prompt: "Use $virtualbike-map-builder to create a local, rideable VirtualBike world from my route and check its terrain, elevations, and scenery."

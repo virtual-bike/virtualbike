@@ -8,7 +8,9 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import shapely as shp
-from build import SIZE, build, gpx, project, road, road_names, terrain, water_surface
+from build import gpx
+from geometry import SIZE, road_names
+from seattle import build, project, road, terrain, water_surface
 from sources import Sources
 
 

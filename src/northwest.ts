@@ -117,6 +117,45 @@ function random(seed: number) {
     return (i >>> 0) / 4294967296
   }
 }
+// Land cover tiles use the mapped water mask in place of one lake plane.
+// Share the reflection shader and clock with the existing waterfront.
+function mappedWater(t: Terrain, material: T.ShaderMaterial) {
+  const points: number[] = [],
+    indices: number[] = []
+  for (let i = 0; i < t.heights.length; i++) {
+    const x = i % t.cols,
+      z = Math.floor(i / t.cols)
+    points.push(t.x + x * t.step, t.heights[i] + 0.045, t.z + z * t.step)
+    if (x === t.cols - 1 || z === t.rows - 1 || t.cover![i] !== 8) continue
+    indices.push(i, i + t.cols, i + 1, i + 1, i + t.cols, i + t.cols + 1)
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  geometry.setIndex(indices)
+  return new T.Mesh(
+    geometry,
+    new T.ShaderMaterial({
+      uniforms: material.uniforms,
+      vertexShader: material.vertexShader,
+      fragmentShader: material.fragmentShader,
+      side: T.DoubleSide,
+    }),
+  )
+}
+
+const coverColors = [
+  '',
+  '#c0b7a8',
+  '#bcd782',
+  '#dfc277',
+  '#64985c',
+  '#efdaac',
+  '#a59888',
+  '#e4edf0',
+  '#5395ac',
+  '#b9b39e',
+  '#aaa79e',
+]
 function terrain(t: Terrain, waterLevel: number) {
   const bed = new Surface(),
     idx: number[] = []
@@ -140,6 +179,8 @@ function terrain(t: Terrain, waterLevel: number) {
       new T.Color('#88b776'),
       0.5 + 0.32 * Math.sin(x * 0.17 + z * 0.08) + 0.18 * Math.cos(z * 0.29),
     )
+    const cover = t.cover?.[i]
+    if (cover) tint.lerp(new T.Color(coverColors[cover]), 0.78)
     tint.lerp(new T.Color('#f6bd8b'), clamp(1.5 - (y - waterLevel), 0, 1))
     bed.vertex(x, y, z, tint.multiplyScalar(1 - 0.6 * Math.min(1, occlusion[i])), x / 5, z / 5)
     if (col > 0 && row > 0) idx.push(i - t.cols - 1, i - 1, i, i, i - t.cols, i - t.cols - 1)
@@ -176,7 +217,12 @@ function streets(t: Terrain, nearest: RoadIndex) {
   return surface.mesh(texture('asphalt_01.jpg'))
 }
 
-export function buildTerrain(raw: Terrain, nearest: RoadIndex, env: Environment) {
+export function buildTerrain(
+  raw: Terrain,
+  nearest: RoadIndex,
+  env: Environment,
+  water?: T.ShaderMaterial,
+) {
   const level = env.waterLevelM
   const t = gradeTerrain(raw, nearest, env)
   const group = new T.Group(),
@@ -244,7 +290,9 @@ export function buildTerrain(raw: Terrain, nearest: RoadIndex, env: Environment)
     group.add(maple)
   }
   group.add(grove.build())
-  return blended(group)
+  blended(group)
+  if (water && t.water.length) group.add(mappedWater(t, water))
+  return group
 }
 
 // A continuous curb and painted steel rail share a single shadow-casting
