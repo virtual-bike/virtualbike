@@ -1,3 +1,5 @@
+import { localStream } from './localBle.ts'
+
 // Both FTMS and the FIT record field reserve 255 for missing data.
 export function validBpm(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 255
@@ -27,7 +29,35 @@ export class Pulse {
 // A separate sensor is optional and never owns the trainer connection.
 export class HeartMonitor extends Pulse {
   device?: BluetoothDevice
-  async pair(trainer?: BluetoothDevice) {
+  private local?: AbortController
+  private localName = ''
+  get name() {
+    return this.device ? this.device.name || 'Heart rate monitor' : this.localName
+  }
+  async localConnect(id: string, name: string, lost: (reason: string) => void) {
+    const controller = new AbortController()
+    this.local = controller
+    try {
+      await localStream(
+        'heart',
+        id,
+        controller,
+        (msg) => {
+          if (msg.heart) this.record(decodeHeart(new DataView(Uint8Array.from(msg.heart).buffer)))
+          if (msg.ready) this.localName = name
+        },
+        (reason) => {
+          if (this.local !== controller) return
+          this.disconnect()
+          lost(reason)
+        },
+      )
+    } catch (e) {
+      if (this.local === controller) this.disconnect()
+      throw e
+    }
+  }
+  async pair(trainer?: BluetoothDevice, lost?: () => void) {
     if (!navigator.bluetooth)
       throw Error('Use a browser with Web Bluetooth to pair a heart rate monitor.')
     const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x180d] }] })
@@ -39,6 +69,7 @@ export class HeartMonitor extends Pulse {
         if (this.device === device) {
           this.device = undefined
           this.record()
+          lost?.()
         }
       },
       { once: true },
@@ -57,6 +88,9 @@ export class HeartMonitor extends Pulse {
     }
   }
   disconnect() {
+    this.local?.abort()
+    this.local = undefined
+    this.localName = ''
     const device = this.device
     this.device = undefined
     this.record()

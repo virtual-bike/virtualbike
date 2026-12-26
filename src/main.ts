@@ -1,14 +1,6 @@
 import './style.css'
 import { credits, withScenery } from './atlas.ts'
-import {
-  bindLabels,
-  language,
-  message,
-  preferredLanguage,
-  setLanguage,
-  t,
-  type Language,
-} from './i18n.ts'
+import { bindLabels, language, message, preferredLanguage, setLanguage, t } from './i18n.ts'
 import {
   createIcons,
   Activity,
@@ -64,16 +56,10 @@ import { tvDisplay } from './tv.ts'
 import { profile, map } from './charts.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-setLanguage(preferredLanguage(localStorage.getItem('language'), navigator.language))
+const selectedLanguage = () =>
+  preferredLanguage(localStorage.getItem('language'), navigator.language)
+setLanguage(selectedLanguage())
 const refreshLabels = bindLabels(document.body)
-function languageButton() {
-  const button = $('language')
-  button.textContent = language === 'en' ? '中文' : 'EN'
-  button.lang = language === 'en' ? 'zh-CN' : 'en'
-  button.title = language === 'en' ? '切换到简体中文' : 'Switch to English'
-  button.setAttribute('aria-label', button.title)
-}
-languageButton()
 const icons = () =>
   createIcons({
     icons: {
@@ -231,21 +217,102 @@ const rpm = () =>
       : 0
 const input = () => (trainer.connected ? trainer.power : watts)
 const bpm = () => heart.bpm ?? trainer.pulse.bpm
+const linuxHeart = /Linux/i.test(navigator.platform)
+let heartBusy = false
+const heartControls = `
+  <p id="heartStatus"></p>
+  <button class="outline" id="heartPair"></button>
+  <button class="outline" id="heartLinux">Scan via Linux Bluetooth</button>
+  <div id="heartList"></div>
+  <details id="heartHelp">
+    <summary>Chest straps and watches</summary>
+    <small>Wear your Bluetooth chest strap to wake it up.</small>
+    <small>Garmin · Enable Broadcast Heart Rate on a Bluetooth-compatible watch. ANT+ alone is unsupported.</small>
+    <small>Apple Watch · Start a Bluetooth heart rate broadcast using an iPhone app such as HeartCast. Select the app’s broadcast when pairing.</small>
+  </details>
+  <small>Recorded heart rate is included in FIT exports and Strava uploads.</small>`
 function pulse() {
-  const rate = bpm()
-  $('pulse').hidden = !rate && !heart.device
-  text('bpm', rate ? rate + ' bpm' : '—')
-  if ($('heartStatus')) {
-    text(
-      'heartStatus',
-      heart.device
-        ? (heart.device.name || t('Heart rate monitor')) +
-            (heart.bpm ? ' · ' + heart.bpm + ' bpm' : ' · ' + t('Waiting for signal'))
-        : t('Pair a Bluetooth heart rate monitor or use heart rate from your trainer.'),
-    )
-    text('heartPair', t(heart.device ? 'Disconnect monitor' : 'Pair heart rate monitor'))
-  }
+  const monitor = heart.bpm,
+    fallback = trainer.pulse.bpm,
+    rate = monitor ?? fallback
+  const value = rate ? rate + ' bpm' : heart.name ? '— bpm' : t('Connect')
+  if ($('bpm').textContent !== value) text('bpm', value)
+  $('pulse').classList.toggle('live', !!rate)
+  if (!$('heartStatus')) return
+  const status = []
+  if (heart.name)
+    status.push(heart.name + ' · ' + (monitor ? monitor + ' bpm' : t('Waiting for signal')))
+  if (!monitor && fallback) status.push(t('Trainer heart rate · {0} bpm', fallback))
+  text(
+    'heartStatus',
+    status.join(' / ') ||
+      t('Pair a Bluetooth heart rate monitor or use heart rate from your trainer.'),
+  )
+  const pair = $<HTMLButtonElement>('heartPair'),
+    scan = $<HTMLButtonElement>('heartLinux')
+  text('heartPair', t(heart.name ? 'Disconnect monitor' : 'Pair heart rate monitor'))
+  pair.hidden = !heart.name && linuxHeart && !navigator.bluetooth
+  scan.hidden = !linuxHeart || !!heart.name
+  pair.disabled = scan.disabled = heartBusy
 }
+function bindHeart() {
+  const list = $('heartList')
+  const action = async (work: () => Promise<void>) => {
+    if (heartBusy) return
+    heartBusy = true
+    text('error', '')
+    list.replaceChildren()
+    pulse()
+    try {
+      await work()
+    } finally {
+      heartBusy = false
+      pulse()
+    }
+  }
+  on('heartPair', () =>
+    action(async () => {
+      if (heart.name) heart.disconnect()
+      else await heart.pair(trainer.device, () => toast('Heart rate monitor disconnected.'))
+    }),
+  )
+  on('heartLinux', () =>
+    action(async () => {
+      list.textContent = t('Scanning for heart rate monitors…')
+      try {
+        const { devices } = await api('ble/scan?sensor=heart')
+        if (!list.isConnected || !modal.open) return
+        list.replaceChildren()
+        if (!devices.length)
+          list.textContent = t('No monitors found. Check Bluetooth broadcasting and scan again.')
+        for (const device of devices) {
+          const button = document.createElement('button')
+          button.className = 'entry'
+          button.textContent = device.name
+          button.onclick = () =>
+            action(async () => {
+              list.textContent = t('Connecting to {0}…', device.name)
+              try {
+                await heart.localConnect(device.id, device.name, error)
+              } finally {
+                list.replaceChildren()
+              }
+            }).catch(error)
+          list.append(button)
+        }
+      } catch (e) {
+        list.replaceChildren()
+        throw e
+      }
+    }),
+  )
+  pulse()
+}
+on('pulse', () => {
+  panel('Heart rate', heartControls)
+  $<HTMLDetailsElement>('heartHelp').open = !heart.name
+  bindHeart()
+})
 const fresh = () => trainer.last > 0 && performance.now() - trainer.last < 5000
 function status() {
   const el = $('trainer')
@@ -438,12 +505,12 @@ const tv = tvDisplay(
   toggle,
   toast,
 )
-function switchLanguage(value: Language) {
+function refreshLanguage() {
+  const value = selectedLanguage()
+  if (language === value) return
   setLanguage(value)
-  localStorage.setItem('language', value)
   refreshLabels()
   updateSceneryLabel()
-  languageButton()
   $('toast').hidden = true
   for (const option of weather.options) option.text = t(forecasts[readWeather(option.value)].label)
   showWeather(readWeather(weather.value))
@@ -452,7 +519,11 @@ function switchLanguage(value: Language) {
   hud()
   buttons()
 }
-on('language', () => switchLanguage(language === 'en' ? 'zh-CN' : 'en'))
+window.addEventListener('languagechange', () => {
+  // Let an open dialog finish in its original language.
+  if (modal.open) modal.addEventListener('close', refreshLanguage, { once: true })
+  else refreshLanguage()
+})
 function television() {
   if (tv.mirrored) return tv.close()
   panel(
@@ -843,7 +914,7 @@ function devices() {
       if (running) pause()
       $<HTMLButtonElement>('pair').disabled = true
       try {
-        await trainer.connect()
+        await trainer.connect(heart.device)
         status()
         devices()
       } finally {
@@ -896,12 +967,12 @@ function settings() {
   const refresh = panel(
     'Settings',
     `<div class="line"><label for="locale">Language</label>
-    <select id="locale" translate="no"><option lang="en" value="en">English</option><option lang="zh-CN" value="zh-CN">简体中文</option></select></div>
+    <select id="locale"><option value="system">Follow system</option>
+    <option lang="en" value="en" translate="no">English</option>
+    <option lang="zh-CN" value="zh-CN" translate="no">简体中文</option></select></div>
     <div class="line">Rider weight (kg)<input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
  <small>Bike weight is fixed at 9 kg. Changes apply on your next pedal stroke.</small>
- <hr><label>Heart rate</label><p id="heartStatus"></p>
- <button class="outline" id="heartPair"></button>
- <small>Recorded heart rate is included in FIT exports and Strava uploads.</small>
+ <hr><label>Heart rate</label>${heartControls}
  <hr><div class="line"><label for="quality">Graphics</label><select id="quality">
  <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
  </select></div>
@@ -916,26 +987,18 @@ function settings() {
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const locale = $<HTMLSelectElement>('locale')
-  locale.value = language
+  const saved = localStorage.getItem('language')
+  locale.value = saved === 'en' || saved === 'zh-CN' ? saved : 'system'
   locale.onchange = () => {
-    switchLanguage(locale.value as Language)
+    if (locale.value === 'system') localStorage.removeItem('language')
+    else localStorage.setItem('language', locale.value)
+    refreshLanguage()
     modal.querySelector('h2')!.textContent = t('Settings')
     refresh()
     text('error', '')
   }
   const quality = $<HTMLSelectElement>('quality')
-  pulse()
-  on('heartPair', async () => {
-    const button = $<HTMLButtonElement>('heartPair')
-    button.disabled = true
-    try {
-      if (heart.device) heart.disconnect()
-      else await heart.pair(trainer.device)
-    } finally {
-      button.disabled = false
-      pulse()
-    }
-  })
+  bindHeart()
   quality.value = scene.budget.quality
   const look = $<HTMLSelectElement>('look')
   look.value = scene.look

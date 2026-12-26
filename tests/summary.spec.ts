@@ -91,3 +91,59 @@ test('automatic photos can be disabled and absent heart rate stays missing', asy
   await expect(page.locator('#panel')).toContainText('No heart rate recorded')
   await expect(page.locator('#photos')).toHaveCount(0)
 })
+
+test('heart rate stays on the left and pairs a watch during a ride', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sample = Object.assign(new EventTarget(), {
+      value: new DataView(Uint8Array.of(1, 158, 0).buffer),
+      async startNotifications() {
+        this.dispatchEvent(new Event('characteristicvaluechanged'))
+      },
+    })
+    const watch = Object.assign(new EventTarget(), {
+      id: 'watch',
+      name: 'Garmin',
+      gatt: {
+        connect: async () => ({
+          getPrimaryService: async (id: number) => {
+            if (id !== 0x180d) throw Error('Wrong service')
+            return { getCharacteristic: async (id: number) => id === 0x2a37 && sample }
+          },
+        }),
+        disconnect() {},
+      },
+    })
+    Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => watch } })
+  })
+  await page.goto('/')
+  await expect(page.locator('.stats #pulse')).toContainText('Connect')
+  await page.click('#toggle')
+  await page.click('#pulse')
+  await expect(page.locator('#heartHelp')).toContainText('Apple Watch')
+  await page.click('#heartPair')
+  await expect(page.locator('#heartStatus')).toHaveText('Garmin · 158 bpm')
+  await page.click('#close')
+  await expect(page.locator('#bpm')).toHaveText('158 bpm')
+  await expect(page.locator('#toggle')).toHaveText('Pause')
+  await expect(page.locator('#pulse')).toContainText('Heart rate')
+  await page.click('#pulse')
+  await page.click('#heartPair')
+  await expect(page.locator('#bpm')).toHaveText('Connect')
+  await page.click('#close')
+  await expect(page.locator('#toggle')).toHaveText('Pause')
+})
+
+test('Linux monitor discovery works without Web Bluetooth', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'bluetooth', { value: undefined })
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' })
+  })
+  await page.route('**/api/ble/scan?sensor=heart', (route) =>
+    route.fulfill({ json: { devices: [{ id: 'chest', name: 'Chest strap' }] } }),
+  )
+  await page.goto('/')
+  await page.click('#pulse')
+  await expect(page.locator('#heartPair')).toBeHidden()
+  await page.click('#heartLinux')
+  await expect(page.locator('#heartList button')).toHaveText('Chest strap')
+})

@@ -92,3 +92,48 @@ test('photo milestones are spaced by time and distance, failures do not block sa
   while (!roll.full) await roll.take('current', 140, 1000)
   assert.throws(() => roll.take('current', 140, 1000), /12 photos/)
 })
+
+test('Linux heart rate and trainer streams are independent', async (t) => {
+  const { HeartMonitor } = await import('../src/heart.ts')
+  const { Trainer } = await import('../src/trainer.ts')
+  const trainer = new Trainer(() => assert.fail('Trainer disconnected'))
+  const heart = new HeartMonitor()
+  let source, lost
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.ok(url.startsWith('/api/ble/ride?'))
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          const sensor = url.includes('sensor=heart')
+          if (sensor) source = controller
+          controller.enqueue(
+            new TextEncoder().encode(
+              '{"id":"session"}\n{"ready":true}\n' +
+                (sensor ? '{"heart":[6,147]}\n' : '{"data":[64,2,0,0,201,0,125]}\n'),
+            ),
+          )
+        },
+      }),
+    )
+  })
+  try {
+    await trainer.localConnect('trainer', 'KICKR')
+    await heart.localConnect('strap', 'Chest strap', (reason) => {
+      lost = reason
+    })
+    assert.equal(heart.bpm, 147)
+    assert.equal(trainer.pulse.bpm, 125)
+    source.enqueue(new TextEncoder().encode('{"heart":[4,147]}\n'))
+    await new Promise((r) => setTimeout(r, 10))
+    assert.equal(heart.bpm, undefined)
+    source.close()
+    await new Promise((r) => setTimeout(r, 10))
+    assert.ok(lost)
+    assert.equal(heart.name, '')
+    assert.equal(trainer.power, 201)
+    assert.equal(trainer.connected, true)
+  } finally {
+    heart.disconnect()
+    trainer.disconnect()
+  }
+})

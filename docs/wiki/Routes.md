@@ -52,6 +52,8 @@ Use `build.py` for an open route or select a section with `--start-km` and `--le
 
 ## Ride Lake Washington
 
+Open **Routes → Import world → Hugging Face dataset**, enter `virtualbike/lake-washington-loop` and select **Load**. The [public world](https://huggingface.co/datasets/virtualbike/lake-washington-loop) follows the [OpenStreetMap cycling loop](https://www.openstreetmap.org/relation/6736531) clockwise for 77.80 km with about 656 m of climbing. No account or local build is required.
+
 The [optional Seattle survey provider](../../tools/geo/README.md) creates two local worlds from Ride with GPS route 42329875. After building, choose the entry marked **Local 3D terrain** under **Routes → Import world** or open one of these links.
 
 | World | Ride |

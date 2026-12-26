@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-打开 [VirtualBike](http://127.0.0.1:5173/)，点击 **开始骑行**。按 **空格** 暂停或继续。点击顶栏的 **中文** 或 **EN** 切换语言。
+打开 [VirtualBike](http://127.0.0.1:5173/)，点击 **开始骑行**。按 **空格** 暂停或继续。界面默认跟随系统，可在 **设置 → 语言** 中切换。
 
 - [连接骑行台](docs/wiki/Trainers.zh-CN.md)
 - [从 Strava、Ride with GPS 或 GPX 生成场景，或导入 Hugging Face 地图](docs/wiki/Routes.zh-CN.md)

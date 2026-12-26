@@ -1,4 +1,5 @@
 import { clamp } from './world.ts'
+import { localStream } from './localBle.ts'
 import { Pulse } from './heart.ts'
 
 export function decodeBike(d: DataView) {
@@ -96,88 +97,39 @@ export class Trainer {
   async localConnect(id: string, name: string) {
     const controller = new AbortController()
     this.local = controller
-    const headers = { 'X-VirtualBike': '1' }
-    const response = await fetch('/api/ble/ride?id=' + id, {
-      method: 'POST',
-      signal: controller.signal,
-      headers,
-    })
-    if (!response.ok || !response.body) {
-      this.clear()
-      throw Error('Trainer unavailable. Try scanning again.')
-    }
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-    let session = '',
-      buffer = '',
-      paired = false
-    const send = async (cmd?: BufferSource) => {
-      const data = cmd ? Array.from(cmd as Uint8Array).join(',') : ''
-      const r = await fetch('/api/ble/send?id=' + session + '&cmd=' + data, {
-        headers,
-        method: 'POST',
-        signal: controller.signal,
-      })
-      if (!r.ok) throw Error('Trainer session ended.')
-    }
-    const heartbeat = setInterval(() => {
-      if (session) send().catch(() => controller.abort())
-    }, 2400)
-    const consume = async () => {
-      try {
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) throw Error('The local Bluetooth service closed the connection. Scan again.')
-          buffer += value
-          const messages = buffer.split('\n')
-          buffer = messages.pop()!
-          for (const line of messages) {
-            const msg = JSON.parse(line)
-            if (msg.id) session = msg.id
-            if (msg.error) throw Error(msg.error)
-            if (msg.cps) this.read(new DataView(Uint8Array.from(msg.cps).buffer), true)
-            if (msg.data) this.read(new DataView(Uint8Array.from(msg.data).buffer))
-            if (msg.reply) this.reply?.(new DataView(Uint8Array.from(msg.reply).buffer))
-            if (msg.ready) {
-              paired = true
-              this.localName = name
-              this.warning = msg.warning || ''
-              if (msg.control) this.cp = { writeValueWithResponse: send }
-            }
-          }
-          if (paired) return
-        }
-      } catch (e) {
-        clearInterval(heartbeat)
-        controller.abort()
-        throw e
-      }
-    }
     try {
-      await consume()
+      await localStream(
+        'trainer',
+        id,
+        controller,
+        (msg, send) => {
+          if (msg.cps) this.read(new DataView(Uint8Array.from(msg.cps).buffer), true)
+          if (msg.data) this.read(new DataView(Uint8Array.from(msg.data).buffer))
+          if (msg.reply) this.reply?.(new DataView(Uint8Array.from(msg.reply).buffer))
+          if (msg.ready) {
+            this.localName = name
+            this.warning = msg.warning || ''
+            if (msg.control) this.cp = { writeValueWithResponse: send }
+          }
+        },
+        (reason) => {
+          if (this.local !== controller) return
+          this.clear()
+          this.lost(reason)
+        },
+      )
     } catch (err) {
       if (this.local === controller) this.clear()
       throw err
     }
-    const loop = async () => {
-      try {
-        while (!controller.signal.aborted) await consume()
-      } catch (err) {
-        if (this.local === controller) {
-          this.clear()
-          this.lost(err instanceof Error ? err.message : undefined)
-        }
-      } finally {
-        clearInterval(heartbeat)
-      }
-    }
-    void loop()
   }
-  async connect() {
+  async connect(monitor?: BluetoothDevice) {
     if (!navigator.bluetooth)
       throw Error(
         'Web Bluetooth is unavailable. Use Chrome on a supported Bluetooth device at localhost.',
       )
     const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }] })
+    if (device.id === monitor?.id) throw Error('Select a separate heart rate monitor.')
     this.device = device
     device.addEventListener(
       'gattserverdisconnected',

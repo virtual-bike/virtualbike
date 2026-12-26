@@ -58,6 +58,8 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 
 ## 骑行华盛顿湖
 
+打开 **路线 → 导入地图 → Hugging Face 数据集**，输入 `virtualbike/lake-washington-loop`，点击 **加载**。[公开版地图](https://huggingface.co/datasets/virtualbike/lake-washington-loop)沿 [OpenStreetMap 自行车环线](https://www.openstreetmap.org/relation/6736531)顺时针骑行，全长 77.80 km，爬升约 656 m，无需登录或在本地构建。
+
 [可选的西雅图测绘数据源](../../tools/geo/README.md)可以根据 Ride with GPS 路线 42329875 生成两张本地地图。构建后在 **路线 → 导入地图** 中选择标有“本地 3D 地形”的条目，或使用下方链接。
 
 | 地图 | 骑行内容 |

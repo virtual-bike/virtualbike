@@ -13,7 +13,7 @@ npm run dev
 
 Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** on Lake Aurora, a fictional 12.8 km route. Set your weight in Settings. The simulator starts at 180 W and adds a 9 kg bicycle to the rider's mass.
 
-The interface starts in Simplified Chinese for Chinese browser locales and English otherwise. Select **中文** or **EN** in the top bar to switch during a ride without pausing. You can also use **Settings → Language**. The browser remembers your choice. The TV window follows the ride language. Route, activity and device names keep their original spelling.
+The interface starts in Simplified Chinese for Chinese browser locales and English otherwise. Use **Settings → Language** to choose English, 简体中文 or **Follow system**. The browser remembers your choice. The TV window follows the ride language. Route, activity and device names keep their original spelling.
 
 | Control | Action |
 | --- | --- |

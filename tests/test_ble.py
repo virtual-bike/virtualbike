@@ -42,3 +42,25 @@ class Subscriptions(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await ble.subscribe(self.client, self.lost))
         self.assertEqual(self.client.start_notify.await_args.args[0], ble.BIKE)
         self.assertIn("failed", emit.call_args.kwargs["warning"])
+
+    @patch.object(ble, "emit")
+    async def test_read_only_monitor(self, emit):
+        reader = asyncio.StreamReader()
+        reader.feed_eof()
+        await ble.monitor(self.client, reader, self.lost)
+        self.client.start_notify.assert_awaited_once()
+        characteristic, notify = self.client.start_notify.await_args.args
+        self.assertEqual(characteristic, ble.uuid("2a37"))
+        notify(None, bytes([6, 143]))
+        emit.assert_called_with(heart=[6, 143])
+        self.client.write_gatt_char.assert_not_called()
+
+    @patch.object(ble, "emit")
+    @patch.object(ble.BleakScanner, "discover", new_callable=AsyncMock)
+    async def test_monitor_scan_excludes_trainer(self, discover, emit):
+        discover.return_value = {
+            "1": (Mock(address="a"), Mock(local_name="KICKR", service_uuids=[ble.FTMS])),
+            "2": (Mock(address="b"), Mock(local_name="Watch", service_uuids=[ble.HEART])),
+        }
+        await ble.scan(heart=True)
+        emit.assert_called_once_with(devices=[{"name": "Watch", "address": "b"}])

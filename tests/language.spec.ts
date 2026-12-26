@@ -3,6 +3,12 @@ import { test, expect } from '@playwright/test'
 test('change languages on a live ride and the TV without resetting the ride', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('autoPhotos', 'off'))
   await page.goto('/')
+  await expect(page.locator('#language')).toHaveCount(0)
+  const systemLanguage = (value: string) =>
+    page.evaluate((lang) => {
+      Object.defineProperty(navigator, 'language', { configurable: true, value: lang })
+      window.dispatchEvent(new Event('languagechange'))
+    }, value)
   await page.selectOption('#weather', 'light-rain')
   await page.click('#plus')
   await page.click('#tv')
@@ -10,7 +16,7 @@ test('change languages on a live ride and the TV without resetting the ride', as
   await page.click('#openTV')
   const tv = await opening
   await page.click('#toggle')
-  await page.click('#language')
+  await systemLanguage('zh-CN')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await expect(page.locator('#toggle')).toHaveText('暂停')
   await expect(page.locator('#watts')).toHaveText('190')
@@ -20,11 +26,13 @@ test('change languages on a live ride and the TV without resetting the ride', as
   await expect(page.locator('#camera')).toHaveAccessibleName('切换视角')
   await expect(tv.locator('.tv-stats')).toContainText('功率')
   await expect(tv.locator('[data-stat="status"]')).toHaveText('骑行中')
-  await page.click('#language')
+  await systemLanguage('en-US')
   await expect(page.locator('#toggle')).toHaveText('Pause')
   await expect(tv.locator('.tv-stats')).toContainText('Power')
   await tv.close()
-  await page.click('#language')
+  await page.click('#settings')
+  await page.selectOption('#locale', 'zh-CN')
+  await page.click('#apply')
   await page.click('#photo')
   await page.click('#end')
   await expect(page.locator('#modal h2')).toHaveText('骑行总结')
@@ -49,17 +57,17 @@ test.describe('Chinese browser', () => {
     await expect(page.locator('#rw')).toHaveAttribute('placeholder', '路线链接或 ID')
     await page.click('#rwLoad')
     await expect(page.locator('#error')).toContainText('请输入路线 ID')
-    await page
-      .locator('#file')
-      .setInputFiles({
-        name: 'route.gpx',
-        mimeType: 'application/gpx+xml',
-        buffer: Buffer.from(
-          '<gpx><trk><name>History</name><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0.001" lon="0"/></trkseg></trk></gpx>',
-        ),
-      })
+    await page.locator('#file').setInputFiles({
+      name: 'route.gpx',
+      mimeType: 'application/gpx+xml',
+      buffer: Buffer.from(
+        '<gpx><trk><name>History</name><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0.001" lon="0"/></trkseg></trk></gpx>',
+      ),
+    })
     await expect(page.locator('#routeName')).toHaveText('History')
     await page.click('#settings')
+    await expect(page.locator('#locale')).toHaveValue('system')
+    await expect(page.locator('#locale option:checked')).toHaveText('跟随系统')
     await page.fill('#weight', '65')
     await page.selectOption('#quality', 'eco')
     await page.selectOption('#look', 'Classic')
@@ -73,5 +81,12 @@ test.describe('Chinese browser', () => {
     await page.reload()
     await expect(page.locator('#toggle')).toHaveText('Start ride')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await page.click('#settings')
+    await expect(page.locator('#locale')).toHaveValue('en')
+    await page.selectOption('#locale', 'system')
+    await expect(page.locator('#apply')).toHaveText('保存设置')
+    await page.click('#apply')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   })
 })

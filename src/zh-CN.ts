@@ -26,6 +26,7 @@ export const zh: Readonly<Record<string, string>> = {
   History: '历史记录',
   Settings: '设置',
   Language: '语言',
+  'Follow system': '跟随系统',
   Close: '关闭',
   'Connect trainer': '连接骑行台',
   'Trainer paired': '骑行台已连接',
@@ -131,6 +132,19 @@ export const zh: Readonly<Record<string, string>> = {
   'Bike weight is fixed at 9 kg. Changes apply on your next pedal stroke.':
     '自行车重量固定为 9 kg。下次踩踏时生效。',
   'Enter a weight from 30 to 220 kg.': '请输入 30–220 kg 范围内的体重。',
+  Connect: '连接',
+  'Trainer heart rate · {0} bpm': '骑行台心率 · {0} bpm',
+  'Scanning for heart rate monitors…': '正在扫描附近的心率计…',
+  'No monitors found. Check Bluetooth broadcasting and scan again.':
+    '未找到心率计。请确认设备已开启蓝牙心率广播，再重新扫描。',
+  'Heart rate monitor disconnected.': '心率计已断开。',
+  'Heart rate monitor unavailable. Scan again.': '无法连接心率计，请重新扫描。',
+  'Chest straps and watches': '心率带和手表的连接方法',
+  'Wear your Bluetooth chest strap to wake it up.': '戴好蓝牙心率带以唤醒设备。',
+  'Garmin · Enable Broadcast Heart Rate on a Bluetooth-compatible watch. ANT+ alone is unsupported.':
+    'Garmin · 在兼容的手表上开启蓝牙心率广播。仅支持 ANT+ 的型号无法连接。',
+  'Apple Watch · Start a Bluetooth heart rate broadcast using an iPhone app such as HeartCast. Select the app’s broadcast when pairing.':
+    'Apple Watch · 用 HeartCast 等 iPhone 应用开启蓝牙心率广播，配对时选择该应用广播的设备。',
   'Heart rate monitor': '心率计',
   'Waiting for signal': '等待信号',
   'Pair a Bluetooth heart rate monitor or use heart rate from your trainer.':

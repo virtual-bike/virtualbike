@@ -43,7 +43,7 @@ button,
 .pair,
 .mode,
 label,
-.metrics > div,
+.metrics > :is(div, button),
 .control,
 .routeInfo > div,
 footer,
@@ -256,7 +256,7 @@ label svg,
   padding: 10px 0;
   border-block: 1px solid var(--edge);
 }
-.metrics > div {
+.metrics > :is(div, button) {
   gap: 9px;
   height: 33px;
   color: var(--mute);
@@ -729,10 +729,17 @@ input[type='checkbox'] {
     margin-top: 8px;
     padding: 4px 0;
   }
-  .metrics > div,
-  .metrics b {
+  .metrics > :is(div, button) {
     font-size: 10px;
     height: 21px;
+  }
+  .metrics b {
+    font-size: 10px;
+  }
+  #pulse svg {
+    display: block;
+    width: 11px;
+    height: 11px;
   }
   .control {
     font-size: 9px;
@@ -850,6 +857,11 @@ input[type='checkbox'] {
     height: 40px;
   }
 }
+@media (min-height: 646px) and (max-height: 710px) and (min-width: 951px) {
+  .stats {
+    zoom: 0.88;
+  }
+}
 @media (max-height: 645px) and (min-width: 701px) {
   :root {
     --top: 52px;
@@ -885,8 +897,36 @@ input[type='checkbox'] {
 #mirrorTV small {
   white-space: normal;
 }
-#pulse svg {
+#pulse {
+  width: 100%;
+}
+#pulse svg,
+#pulse.live b {
   color: #ff8993;
+}
+#pulse.live svg {
+  fill: currentColor;
+}
+#pulse:hover,
+#pulse:hover b {
+  color: var(--acid);
+}
+#pulse:not(.live) b {
+  font-size: 0.95em;
+}
+#heartPair,
+#heartLinux {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#heartHelp summary {
+  cursor: pointer;
+  font-size: 13px;
+  margin: 12px 0 8px;
+}
+#heartList,
+#heartStatus {
+  overflow-wrap: anywhere;
 }
 dialog:has(#photos) {
   width: min(842px, 95vw);
@@ -1011,18 +1051,6 @@ dialog:has(#photos) {
   .exports svg {
     display: none;
   }
-}
-#language {
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  min-width: 42px;
-  height: 32px;
-  color: var(--mute);
-  font-size: 13px;
-}
-#language:hover {
-  color: var(--acid);
-  border-color: currentColor;
 }
 :lang(zh-CN) .stats label,
 :lang(zh-CN) .mode {

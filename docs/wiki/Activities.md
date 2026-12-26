@@ -8,11 +8,19 @@
 
 Finish with the flag or reach the end of the course. The summary shows distance, time and ascent, followed by average and maximum power, heart rate, cadence and speed. Reopen it from **History**. Power averages include coasting. Average speed uses recorded distance and duration. Paused time is excluded from local rides. Heart rate and cadence are averaged over recorded samples. A dash means no reading is available.
 
-Select **Settings → Pair heart rate monitor** to connect a separate Bluetooth heart rate sensor in a browser with Web Bluetooth. VirtualBike also reads heart rate when a trainer sends it in Indoor Bike Data. The dedicated sensor takes priority. Readings expire after five seconds. Missing heart rate is never estimated. Available heart rate is saved locally and included in FIT downloads and Strava uploads. New imports read heart rate from FIT, GPX, TCX and Strava when available.
-
 **Automatic ride photos** is on by default. VirtualBike takes up to five photos as you ride, including side and wide views, without switching your camera. Turn this off in Settings. Press **S** for a manual shot even while paused. The limit is 12 photos per ride. Only the 3D scene is captured. Photos stay with the activity in this browser. Use the arrows to choose a photo, then **Save JPEG** or **Save all (ZIP)**.
 
 [Connect Strava](Connections.md) to upload a ride. After a successful upload, select **Open on Strava**. The [public upload API](https://developers.strava.com/docs/uploads/) accepts activity files. Photos must be [added separately on Strava](https://support.strava.com/en-us/articles/15401859-how-do-i-add-videos-and-photos-to-my-activity). On the Strava website choose **Edit → Media**, add the JPEGs and save. Extract the ZIP first if you downloaded the whole set.
+
+## Live heart rate
+
+Click **Heart rate** on the left while riding, or open **Settings → Pair heart rate monitor**. Use Web Bluetooth or choose **Scan via Linux Bluetooth** with the [local bridge](Trainers.md). The bridge can read a trainer and a separate heart rate monitor at the same time.
+
+- **Chest strap** — Wear the strap to wake it, then select it in the device picker.
+- **Garmin** — Enable **Broadcast Heart Rate** on a [Bluetooth-compatible model](https://support.garmin.com/en-GB/?faq=Zj1947s6pqAHzBCAhLhrC9). ANT+ alone is unsupported.
+- **Apple Watch** — Start a Bluetooth heart rate broadcast with an iPhone relay app such as [HeartCast](https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124). Select the broadcast in VirtualBike. Keep the relay running during the ride.
+
+The dedicated sensor takes priority. If it stops reporting for five seconds, VirtualBike uses fresh trainer readings when available. Losing the monitor leaves the ride running. Missing samples stay blank in the record. Measured heart rate is saved locally and included in FIT downloads and Strava uploads.
 
 ## Import an activity
 

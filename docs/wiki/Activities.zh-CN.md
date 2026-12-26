@@ -8,11 +8,19 @@
 
 点击旗帜或骑到终点后，汇总页会显示距离、时间和爬升，以及功率、心率、踏频、速度的平均值和最高值。可以从 **历史记录** 重新打开。平均功率包含滑行时段，平均速度按记录距离和时长计算，本地骑行不计暂停时间。心率和踏频按记录的采样值求平均。横线表示没有可用读数。
 
-在支持 Web Bluetooth 的浏览器中，选择 **设置 → 连接心率计** 配对独立蓝牙心率计。如果骑行台在 Indoor Bike Data 中提供心率，VirtualBike 也会读取，优先使用独立心率计。读数在 5 秒后失效，缺失时不估算。测得的心率保存在本地，并随 FIT 文件导出或上传至 Strava。新导入的 FIT、GPX、TCX 和 Strava 活动也会读取其中可用的心率数据。
-
 **自动拍照** 默认开启，可在设置中关闭。每次骑行最多自动拍摄 5 张照片，包含侧拍和远景等视角，不会改变你正在使用的视角。按 **S** 可手动拍照，暂停时也可用。每次骑行合计最多 12 张。照片只包含 3D 场景，随活动保存在当前浏览器里。用箭头选图后点击 **保存 JPEG**，或点击 **全部保存 (ZIP)** 打包下载。
 
 [配置 Strava](Connections.zh-CN.md) 后可上传骑行记录。上传成功后，点击 **在 Strava 中查看**。[公开上传接口](https://developers.strava.com/docs/uploads/)接受活动文件，照片需要[在 Strava 中单独添加](https://support.strava.com/en-us/articles/15401859-how-do-i-add-videos-and-photos-to-my-activity)。在 Strava 网页上打开活动，选择 **编辑 → 媒体**，添加 JPEG 后保存。打包下载的照片需先解压。
+
+## 实时心率
+
+骑行时点击左侧的 **心率**，也可以从 **设置 → 连接心率计** 进入。支持 Web Bluetooth 的浏览器可直接配对。Linux 用户安装[本地蓝牙桥接](Trainers.zh-CN.md)后，可选择 **通过 Linux 蓝牙扫描**，同时连接骑行台和独立心率计。
+
+- **心率带**　戴好蓝牙心率带，唤醒后从设备列表中选择。
+- **Garmin**　在[支持蓝牙心率广播的型号](https://support.garmin.com/en-GB/?faq=Zj1947s6pqAHzBCAhLhrC9)上开启心率广播。仅支持 ANT+ 的设备无法连接。
+- **Apple Watch**　用 [HeartCast](https://apps.apple.com/us/app/heartcast-heart-rate-monitor/id1499771124) 等 iPhone 应用转发蓝牙心率，在 VirtualBike 中选择它广播的设备。骑行期间保持转发应用运行。
+
+独立心率计优先。连续 5 秒没有读数时，如果骑行台仍在提供心率数据，会自动切换到骑行台。心率计断开不会暂停骑行，缺失的读数留空。测得的心率保存在本地，并随 FIT 文件导出或上传至 Strava。
 
 ## 导入活动
 

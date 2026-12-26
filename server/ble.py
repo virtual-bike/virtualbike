@@ -1,4 +1,4 @@
-"""Local FTMS transport over BlueZ. Print only trainer data on the JSON pipe."""
+"""Local FTMS and heart rate transport over BlueZ."""
 import asyncio
 import contextlib
 import json
@@ -11,6 +11,8 @@ def uuid(short):
     return f"0000{short}-0000-1000-8000-00805f9b34fb"
 
 
+HEART = uuid("180d")
+MEASUREMENT = uuid("2a37")
 FTMS = uuid("1826")
 POWER = uuid("2a63")
 BIKE = uuid("2ad2")
@@ -22,12 +24,15 @@ def emit(**fields):
     print(json.dumps(fields), flush=True)
 
 
-async def scan():
+async def scan(heart=False):
     results = await BleakScanner.discover(timeout=8, return_adv=True)
     devices = []
     for device, ad in results.values():
         name = ad.local_name or device.name or ""
-        if FTMS in ad.service_uuids or "KICKR" in name.upper():
+        if heart:
+            if HEART in ad.service_uuids:
+                devices.append(dict(name=name or "Heart rate monitor", address=device.address))
+        elif FTMS in ad.service_uuids or "KICKR" in name.upper():
             devices.append(dict(name=name or "FTMS trainer", address=device.address))
     emit(devices=devices)
 
@@ -83,12 +88,27 @@ async def subscribe(client, lost):
     return control
 
 
-async def ride(address):
+async def monitor(client, reader, lost):
+    """Subscribe to Heart Rate Measurement only. No control commands."""
+    await client.start_notify(MEASUREMENT, lambda _, data: emit(heart=list(data)))
+    emit(ready=True)
+    while not lost.is_set():
+        try:
+            if not await asyncio.wait_for(reader.readline(), timeout=1):
+                return
+        except TimeoutError:
+            continue
+    emit(error="Heart rate monitor disconnected.")
+
+
+async def ride(address, heart=False):
     reader = asyncio.StreamReader()
     loop = asyncio.get_running_loop()
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     lost = asyncio.Event()
     async with BleakClient(address, disconnected_callback=lambda _: lost.set(), timeout=16) as client:
+        if heart:
+            return await monitor(client, reader, lost)
         control = await subscribe(client, lost)
         if control is None:
             emit(error=LINK_LOST)
@@ -120,7 +140,12 @@ async def ride(address):
 
 
 if __name__ == "__main__":
+    heart = "--heart" in sys.argv
+    args = sys.argv[2:] if heart else sys.argv[1:]
     try:
-        asyncio.run(scan() if len(sys.argv) == 1 else ride(sys.argv[1]))
+        asyncio.run(ride(args[0], heart) if args else scan(heart))
     except Exception as exc:
-        emit(error=f"Bluetooth unavailable ({type(exc).__name__}). Wake the trainer, check BlueZ and close other apps.")
+        if heart:
+            emit(error="Heart rate monitor unavailable. Scan again.")
+        else:
+            emit(error=f"Bluetooth unavailable ({type(exc).__name__}). Wake the trainer, check BlueZ and close other apps.")

@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open [VirtualBike](http://127.0.0.1:5173/) and select **Start ride**. Press **Space** to pause or resume. Select **中文** in the top bar to switch languages.
+Open [VirtualBike](http://127.0.0.1:5173/) and select **Start ride**. Press **Space** to pause or resume. The app follows your system language by default. Override it in **Settings → Language**.
 
 - [Connect a trainer](docs/wiki/Trainers.md)
 - [Generate scenery from Strava, Ride with GPS or GPX, or load a Hugging Face world](docs/wiki/Routes.md)
