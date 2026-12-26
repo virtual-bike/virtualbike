@@ -1,8 +1,8 @@
 import * as T from 'three'
+import { bakeLook, cubeSize, readLook, shaper, type Look } from './film.ts'
 
 // One opaque scene, one quarter-resolution light buffer and one resolve.
-// All textures are eight-bit. The depth attachment is reused for contact
-// shading and light shafts without a second render of the landscape.
+// Reuse depth for contact shading, light shafts and focus falloff.
 const vertexShader = `
 varying vec2 coord;
 void main(){
@@ -16,6 +16,8 @@ uniform sampler2D depthBuffer;
 uniform vec2 pixel;
 uniform vec3 sun;
 uniform vec2 clip;
+uniform bool classic;
+uniform bool cinema;
 float meters(vec2 p){
  return clip.x/(1.-texture2D(depthBuffer,p).r*clip.y);
 }
@@ -29,7 +31,8 @@ void main(){
    float a=float(i)*2.4;
    vec2 delta=vec2(cos(a),sin(a))*(float(i)+1.)*1.7;
    vec3 s=texture2D(frame,coord+pixel*delta).rgb;
-   light+=s*smoothstep(.42,.92,luma(s));
+   if(classic)s=min(s,vec3(1.));
+   light+=min(s,vec3(3.))*smoothstep(.42,.92,luma(s));
  }
  float ray=0.;
  vec2 toLight=sun.xy-coord;
@@ -46,7 +49,8 @@ void main(){
 }`
 const resolve = `
 uniform sampler2D lightBuffer;
-vec3 smoothEdge(vec3 center){
+uniform highp sampler3D filmCube;
+vec3 smoothEdge(vec3 center,float d){
  // Directional edge filter. Leave low-contrast fabric and gravel alone.
  vec3 nw=texture2D(frame,coord+pixel*vec2(-1.,1.)).rgb;
  vec3 ne=texture2D(frame,coord+pixel).rgb;
@@ -56,6 +60,13 @@ vec3 smoothEdge(vec3 center){
  float lo=min(min(corners.x,corners.y),min(corners.z,corners.w));
  float hi=max(max(corners.x,corners.y),max(corners.z,corners.w));
  float mid=sqrt(luma(center));
+ if(cinema){
+   // Reuse the edge taps for a small focus falloff on distant scenery.
+   // Preserve the texture of the rider and nearby road.
+   float soft=smoothstep(14.,72.,d);
+   vec3 mean=.25*(nw+ne+sw+se);
+   center=mix(center,mean,.44*soft);
+ }
  if(max(mid,hi)-min(mid,lo)<max(.041,hi*.112))return center;
  if(hi-lo<.064)return mix(center,.25*(nw+ne+sw+se),.30);
  vec2 dir=vec2(dot(corners,vec4(-1.,-1.,1.,1.)),dot(corners,vec4(-1.,1.,-1.,1.)));
@@ -75,8 +86,9 @@ float occlusion(float d,vec2 offset){
 }
 #endif
 void main(){
- vec3 c=smoothEdge(texture2D(frame,coord).rgb);
  float d=meters(coord);
+ vec3 c=smoothEdge(texture2D(frame,coord).rgb,d);
+ if(classic)c=min(c,vec3(1.));
  #ifndef ECONOMY
  if(d<36.){
    vec2 r=pixel*clamp(56./d,2.,12.);
@@ -85,8 +97,37 @@ void main(){
    c*=1.-.136*shade*(1.-smoothstep(13.,36.,d));
  }
  vec4 glow=texture2D(lightBuffer,coord);
- c+=glow.rgb*vec3(.21,.17,.123)+vec3(.53,.323,.146)*glow.a;
+ if(classic){
+   c+=glow.rgb*vec3(.21,.17,.123)+vec3(.53,.323,.146)*glow.a;
+ }else{
+   // A broad, warm halo around bright surfaces. Only sample the small
+   // scatter buffer here so adding diffusion costs no extra scene pass.
+   vec2 t=pixel*8.;
+   vec3 haze=glow.rgb*.32+.17*(
+       texture2D(lightBuffer,coord+t).rgb+texture2D(lightBuffer,coord-t).rgb+
+       texture2D(lightBuffer,coord+vec2(t.x,-t.y)).rgb+texture2D(lightBuffer,coord+vec2(-t.x,t.y)).rgb);
+   c+=haze*(cinema?vec3(.215,.156,.103):vec3(.12,.112,.104));
+   c+=vec3(.4,.263,.134)*glow.a;
+   if(cinema){
+     // Thin, backlit haze between the camera and the midground. Fade
+     // into the existing atmospheric perspective of the panorama.
+     vec2 v=(sun.xy-coord)*vec2(pixel.y/pixel.x,1.);
+     float forward=sun.z/(1.+3.6*dot(v,v));
+     float air=smoothstep(5.,53.,d)*(1.-smoothstep(58.,155.,d));
+     c=mix(c,vec3(.28,.36,.46)+forward*vec3(.74,.36,.09),air*(.052+.138*forward));
+   }
+ }
  #endif
+ vec2 uv=coord-.5;
+ if(!classic){
+   c*=cinema?1.05-.64*dot(uv,uv):1.02-.23*dot(uv,uv);
+   vec3 shaped=sqrt(c/(c+${shaper}));
+   vec3 rgb=texture(filmCube,(shaped*${cubeSize - 1}.+.5)/${cubeSize}.).rgb;
+   // Stationary sub-code-value dither suppresses banding without flicker.
+   float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+   gl_FragColor=vec4(rgb+(noise-.5)/255.,1.);
+   return;
+ }
  // Warm direct light and a cool toe, with a soft roll-off on snow.
  float y=luma(c);
  c=mix(vec3(y),c,.972);
@@ -94,22 +135,41 @@ void main(){
  vec3 grade=c*(2.51*c+.24)/(c*(1.95*c+.82)+.49);
  grade+=vec3(.008,.014,.022)*(1.-smoothstep(.0,.22,y));
  grade*=mix(vec3(.91,.99,1.055),vec3(1.04,1.,.945),smoothstep(.045,.54,y));
- vec2 uv=coord-.5;
  grade*=1.04-.39*dot(uv,uv);
  gl_FragColor=vec4(grade,1.);
  #include <colorspace_fragment>
 }`
 
 export function optics(renderer: T.WebGLRenderer) {
+  // Packed HDR retains bright reflections at four bytes per pixel, the
+  // same storage as RGBA8. WebGL 2 without float targets keeps sRGB8.
+  const hdr = renderer.extensions.has('EXT_color_buffer_float')
   const frame = new T.WebGLRenderTarget(1, 1, {
-    colorSpace: T.SRGBColorSpace,
+    ...(hdr
+      ? { format: T.RGBFormat, type: T.UnsignedInt101111Type }
+      : { colorSpace: T.SRGBColorSpace }),
     depthTexture: new T.DepthTexture(1, 1),
   })
   const light = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const pixel = new T.Vector2(),
     sun = new T.Vector3()
   const clip = new T.Vector2()
+  let look = readLook(localStorage.getItem('look'))
+  const cubes = new Map<Look, T.Data3DTexture>()
+  function cube(name: Look) {
+    if (name === 'Classic') return null
+    const cached = cubes.get(name)
+    if (cached) return cached
+    const texture = new T.Data3DTexture(bakeLook(name), cubeSize, cubeSize, cubeSize)
+    texture.minFilter = texture.magFilter = T.LinearFilter
+    texture.needsUpdate = true
+    cubes.set(name, texture)
+    return texture
+  }
   const uniforms = {
+    classic: { value: look === 'Classic' },
+    cinema: { value: look === 'Cinema' },
+    filmCube: { value: cube(look) },
     clip: { value: clip },
     pixel: { value: pixel },
     sun: { value: sun },
@@ -137,6 +197,15 @@ export function optics(renderer: T.WebGLRenderer) {
   mesh.frustumCulled = false
   let economy = false
   return {
+    get look() {
+      return look
+    },
+    setLook(name: Look) {
+      look = name
+      uniforms.classic.value = look === 'Classic'
+      uniforms.cinema.value = look === 'Cinema'
+      uniforms.filmCube.value = cube(name)
+    },
     resize(x: number, y: number, eco: boolean) {
       frame.setSize(x, y)
       pixel.set(1 / x, 1 / y)

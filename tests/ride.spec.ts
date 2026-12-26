@@ -168,3 +168,37 @@ test('graphics settings change render budgets and survive a reload', async ({ pa
   await page.locator('#camera').click()
   expect(errors).toEqual([])
 })
+
+test('camera filters work during a ride and persist without float render targets', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype
+    const getExtension = proto.getExtension
+    proto.getExtension = function (name: string) {
+      return name === 'EXT_color_buffer_float' ? null : getExtension.call(this, name)
+    }
+  })
+  await page.goto('/')
+  await page.locator('#toggle').click()
+  for (const filter of ['Natural', 'Classic', 'Cinema']) {
+    await page.keyboard.press('f')
+    await expect(page.locator('#toast')).toHaveText(filter + ' filter')
+    await expect(page.locator('#toggle')).toContainText('Pause')
+  }
+  await page.locator('#settings').click()
+  await page.locator('#look').selectOption('Classic')
+  await page.locator('#apply').click()
+  await page.reload()
+  await page.locator('#settings').click()
+  await expect(page.locator('#look')).toHaveValue('Classic')
+  await page.locator('#close').click()
+  await page.keyboard.press('f')
+  await expect(page.locator('#toast')).toHaveText('Cinema filter')
+  expect(errors).toEqual([])
+})

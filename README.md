@@ -21,6 +21,7 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 | Space | Start, pause, or resume |
 | Up / Down | Adjust simulated power in 10 W steps |
 | C or camera button | Cycle through chase, first person, wide and side views |
+| F | Cycle camera filters without pausing |
 | Flag | Finish and save the ride |
 | History | Reopen a summary, download FIT, or upload to Strava |
 
@@ -39,6 +40,16 @@ Open **Settings → Graphics**. Opening Settings pauses your ride. Save your sel
 Adaptive lowers the 3D resolution during sustained slowdowns and restores it gradually. Power saver also skips light scattering and screen-space contact shading. Try it on battery or an integrated GPU. High detail keeps a fixed resolution for the current window and is intended for faster GPUs. Actual frame rates depend on the route and device.
 
 Near the road, trees have solid trunks and branches with layers of foliage. Distant trees use pre-rendered images. The side camera shows the full bicycle mesh. Other views share its vertices with a simplified mesh. The renderer reuses the scene depth for lighting and skips unchanged frames when stopped.
+
+### Camera filters
+
+Press **F** to compare filters in any camera view, or choose **Settings → Camera filter**. The browser remembers the last filter independently of graphics quality. Only the 3D view changes.
+
+- **Cinema** is the default. It pairs cool shadows with warm highlights, softens distant detail and adds a light haze when riding toward the sun.
+- **Natural** keeps neutral grays and crisper distant scenery.
+- **Classic** uses the previous color curve and glow.
+
+Cinema and Natural use 33 × 33 × 33 color lookup tables generated locally. The renderer uses a packed floating-point buffer for bright reflections on devices with `EXT_color_buffer_float` and falls back to an eight-bit sRGB buffer elsewhere. Both paths produce a standard sRGB image. Power saver keeps the color transform and skips the additional light diffusion and backlit haze.
 
 ## Connect a trainer
 

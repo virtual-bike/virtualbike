@@ -4,6 +4,7 @@ import { horizon, scenery } from './landscape.ts'
 import { parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
 import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
 import { optics } from './optics.ts'
+import type { Look } from './film.ts'
 import { FrameBudget, qualitySetting, type Quality } from './quality.ts'
 import { cyclist } from './rider.ts'
 import { sample, direction, clamp, type Course, type Tile } from './world.ts'
@@ -273,6 +274,15 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   }
   return {
     budget,
+    get look() {
+      return pipeline.look
+    },
+    setLook(look: Look) {
+      if (look === pipeline.look) return
+      pipeline.setLook(look)
+      localStorage.setItem('look', look)
+      dirty = true
+    },
     quality(setting: Quality) {
       if (setting === budget.quality) return
       budget.set(setting)
