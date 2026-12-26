@@ -1,0 +1,99 @@
+# VirtualBike world format 0.1 (draft)
+
+A **world** contains a road network, one or more routes, and optional 3D scenery. A **road** connects two nodes. A **route** tells the client which roads to follow and in which direction.
+
+Authors can use Blender, GIS software, drawing tools, AI agents, or a text editor. A minimal world needs just two files, [world.json](../examples/worlds/ridge/world.json) and [roads.json](../examples/worlds/ridge/roads.json). To try a world without custom scenery, set `tiles` to `[]` in the [Pine Ridge example](../examples/worlds/ridge/README.md). The client should still generate a road surface and a default environment.
+
+## Prototype support
+
+This is the authoring target. The current client loads directories, ZIP archives and public datasets. It resolves the Hub commit via dataset metadata before fetching the manifest. It relies on the HTTP cache. Persistent full-revision downloads and cancellation of in-flight Hub requests are future work. Each file is limited to 24 MiB. Offline archives are limited to 100 MiB compressed and 150 MiB expanded. Community tiles must be self-contained static GLBs with untextured materials, no extensions, skins or animations. Only load worlds from authors you trust.
+
+## Opening a world
+
+| Source | Entry point |
+| --- | --- |
+| Hugging Face | A public dataset at `https://huggingface.co/datasets/<owner>/<world>`. Each author maintains their own world. No central registry or official listing is required. |
+| Local directory | Select the directory containing `world.json` and preserve its subdirectories. Private routes stay local by default. |
+| Offline archive | A ZIP file with the `.vbike` extension and `world.json` at the archive root. It contains the same directory tree and works without a Hub connection. |
+
+The loader exposes two operations to the engine, reading a relative path and canceling a request. It handles Hub revisions, caching, and ZIP extraction internally.
+
+The client treats world content as data. Reject executable scripts in the runtime asset graph, absolute paths, external URIs, symbolic links, and path traversal. GLB files must embed all their resources. Enforce limits on decompressed size, texture dimensions, geometry counts, and memory use before allocating resources. Authoring tools in `source/` stay outside the runtime asset graph.
+
+## Manifest
+
+The entry point is `world.json`.
+
+| Field | Meaning |
+| --- | --- |
+| `formatVersion` | The string `"0.1"` for this draft. Report unsupported versions explicitly. |
+| `id`, `name` | A stable world identifier and a display name. Cache entries must also distinguish the source and revision. |
+| `origin` | Use `null` for fictional worlds. For geographic worlds, supply WGS84 `longitudeDeg` and `latitudeDeg`, the origin elevation `heightM`, and its `verticalDatum`. |
+| `roads` | Relative path to the road network JSON. Load it in full before starting a ride. |
+| `routes` | Each route has a unique `id`, a `name`, and ordered `steps`. Each step specifies an `edge` and a Boolean `reverse`. A route can traverse the same edge more than once. |
+| `tiles` | Optional scenery tiles. Each entry gives a GLB `path`, a local origin `positionM`, and a bounding radius `radiusM`. |
+| `credits` | Source, author, license, and covered files for each asset. Review every entry before publishing. Keep assets with unresolved permissions local. |
+
+## Coordinates and elevation
+
+Use a right-handed coordinate system in meters. Positions follow `[east, up, south]`, with north along negative Z and up along positive Y, consistent with glTF.
+
+For a geographic world, project horizontal coordinates onto a local plane near the origin. Store road elevation separately as the Y offset from the origin. For long routes, compute cumulative horizontal distance from geodesic distances during authoring so Earth's curvature does not distort road grades. Fictional worlds need no latitude or longitude.
+
+## Road network
+
+In `roads.json`, the `nodes` object maps node IDs to 3D positions. The `edges` object maps road IDs to records containing `from`, `to`, `widthM`, `surface`, `bidirectional`, and `samples`.
+
+Each sample has the form `[cumulativeHorizontalMeters, east, up, south]`. Horizontal distance starts at zero on each edge and increases strictly. The first and last positions must match the corresponding nodes. Roads that cross without sharing a node remain disconnected, as at an overpass or tunnel.
+
+### Following a route
+
+The exit node of each step must match the entry node of the next. A reverse step requires a bidirectional edge. Read its samples in reverse order and replace each cumulative distance with the edge's total horizontal length minus the original distance. At junctions, the first client will automatically follow `steps`.
+
+In Pine Ridge, the main route climbs 8 m over the first 200 horizontal meters and descends 8 m over the next 200 m. The spur turns east at the summit and runs level for 100 m. The return route starts by traversing the descent in reverse. All three routes share the same geometry.
+
+### Computing grade and distance
+
+During authoring, remove elevation spikes and correct road heights on bridges and in tunnels while preserving genuine short climbs. Interpolate elevation linearly by horizontal distance between consecutive samples.
+
+For each segment, let `run` be the change in cumulative horizontal distance and `rise` the signed change in elevation, both in meters.
+
+- Grade in percent is `100 × rise / run`.
+- Distance along the road is `sqrt(run² + rise²)`. Sum these lengths to obtain ride distance.
+
+Road rendering, wheel placement, and physics use the same samples. Resistance smoothing affects only the commands sent to the trainer.
+
+## Scenery
+
+Use local coordinates in meters for each GLB. Translate its root to `positionM`. Index tiles by spatial location so several routes can share the same scenery.
+
+The engine generates the default road surface. Keep trees and buildings clear of the roadway and align terrain with the shoulders. Detailed models, soft fog, and directional tree shadows shape the scene. The road network determines grade independently of the scenery.
+
+## Publishing and loading on Hugging Face
+
+### Prepare the dataset
+
+Place the manifest, road file, scenery, and `README.md` in the dataset repository. Use the [dataset card](https://huggingface.co/docs/hub/datasets-cards) to document coordinates, sources, licenses, generation methods, previews, intended uses, and reusable source assets. Editable files can live in `source/`. Riders can skip that directory. Follow the [Hub storage and community reuse guidelines](https://huggingface.co/docs/hub/storage-limits).
+
+### Pin a revision for each ride
+
+1. Validate the repository identifier from the rider's URL. For the default branch, request `https://huggingface.co/datasets/<owner>/<world>/resolve/main/world.json`. Riders may also specify a known commit directly.
+2. Read `X-Repo-Commit` from the successful response. If the header is missing, obtain the full commit hash from Hub metadata and fetch the manifest again at that commit.
+3. Fetch all remaining files from `/datasets/<owner>/<world>/resolve/<commit>/<path>`. Key the cache by repository, full commit hash, and relative path. Discard temporary signed redirect URLs. Pick up new releases the next time the rider opens the world.
+
+### Stream scenery
+
+Validate the road network before prefetching tiles near the start and along the road ahead. Limit concurrent downloads, combine duplicate requests, and release GPU resources for distant tiles. Back off and retry when the Hub [rate limits requests](https://huggingface.co/docs/hub/rate-limits).
+
+Use the default environment if scenery is missing. If road data is incomplete, block the start of the ride to avoid guessing grades. Riders should also be able to download a complete revision for offline use.
+
+### Protect rider data
+
+Keep ride records, account tokens, and private tracks near riders' homes out of public datasets. Strava uploads require separate authorization. Omit real-world GPS positions from activities in fictional worlds.
+
+## Pre-release checks
+
+- Open the same revision from a local directory, an offline archive, and the Hub. Compare route names, distances, grades, and scenery placement.
+- Verify that invalid nodes, disconnected steps, illegal reverse travel, non-finite numbers, and unsafe asset paths are rejected before a ride starts.
+- Update `main` during a ride and confirm that the active session keeps its original commit. Simulate a missing tile and a network outage. Trainer control should continue using the loaded road network.
+- Include documentation and license records that let others reuse the dataset. Exclude source assets that cannot be redistributed.

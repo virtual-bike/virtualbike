@@ -1,0 +1,44 @@
+{
+  "formatVersion": "0.1",
+  "id": "ridge",
+  "name": "松岭测试路",
+  "origin": null,
+  "roads": "roads.json",
+  "routes": [
+    {
+      "id": "crossing",
+      "name": "翻越松岭",
+      "steps": [
+        {"edge": "ascent", "reverse": false},
+        {"edge": "descent", "reverse": false}
+      ]
+    },
+    {
+      "id": "view",
+      "name": "观景台",
+      "steps": [
+        {"edge": "ascent", "reverse": false},
+        {"edge": "spur", "reverse": false}
+      ]
+    },
+    {
+      "id": "return",
+      "name": "反向翻越松岭",
+      "steps": [
+        {"edge": "descent", "reverse": true},
+        {"edge": "ascent", "reverse": true}
+      ]
+    }
+  ],
+  "tiles": [
+    {"path": "pines.glb", "positionM": [-7, 8, -200], "radiusM": 15}
+  ],
+  "credits": [
+    {
+      "files": ["world.json", "roads.json", "pines.glb"],
+      "author": "VirtualBike contributors",
+      "source": "Original synthetic test fixture",
+      "license": "CC-BY-4.0"
+    }
+  ]
+}

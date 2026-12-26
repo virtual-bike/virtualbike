@@ -1,0 +1,105 @@
+# VirtualBike
+
+Ride a GPX track, a Ride with GPS route, or a community-built world in a browser. The local prototype includes a power simulator, Bluetooth FTMS trainer support, four camera views, a route map, an elevation profile, local ride history, and FIT export.
+
+![Lake Aurora in VirtualBike](docs/ride.png)
+
+## Run locally
+
+Use Node.js 22.18 or later with npm and a browser with WebGL 2 and hardware acceleration. No account or trainer is required to ride the included courses.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** on Lake Aurora, a fictional 12.8 km route. Set your weight in Settings. The simulator starts at 180 W and adds a 9 kg bicycle to the rider's mass.
+
+| Control | Action |
+| --- | --- |
+| Space | Start, pause, or resume |
+| Up / Down | Adjust simulated power in 10 W steps |
+| C or camera button | Cycle through chase, first person, wide and side views |
+| Flag | Finish and save the ride |
+| History | Reopen a summary, download FIT, or upload to Strava |
+
+The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
+
+## Connect a trainer
+
+Wake the trainer and close other apps controlling it. Select **Connect trainer**. Pairing starts in read-only mode. Pedal and verify the live watts and cadence before starting a ride.
+
+- **Web Bluetooth** — Select **Choose trainer** in a browser that supports Web Bluetooth on your platform. Select a trainer advertising the FTMS service.
+- **Linux with BlueZ** — Install the optional local bridge below, then select **Scan via Linux Bluetooth**. Select your trainer from the five-second scan. The bridge runs on the computer hosting VirtualBike. It works even when the browser has no Web Bluetooth API.
+
+From the project root, with Bluetooth enabled and Python 3.11 or newer available, run the following once.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r server/requirements.txt
+```
+
+Alternatively, use `uv venv .venv` followed by `uv pip install -r server/requirements.txt`. The server looks for `.venv/bin/python`. BlueZ must be running and accessible to the current Linux user.
+
+**Optional slope control** appears only when the trainer reports support for FTMS indoor bike simulation. It requires explicit opt-in after pairing. The prototype sends at most one grade adjustment per second, limited to one percentage point per update and a range of −6% to +8%. The physics engine still uses the road's actual grade. Pausing requests a return to flat and a stop. A broken Bluetooth link cannot guarantee a reset. Stop pedaling and check the trainer if resistance behaves unexpectedly. Hardware compatibility is still being tested.
+
+![Side camera showing the animated rider and bicycle](docs/side.png)
+
+## Ride a different route
+
+Open **Routes** or click the course name.
+
+| Source | How to load it |
+| --- | --- |
+| Pine Ridge | Choose one of three routes through the [sample road network](examples/worlds/ridge/README.md). |
+| GPX | Select a local file with a continuous track or route. Missing heights are interpolated. Tracks with no elevation are flat. |
+| Ride with GPS | Configure credentials below. Select Lake Washington Loop or enter a route ID or URL. |
+| Hugging Face | Enter a public dataset URL, `owner/world`, or `owner/world@<full-commit-hash>`. The loader resolves a revision once and reads roads and nearby GLB tiles from that revision. |
+| World folder | Select a directory containing `world.json`. |
+| Offline map | Load a ZIP renamed to `.vbike` with `world.json` at the root. The app itself still needs to be served. |
+
+GPS imports use the track geometry and filtered elevation. The mountains, water, vegetation, roadside terrain, and minimap contours are illustrative. Elevation gain can differ from the source because sampling and smoothing differ. Tight switchbacks, bridges, intersections, and route sections that overlap can have visible clipping. There is no automatic reconstruction of real buildings or terrain yet.
+
+### Make a world
+
+Copy [Pine Ridge](examples/worlds/ridge) and edit the roads and routes according to the [world format](docs/world-format.md). Start with an empty tile list. The client generates a rideable road and default scenery. Add static GLB scenery, check the route locally, then publish the world directory as a dataset on your own Hugging Face account. There is no central registration step. The project's [Hugging Face organization](https://huggingface.co/virtualbike) is reserved for shared assets and worlds.
+
+To build a sample offline archive with Python, run this from the repository root.
+
+```sh
+python3 -m zipfile -c ridge.vbike examples/worlds/ridge/world.json examples/worlds/ridge/roads.json examples/worlds/ridge/pines.glb
+```
+
+## Local service configuration
+
+The development and preview servers are intended for one rider on a trusted computer. Keep them on loopback. A static build alone supports the simulator, local and public maps, direct Web Bluetooth and FIT export. Ride with GPS, Strava, and Linux Bluetooth require the local service.
+
+Use [.env.example](.env.example) as a template. Keep secrets in `.env.local` with permissions set to `600`. Restart the server after changes. Each setting is resolved from the process environment, the project file, then `~/.env.local`. Never put credentials in a world or a client-side environment variable.
+
+**Ride with GPS** — For personal use, configure `RWGPS_API_KEY` and `RWGPS_AUTH_TOKEN` from [API clients](https://ridewithgps.com/api/api_clients). Use a user authentication token. The API secret serves a different purpose. The server reads only the requested route and returns its name and track points. See [authentication](https://ridewithgps.com/api/v1/doc/getting_started/authentication).
+
+**Strava** — Create a [Strava app](https://www.strava.com/settings/api) and set the authorization callback domain to the host you use locally, e.g. `localhost` for `http://localhost:5173`. Configure `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET`. Choose Settings → Strava connection, authorize activity uploads, then open a saved ride and select **Upload to Strava**. Each upload is explicit. The server keeps OAuth tokens and upload IDs in memory until disconnection or restart. FIT files contain virtual cycling data without GPS positions. The [Strava integration](https://developers.strava.com/docs/uploads/) still needs a live account test. Simulator rides use synthetic power and cadence.
+
+## Development
+
+```sh
+npm test
+npm run build
+npx playwright install chromium --only-shell
+npm run test:browser
+npm run preview
+```
+
+Stop the dev server before running preview on the same port. Browser tests use a simulated trainer and never upload activities.
+
+| Module | Role |
+| --- | --- |
+| [World](src/world.ts) and [loaders](src/load.ts) | Validate and traverse road networks, project tracks, load local archives and pinned datasets |
+| [Ride](src/ride.ts) | Model power, drag, rolling resistance, gravity and inertia, and encode FIT |
+| [Trainer](src/trainer.ts) | Decode FTMS packets and serialize control procedures over either Bluetooth transport |
+| [Scene](src/scene.ts), [landscape](src/landscape.ts) and [rider](src/rider.ts) | Render with Three.js, stream road segments and scenery, and solve rider joints against the pedals and bars |
+| [Local server](server/api.mjs) | Keep account credentials server-side and broker optional Linux Bluetooth access |
+
+## License
+
+Project code is under [Apache-2.0](LICENSE). Original artwork and the Pine Ridge sample data are under [CC BY 4.0](LICENSE-ART). Third-party assets retain their own terms. See [asset credits](docs/credits.md).

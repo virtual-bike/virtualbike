@@ -1,0 +1,186 @@
+import * as T from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { horizon, scenery } from './landscape.ts'
+import { cyclist } from './rider.ts'
+import { sample, direction, clamp, type Course, type Tile } from './world.ts'
+
+function dispose(root: T.Object3D) {
+  root.removeFromParent()
+  root.traverse((o) => {
+    if (o instanceof T.Mesh) {
+      o.geometry.dispose()
+      if (o instanceof T.InstancedMesh) o.dispose()
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        for (const item of Object.values(m))
+          if (item instanceof T.Texture && !item.image?.src?.includes('/art/')) item.dispose()
+        m.dispose()
+      }
+    }
+  })
+}
+async function tileMesh(c: Course, t: Tile) {
+  const data = await c.source!(t.path)
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  if (
+    view.getUint32(0, true) !== 0x46546c67 ||
+    view.getUint32(4, true) !== 2 ||
+    view.getUint32(8, true) !== data.length
+  )
+    throw Error('Invalid GLB')
+  const size = view.getUint32(12, true)
+  if (size > 2000000) throw Error('Oversized GLB metadata')
+  const info = JSON.parse(new TextDecoder().decode(data.subarray(20, 20 + size)))
+  // Accept a bounded subset of glTF for community scenery.
+  if (
+    info.extensionsUsed?.length ||
+    info.images?.length ||
+    info.skins?.length ||
+    info.animations?.length ||
+    info.nodes.length > 4000 ||
+    info.accessors.reduce((n: number, a: any) => n + Math.abs(a.count), 0) > 2500000 ||
+    /"uri"\s*:/.test(JSON.stringify(info))
+  )
+    throw Error('Use static, untextured, embedded GLB tiles.')
+  const mesh = (await new GLTFLoader().parseAsync(data.slice().buffer, '')).scene
+  mesh.position.set(...t.positionM)
+  return mesh
+}
+export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(57, 1, 0.08, 3400)
+  const sky = horizon(),
+    bike = cyclist(renderer, warn)
+  const sun = new T.DirectionalLight(0xffe4bc, 3.25)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -32, right: 32, bottom: -32, top: 32, near: 0.1, far: 180 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = 0.022
+  sun.shadow.bias = -0.00022
+  scene.add(sky, bike.root, new T.HemisphereLight(0xf3f8ff, 0x9db4cb, 1.24), sun, sun.target)
+  scene.fog = new T.FogExp2(0xe4d8bb, 0.0049)
+  const chunk = new Map<number, T.Group>(),
+    tiles = new Map<Tile, T.Group | null>()
+  let course: Course,
+    heading = 0,
+    mode = 0,
+    dirty = true,
+    lastDistance = -1
+  T.DefaultLoadingManager.onLoad = () => {
+    dirty = true
+  }
+  function resize() {
+    dirty = true
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    camera.aspect = w / h
+    camera.fov = w < h ? 72 : 57
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6))
+    renderer.setSize(w, h, false)
+  }
+  resize()
+  new ResizeObserver(resize).observe(canvas)
+  function reset(c: Course) {
+    chunk.forEach(dispose)
+    chunk.clear()
+    tiles.forEach((o) => o && dispose(o))
+    tiles.clear()
+    dirty = true
+    course = c
+    heading = direction(c, 0, 13)
+  }
+  let loading = false
+  function update(s: number, dt: number, rpm: number) {
+    if (!dirty && s === lastDistance && !rpm && !loading) return
+    dirty = false
+    lastDistance = s
+    const p = sample(course, s),
+      base = new T.Vector3(p.x, p.y, p.z)
+    const i = Math.floor(s / 120)
+    for (const [key, obj] of chunk)
+      if (key < i - 1 || key > i + 4) {
+        dispose(obj)
+        chunk.delete(key)
+      }
+    for (let key = i - 1; key <= i + 4; key++) {
+      if (key < 0 || key * 120 >= course.length || chunk.has(key)) continue
+      const obj = scenery(
+        course,
+        key === 0 ? -60 : key * 120,
+        (key + 1) * 120 >= course.length ? course.length + 60 : (key + 1) * 120,
+      )
+      scene.add(obj)
+      chunk.set(key, obj)
+    }
+    for (const tile of course.tiles) {
+      const [x, , z] = tile.positionM,
+        d = Math.hypot(x - p.x, z - p.z) - tile.radiusM
+      if (d > 450 && tiles.has(tile)) {
+        const obj = tiles.get(tile)
+        if (obj) dispose(obj)
+        tiles.delete(tile)
+      } else if (!loading && d < 350 && !tiles.has(tile)) {
+        loading = true
+        tiles.set(tile, null)
+        tileMesh(course, tile)
+          .then((obj) => {
+            if (!tiles.has(tile)) dispose(obj)
+            else {
+              tiles.set(tile, obj)
+              scene.add(obj)
+            }
+          })
+          .catch(() => warn('Scenery tile unavailable. Riding with basic terrain.'))
+          .finally(() => {
+            loading = false
+            dirty = true
+          })
+      }
+    }
+    const a = direction(course, s, 3),
+      ahead = direction(course, s + 2, 12)
+    const diff = ahead - heading
+    heading += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-dt * 6))
+    const right = Math.min(p.width * 0.225, 1.24)
+    bike.root.position.copy(base).add(new T.Vector3(Math.cos(a) * right, 0.025, Math.sin(a) * right))
+    bike.root.rotation.order = 'YXZ'
+    bike.root.rotation.set(Math.atan(p.grade / 100), -a, -clamp(Math.sin(ahead - a) * 0.6, -0.23, 0.23))
+    bike.root.visible = mode !== 1
+    bike.update(dt, rpm, s)
+    const forward = new T.Vector3(Math.sin(heading), 0, -Math.cos(heading))
+    const distance = mode === 1 ? 0 : mode === 2 ? 10.4 : 6.25
+    camera.position.copy(bike.root.position).addScaledVector(forward, -distance)
+    if (mode === 0)
+      camera.position.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), -1.28)
+    camera.position.y +=
+      (mode === 1 ? 1.57 : mode === 2 ? 5.4 : 2.22) - distance * clamp(p.grade / 100, -0.09, 0.09)
+    const target = bike.root.position.clone().addScaledVector(forward, 13)
+    target.y +=
+      (mode === 1 ? 0.2 : mode === 2 ? -0.6 : 0.92) + clamp(sample(course, s + 13).y - p.y, -1.5, 1.5)
+    if (mode === 0) target.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), 2.06)
+    if (mode === 3) {
+      camera.position.copy(bike.root.position).addScaledVector(forward, -1.1)
+      camera.position.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), 2.55)
+      camera.position.y += 1.15
+      target.copy(bike.root.position)
+      target.y += 0.93
+    }
+    camera.lookAt(target)
+    sky.position.copy(base)
+    sun.position.copy(base).add(new T.Vector3(-48, 42, -38))
+    sun.target.position.copy(base)
+    renderer.render(scene, camera)
+  }
+  return {
+    reset,
+    update,
+    camera: () => {
+      dirty = true
+      return (mode = (mode + 1) % 4)
+    },
+  }
+}

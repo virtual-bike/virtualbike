@@ -1,0 +1,25 @@
+{
+  "nodes": {
+    "start": [0, 0, 0],
+    "summit": [0, 8, -200],
+    "valley": [0, 0, -400],
+    "lookout": [100, 8, -200]
+  },
+  "edges": {
+    "ascent": {
+      "from": "start", "to": "summit", "bidirectional": true,
+      "widthM": 5, "surface": "asphalt",
+      "samples": [[0, 0, 0, 0], [200, 0, 8, -200]]
+    },
+    "descent": {
+      "from": "summit", "to": "valley", "bidirectional": true,
+      "widthM": 5, "surface": "asphalt",
+      "samples": [[0, 0, 8, -200], [200, 0, 0, -400]]
+    },
+    "spur": {
+      "from": "summit", "to": "lookout", "bidirectional": true,
+      "widthM": 3, "surface": "gravel",
+      "samples": [[0, 0, 8, -200], [100, 100, 8, -200]]
+    }
+  }
+}

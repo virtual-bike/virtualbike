@@ -1,0 +1,188 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { alpine, geo, manifest, pathOK, sample } from '../src/world.ts'
+import { Ride, encodeFit, crc } from '../src/ride.ts'
+import { Trainer, simulation, decodeBike } from '../src/trainer.ts'
+const read = (name) => JSON.parse(fs.readFileSync('examples/worlds/ridge/' + name + '.json'))
+const world = () => manifest(read('world'), read('roads'), async () => new Uint8Array())
+test('routes share a summit, support reverse traversal and retain physical distances', () => {
+  const [main, branch, reverse] = world().routes.map((r) => r.load())
+  assert.equal(main.gain, 8)
+  assert.equal(main.length, Math.hypot(200, 8) * 2)
+  assert.equal(sample(main, 50).grade, 4)
+  assert.equal(sample(main, 250).grade, -4)
+  assert.equal(sample(branch, 250).grade, 0)
+  assert.equal(sample(reverse, 0).z, -400)
+  assert.equal(sample(reverse, reverse.length).z, 0)
+  assert.equal(sample(branch, branch.length).x, 100)
+})
+test('bad paths, disconnected routes and unsupported reversals are rejected', () => {
+  for (const p of ['../x', 'https://host/a', '/abs', 'x\\z', 'a/%2e', 'a/./x'])
+    assert.equal(pathOK(p), false)
+  const w = read('world'),
+    r = read('roads')
+  r.edges.ascent.bidirectional = false
+  assert.throws(() => manifest(w, r).routes[2].load())
+  w.routes[0].steps[1].reverse = true
+  assert.throws(() => manifest(w, r).routes[0].load())
+  r.edges.ascent.samples[1][0] = 0
+  assert.throws(() => manifest(w, r).routes[1].load())
+})
+test('missing elevation interpolates and duplicates are skipped', () => {
+  const c = geo(
+    'Track',
+    [
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0.001, null],
+      [0, 0.002, 8],
+    ],
+    'GPX',
+  )
+  assert.equal(c.points.length, 3)
+  assert.equal(c.points[1].y, 4)
+  assert.throws(() =>
+    geo(
+      'Track',
+      [
+        [0, 0, 1],
+        [2, 0, 5],
+      ],
+      'GPX',
+    ),
+  )
+})
+test('scenery does not affect speed, and power drives motion', () => {
+  const c = alpine(),
+    a = new Ride(c),
+    b = new Ride({ ...c, tiles: [{}] })
+  a.tick(60, 210, 90, 70)
+  b.tick(60, 210, 90, 70)
+  assert.ok(a.distance > 150)
+  assert.equal(a.distance, b.distance)
+  assert.equal(a.avg, 210)
+  const v = a.speed
+  a.tick(2, 0, 0, 70)
+  assert.ok(a.speed < v)
+})
+test('FIT header, records and file checksums', () => {
+  const a = new Ride(alpine())
+  a.tick(15.2, 175, 83, 71)
+  const file = encodeFit(a.finish())
+  assert.equal(String.fromCharCode(...file.subarray(8, 12)), '.FIT')
+  assert.equal(new DataView(file.buffer).getUint32(4, true), file.length - 16)
+  assert.equal(crc(file.slice(0, 14)), 0)
+  assert.equal(crc(file), 0)
+})
+test('FTMS fields include optional preceding values', () => {
+  const data = new DataView(
+    Uint8Array.from([0x7e, 0, 1, 2, 1, 1, 180, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1]).buffer,
+  )
+  assert.deepEqual(decodeBike(data), { power: 260, cadence: 90 })
+  assert.equal(new DataView(simulation(-100).buffer).getInt16(3, true), -600)
+  assert.equal(new DataView(simulation(100).buffer).getInt16(3, true), 800)
+})
+test('FTMS control requires opt-in, ramps, resets and stops', async () => {
+  const t = new Trainer(() => {})
+  const sent = []
+  t.cp = {
+    async writeValueWithResponse(data) {
+      sent.push(Array.from(data))
+      t.reply(new DataView(Uint8Array.of(128, data[0], 1).buffer))
+    },
+  }
+  await t.setGrade(7)
+  assert.deepEqual(sent, [])
+  await t.enable()
+  await t.setGrade(7)
+  assert.equal(t.grade, 1)
+  await t.disable()
+  assert.deepEqual(
+    sent.map((x) => x[0]),
+    [0, 7, 17, 17, 17, 8],
+  )
+  assert.deepEqual(sent.at(-2), Array.from(simulation(0)))
+  assert.equal(t.active, false)
+})
+test('Linux bridge reads cadence, drops a lost stream, and never writes without opt-in', async () => {
+  const original = globalThis.fetch
+  let source,
+    lost = false,
+    commands = 0
+  const t = new Trainer(() => {
+    lost = true
+  })
+  try {
+    globalThis.fetch = async (url) => {
+      if (!url.startsWith('/api/ble/ride?')) {
+        commands++
+        return new Response()
+      }
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            source = controller
+            controller.enqueue(
+              new TextEncoder().encode(
+                '{"id":"test"}\n{"ready":true,"control":true}\n{"data":[68,0,0,0,180,0,211,0]}\n',
+              ),
+            )
+          },
+        }),
+      )
+    }
+    await t.localConnect('test', 'Test KICKR')
+    assert.equal(t.connected, true)
+    assert.equal(t.power, 211)
+    assert.equal(t.cadence, 90)
+    assert.equal(commands, 0)
+    source.close()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(lost, true)
+    assert.equal(t.connected, false)
+  } finally {
+    t.disconnect()
+    globalThis.fetch = original
+  }
+})
+test('Hub reads use one pinned revision for manifest, roads and scenery', async () => {
+  const { hub } = await import('../src/load.ts')
+  const orig = globalThis.fetch
+  const version = 'a'.repeat(40)
+  const urls = []
+  globalThis.fetch = async (url) => {
+    urls.push(url)
+    if (url.includes('/api/')) return Response.json({ sha: version })
+    if (url.endsWith('world.json')) return Response.json(read('world'))
+    if (url.endsWith('roads.json')) return Response.json(read('roads'))
+    return new Response(new Uint8Array([1]))
+  }
+  try {
+    const w = await hub('https://huggingface.co/datasets/test/ridge')
+    const c = w.routes[0].load()
+    await c.source(c.tiles[0].path)
+    assert.equal(urls.length, 4)
+    for (const url of urls.slice(1))
+      assert.ok(url.startsWith('https://huggingface.co/datasets/test/ridge/resolve/' + version + '/'))
+    await assert.rejects(() => hub('https://example.org/other/dataset'))
+  } finally {
+    globalThis.fetch = orig
+  }
+})
+test('an offline archive loads the same roads and embedded GLB', async () => {
+  const { localWorld } = await import('../src/load.ts')
+  const { zipSync } = await import('fflate')
+  const bytes = zipSync(
+    Object.fromEntries(
+      ['roads.json', 'world.json', 'pines.glb'].map((p) => [
+        p,
+        fs.readFileSync('examples/worlds/ridge/' + p),
+      ]),
+    ),
+  )
+  const w = await localWorld([new File([bytes], 'test.vbike')])
+  const c = w.routes[0].load()
+  assert.equal(c.gain, 8)
+  assert.equal((await c.source('pines.glb')).length, 11500)
+})
