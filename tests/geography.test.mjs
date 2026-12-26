@@ -1,0 +1,101 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { localWorlds } from '../server/worlds.mjs'
+import {
+  parseEnvironment,
+  parseTerrain,
+  gradeTerrain,
+  elevation,
+  roadIndex,
+} from '../src/geography.ts'
+import { manifest } from '../src/world.ts'
+
+const read = (name) => JSON.parse(readFileSync('examples/worlds/ridge/' + name + '.json'))
+const environment = {
+  kind: 'geographic',
+  waterLevelM: 0,
+  attribution: 'Synthetic',
+  tiles: [{ path: 'terrain/0.json', positionM: [0, 0, -100], radiusM: 180 }],
+}
+const terrain = { x: -4, z: -104, step: 4, cols: 2, rows: 2, heights: [1, 2, 4, 5] }
+
+test('geographic tiles preserve route grades and meet at shared grid vertices', () => {
+  const data = read('world')
+  data.environment = environment
+  const c = manifest(data, read('roads')).routes[0].load()
+  const nearest = roadIndex(c)
+  assert.equal(nearest(0, -100).y, 4)
+  assert.ok(nearest(0, -100).edge < 0)
+  assert.ok(nearest(8, -100).edge > 0)
+  const left = parseTerrain({ ...terrain })
+  assert.equal(elevation(left, -2, -102), 3)
+  const right = parseTerrain({ ...terrain, x: 0, heights: [2, 1, 5, 4] })
+  const a = gradeTerrain(left, nearest),
+    b = gradeTerrain(right, nearest)
+  assert.equal(elevation(a, 0, -100), 3.84)
+  assert.equal(elevation(a, 0, -102), elevation(b, 0, -102))
+  assert.equal(c.gain, 8)
+  assert.equal(elevation(left, 0, -100), 5)
+  const afar = parseTerrain({ ...terrain, x: 250 })
+  assert.deepEqual(gradeTerrain(afar, nearest).heights, afar.heights)
+})
+test('invalid geographic references and feature data fail before rendering', () => {
+  assert.equal(parseEnvironment(undefined), undefined)
+  for (const path of ['../road.json', 'x.glb', '/world.json', 'https://example.org/file.json']) {
+    assert.throws(() =>
+      parseEnvironment({ ...environment, tiles: [{ ...environment.tiles[0], path }] }),
+    )
+  }
+  assert.throws(() => parseEnvironment({ ...environment, roadNames: [{ startM: -1, name: 'x' }] }))
+  for (const fields of [
+    { rows: 1 },
+    { cols: 513 },
+    { heights: [0, 0, NaN, 0] },
+    { step: 0 },
+    { trees: [[0, 1, Infinity]] },
+    { water: [[[0, 1]]] },
+    { buildings: [{ ring: [], height: 1 }] },
+    {
+      streets: [
+        [
+          [0, 1],
+          [2, null],
+        ],
+      ],
+    },
+  ]) {
+    assert.throws(() => parseTerrain({ ...terrain, ...fields }))
+  }
+})
+test('local world library ignores incomplete builds and rejects private paths and symlinks', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'vbike-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'demo'))
+  mkdirSync(join(root, 'unfinished'))
+  writeFileSync(join(root, 'demo/world.json'), JSON.stringify({ ...read('world'), environment }))
+  writeFileSync(join(root, 'private.json'), '{}')
+  symlinkSync(join(root, 'private.json'), join(root, 'demo/other.json'))
+  const handler = localWorlds(root)
+  const run = (path) =>
+    handler(
+      '/api/worlds' + path,
+      {},
+      (_, data) => data,
+      () => false,
+    )
+  assert.deepEqual(await run(''), [
+    { id: 'demo', name: read('world').name, count: 3, geographic: true },
+  ])
+  for (const path of [
+    '/demo/../private.json',
+    '/demo/other.json',
+    '/demo/.env.local',
+    '/demo/secret.js',
+    '/../demo/world.json',
+  ]) {
+    assert.equal(await run(path), false)
+  }
+})

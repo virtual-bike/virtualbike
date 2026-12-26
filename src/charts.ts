@@ -1,4 +1,5 @@
 import { direction, sample, type Course } from './world.ts'
+import type { Terrain, Pair } from './geography.ts'
 const lime = '#cbff59'
 export function profile(canvas: HTMLCanvasElement, c: Course, s: number) {
   const ctx = canvas.getContext('2d')!,
@@ -27,29 +28,69 @@ export function profile(canvas: HTMLCanvasElement, c: Course, s: number) {
   ctx.arc(x, y(sample(c, s).y), 9, 0, 7)
   ctx.fill()
 }
-export function map(canvas: HTMLCanvasElement, c: Course, s: number, zoom: number) {
+export function map(
+  canvas: HTMLCanvasElement,
+  c: Course,
+  s: number,
+  zoom: number,
+  terrain: Iterable<Terrain>,
+) {
   const ctx = canvas.getContext('2d')!,
     w = canvas.width,
     h = canvas.height
   const p = sample(c, s),
     a = direction(c, s)
-  const scale = 0.19 * zoom
+  const scale = (c.environment ? 0.95 : 0.19) * zoom
   ctx.fillStyle = '#23302d'
   ctx.fillRect(0, 0, w, h)
   ctx.save()
   ctx.translate(w * 0.48, h * 0.64)
-  ctx.strokeStyle = '#405143'
-  ctx.lineWidth = 1.2
-  for (let line = -20; line < 28; line++) {
-    ctx.beginPath()
-    for (let z = -250; z <= 180; z += 6) {
-      const y = z + p.z * scale
-      ctx.lineTo(
-        line * 22 + Math.sin(y / 52 + line * 0.31) * 33 + Math.sin(y / 90) * 45 - ((p.x * scale) % 22),
-        z,
-      )
+  if (c.environment) {
+    ctx.save()
+    ctx.scale(scale, scale)
+    ctx.translate(-p.x, -p.z)
+    const draw = (ring: Pair[], color: string, line = 0) => {
+      ctx.beginPath()
+      for (const [x, z] of ring) ctx.lineTo(x, z)
+      if (line) {
+        ctx.lineWidth = line
+        ctx.strokeStyle = color
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = color
+        ctx.fill()
+      }
     }
-    ctx.stroke()
+    for (const t of terrain) {
+      for (const polygon of t.water) draw(polygon, '#2a6178')
+      ctx.fillStyle = '#355443'
+      for (const [x, z, h] of t.trees) {
+        if (Math.abs(x - p.x) * scale > w * 0.53 || Math.abs(z - p.z) * scale > 235) continue
+        ctx.beginPath()
+        ctx.arc(x, z, Math.min(7, h * 0.33), 0, 2 * Math.PI)
+        ctx.fill()
+      }
+      for (const b of t.buildings) draw(b.ring, '#48534d')
+      for (const line of t.streets) draw(line, '#718073', 4)
+    }
+    ctx.restore()
+  } else {
+    ctx.strokeStyle = '#405143'
+    ctx.lineWidth = 1.2
+    for (let line = -20; line < 28; line++) {
+      ctx.beginPath()
+      for (let z = -250; z <= 180; z += 6) {
+        const y = z + p.z * scale
+        ctx.lineTo(
+          line * 22 +
+            Math.sin(y / 52 + line * 0.31) * 33 +
+            Math.sin(y / 90) * 45 -
+            ((p.x * scale) % 22),
+          z,
+        )
+      }
+      ctx.stroke()
+    }
   }
   const trace = (off: number) => {
     ctx.beginPath()

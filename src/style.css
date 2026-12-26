@@ -373,9 +373,40 @@ footer {
 .routeInfo > div svg:nth-of-type(2) {
   margin-left: 10px;
 }
+#street {
+  position: absolute;
+  left: 9px;
+  bottom: 9px;
+  max-width: 75%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #10191bd9;
+  font-size: 11px;
+}
 .profile {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+#preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 70%;
+  margin: 0;
+  opacity: 0;
+  cursor: crosshair;
+}
+.profile:focus-within #profile {
+  outline: 1px solid var(--acid);
+}
+#backStart {
+  font: inherit;
+  color: var(--acid);
+  padding: 0;
 }
 #profile {
   width: 100%;

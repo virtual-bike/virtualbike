@@ -5,6 +5,9 @@ VirtualBike contributors release the original project artwork and Pine Ridge dat
 | Files in public/art | Source | Terms |
 | --- | --- | --- |
 | aurora.png, spruce.png, verge.png | Original mountain panorama and vegetation textures generated with OpenAI ImageGen for this project | CC BY 4.0 to the extent copyright applies |
+| northwest/shore.png, northwest/maple.png | Original illustrated lakeshore and tree artwork generated with OpenAI ImageGen for this project | CC BY 4.0 to the extent copyright applies |
+| northwest/leafy-grass.jpg | [Poly Haven Leafy Grass](https://polyhaven.com/a/leafy_grass), 1K diffuse | CC0 |
+| canopy.webp, understory.webp, fine_grained_wood.jpg, grass_ground.jpg | [Vegetation models, texture sources and processing](landscape-credits.md) | CC0 |
 | cyclist.glb | [tevy Cyclist v1, LOD0](https://tevy.dev/models/cyclist) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | road-bicycle.glb | [tevy Road Bicycle v1, LOD0](https://tevy.dev/models/road-bicycle) | CC0 |
 | asphalt_01.jpg | [Poly Haven Asphalt 01](https://polyhaven.com/a/asphalt_01), 1K diffuse | [CC0](https://polyhaven.com/license) |
@@ -14,3 +17,5 @@ VirtualBike contributors release the original project artwork and Pine Ridge dat
 The rider pose, pedal animation, and joint constraints are computed at runtime. The browser renders the panoramic background behind a three-dimensional foreground.
 
 The UI uses Inter and Barlow Condensed under the SIL Open Font License and Lucide icons under the ISC and MIT licenses. Three.js provides the GLTF loader, Meshopt decoder, and Basis Universal transcoder. See the installed packages for license notices. No Ride with GPS track or private ride data is bundled.
+
+The optional Seattle builder documents [geographic data sources and reuse terms](../tools/geo/README.md#data-provenance-and-reuse). Generated maps have their own credits.

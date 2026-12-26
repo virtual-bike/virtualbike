@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { horizon, scenery } from './landscape.ts'
+import { parseTerrain, roadIndex, type RoadIndex, type Terrain } from './geography.ts'
+import { buildTerrain, waterfront, geoRoad } from './northwest.ts'
 import { cyclist } from './rider.ts'
 import { sample, direction, clamp, type Course, type Tile } from './world.ts'
 
@@ -46,7 +48,11 @@ async function tileMesh(c: Course, t: Tile) {
   return mesh
 }
 export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene(),
@@ -56,7 +62,14 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   const sun = new T.DirectionalLight(0xffe4bc, 3.25)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -32, right: 32, bottom: -32, top: 32, near: 0.1, far: 180 })
+  Object.assign(sun.shadow.camera, {
+    left: -32,
+    right: 32,
+    bottom: -32,
+    top: 32,
+    near: 0.1,
+    far: 180,
+  })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias = 0.022
   sun.shadow.bias = -0.00022
@@ -64,6 +77,12 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   scene.fog = new T.FogExp2(0xe4d8bb, 0.0049)
   const chunk = new Map<number, T.Group>(),
     tiles = new Map<Tile, T.Group | null>()
+  const geography = new Map<Tile, Terrain>()
+  let coast: ReturnType<typeof waterfront> | undefined, nearest: RoadIndex | undefined
+  let visibleTiles: Tile[] = [],
+    loading = 0,
+    warned = false
+  const pending = new Set<Tile>()
   let course: Course,
     heading = 0,
     mode = 0,
@@ -84,7 +103,20 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
   }
   resize()
   new ResizeObserver(resize).observe(canvas)
+  let mapRevision = 0
   function reset(c: Course) {
+    const index = c.environment ? roadIndex(c) : undefined
+    nearest = index
+    visibleTiles = c.tiles.concat(c.environment?.tiles ?? [])
+    warned = false
+    geography.clear()
+    sky.visible = !c.environment
+    if (c.environment && !coast) {
+      coast = waterfront()
+      scene.add(coast.sky, coast.water)
+    }
+    if (coast) coast.sky.visible = coast.water.visible = !!c.environment
+    scene.fog = c.environment ? new T.FogExp2(0xbdd1d6, 0.0042) : new T.FogExp2(0xe4d8bb, 0.0049)
     chunk.forEach(dispose)
     chunk.clear()
     tiles.forEach((o) => o && dispose(o))
@@ -93,10 +125,40 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
     course = c
     heading = direction(c, 0, 13)
   }
-  let loading = false
+  async function stream(c: Course, tile: Tile) {
+    pending.add(tile)
+    loading++
+    tiles.set(tile, null)
+    try {
+      let obj: T.Group
+      if (tile.path.endsWith('.json')) {
+        const bytes = await c.source!(tile.path)
+        if (c !== course || !tiles.has(tile)) return
+        const raw = parseTerrain(JSON.parse(new TextDecoder().decode(bytes)))
+        obj = buildTerrain(raw, nearest!, c.environment!.waterLevelM)
+        geography.set(tile, raw)
+        mapRevision++
+      } else obj = await tileMesh(c, tile)
+      if (c !== course || !tiles.has(tile)) dispose(obj)
+      else {
+        tiles.set(tile, obj)
+        scene.add(obj)
+      }
+    } catch {
+      if (c === course && !warned) {
+        warned = true
+        warn('A scenery tile could not load. The route is still rideable.')
+      }
+    } finally {
+      pending.delete(tile)
+      loading--
+      dirty = true
+    }
+  }
   function update(s: number, dt: number, rpm: number) {
-    if (!dirty && s === lastDistance && !rpm && !loading) return
+    if (!dirty && s === lastDistance && !rpm) return
     dirty = false
+    if (Math.abs(lastDistance - s) > 8) heading = direction(course, s, 13)
     lastDistance = s
     const p = sample(course, s),
       base = new T.Vector3(p.x, p.y, p.z)
@@ -108,7 +170,7 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       }
     for (let key = i - 1; key <= i + 4; key++) {
       if (key < 0 || key * 120 >= course.length || chunk.has(key)) continue
-      const obj = scenery(
+      const obj = (course.environment ? geoRoad : scenery)(
         course,
         key === 0 ? -60 : key * 120,
         (key + 1) * 120 >= course.length ? course.length + 60 : (key + 1) * 120,
@@ -116,39 +178,37 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       scene.add(obj)
       chunk.set(key, obj)
     }
-    for (const tile of course.tiles) {
-      const [x, , z] = tile.positionM,
-        d = Math.hypot(x - p.x, z - p.z) - tile.radiusM
-      if (d > 450 && tiles.has(tile)) {
+    const queue: { tile: Tile; d: number }[] = []
+    for (const tile of visibleTiles) {
+      const [x, , z] = tile.positionM
+      const d = Math.hypot(x - p.x, z - p.z) - tile.radiusM
+      const range = tile.path.endsWith('.json') ? 240 : 350
+      if (d > range + 100 && tiles.has(tile)) {
         const obj = tiles.get(tile)
         if (obj) dispose(obj)
         tiles.delete(tile)
-      } else if (!loading && d < 350 && !tiles.has(tile)) {
-        loading = true
-        tiles.set(tile, null)
-        tileMesh(course, tile)
-          .then((obj) => {
-            if (!tiles.has(tile)) dispose(obj)
-            else {
-              tiles.set(tile, obj)
-              scene.add(obj)
-            }
-          })
-          .catch(() => warn('Scenery tile unavailable. Riding with basic terrain.'))
-          .finally(() => {
-            loading = false
-            dirty = true
-          })
-      }
+        if (geography.delete(tile)) mapRevision++
+      } else if (d < range && !tiles.has(tile) && !pending.has(tile)) queue.push({ tile, d })
+    }
+    queue.sort((a, b) => a.d - b.d)
+    for (const { tile } of queue) {
+      if (loading >= 3) break
+      void stream(course, tile)
     }
     const a = direction(course, s, 3),
       ahead = direction(course, s + 2, 12)
     const diff = ahead - heading
     heading += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-dt * 6))
     const right = Math.min(p.width * 0.225, 1.24)
-    bike.root.position.copy(base).add(new T.Vector3(Math.cos(a) * right, 0.025, Math.sin(a) * right))
+    bike.root.position
+      .copy(base)
+      .add(new T.Vector3(Math.cos(a) * right, 0.002, Math.sin(a) * right))
     bike.root.rotation.order = 'YXZ'
-    bike.root.rotation.set(Math.atan(p.grade / 100), -a, -clamp(Math.sin(ahead - a) * 0.6, -0.23, 0.23))
+    bike.root.rotation.set(
+      Math.atan(p.grade / 100),
+      -a,
+      -clamp(Math.sin(ahead - a) * 0.6, -0.23, 0.23),
+    )
     bike.root.visible = mode !== 1
     bike.update(dt, rpm, s)
     const forward = new T.Vector3(Math.sin(heading), 0, -Math.cos(heading))
@@ -160,22 +220,32 @@ export function createScene(canvas: HTMLCanvasElement, warn: (s: string) => void
       (mode === 1 ? 1.57 : mode === 2 ? 5.4 : 2.22) - distance * clamp(p.grade / 100, -0.09, 0.09)
     const target = bike.root.position.clone().addScaledVector(forward, 13)
     target.y +=
-      (mode === 1 ? 0.2 : mode === 2 ? -0.6 : 0.92) + clamp(sample(course, s + 13).y - p.y, -1.5, 1.5)
-    if (mode === 0) target.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), 2.06)
+      (mode === 1 ? 0.2 : mode === 2 ? -0.6 : 0.92) +
+      clamp(sample(course, s + 13).y - p.y, -1.5, 1.5)
+    if (mode === 0)
+      target.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), 2.06)
     if (mode === 3) {
       camera.position.copy(bike.root.position).addScaledVector(forward, -1.1)
-      camera.position.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), 2.55)
+      camera.position.addScaledVector(new T.Vector3(Math.cos(heading), 0, Math.sin(heading)), 2.72)
       camera.position.y += 1.15
       target.copy(bike.root.position)
-      target.y += 0.93
+      target.y += 0.84
     }
     camera.lookAt(target)
     sky.position.copy(base)
-    sun.position.copy(base).add(new T.Vector3(-48, 42, -38))
+    if (course.environment)
+      coast!.update(base, course.environment.waterLevelM, performance.now() / 1000)
+    sun.position
+      .copy(base)
+      .add(course.environment ? new T.Vector3(61, 32, 16) : new T.Vector3(-48, 42, -38))
     sun.target.position.copy(base)
     renderer.render(scene, camera)
   }
   return {
+    geography,
+    get mapRevision() {
+      return mapRevision
+    },
     reset,
     update,
     camera: () => {

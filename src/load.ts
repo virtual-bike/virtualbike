@@ -39,7 +39,8 @@ export async function hub(value: string) {
     /^(?:https:\/\/huggingface\.co\/datasets\/)?([\w-]+\/[\w.-]+?)(?:@([a-f0-9]{40}))?\/?$/.exec(
       value.trim(),
     )
-  if (!match || !pathOK(match[1])) throw Error('Enter owner/world or a public Hugging Face dataset URL.')
+  if (!match || !pathOK(match[1]))
+    throw Error('Enter owner/world or a public Hugging Face dataset URL.')
   const repo = match[1],
     base = 'https://huggingface.co/datasets/' + repo + '/resolve/'
   let rev = match[2]
@@ -90,4 +91,21 @@ export async function api(path: string, body?: Blob) {
   const data = await r.json()
   if (!r.ok) throw Error(data.error)
   return data
+}
+
+export type LibraryItem = { id: string; name: string; geographic: boolean; count: number }
+export async function library(): Promise<LibraryItem[]> {
+  const list = await api('worlds')
+  return list.filter((item: LibraryItem) => /^[\w-]{1,96}$/.test(item.id))
+}
+
+export function installed(id: string) {
+  if (!/^[\w-]{1,96}$/.test(id)) throw Error('Invalid world name.')
+  return openWorld(async (path) => {
+    if (!pathOK(path)) throw Error('Invalid world path.')
+    const url = '/api/worlds/' + id + '/' + path.split('/').map(encodeURIComponent).join('/')
+    return bytes(
+      await fetch(url, { headers: { 'X-VirtualBike': '1' }, signal: AbortSignal.timeout(15000) }),
+    )
+  })
 }

@@ -29,7 +29,7 @@ import {
 } from 'lucide'
 import { alpine, clamp, geo, parseGPX, sample, type Choice, type Course } from './world.ts'
 import { createScene } from './scene.ts'
-import { api, hub, localWorld, ridge } from './load.ts'
+import { api, hub, localWorld, ridge, installed, library } from './load.ts'
 import { Ride, encodeFit, type Activity as Session } from './ride.ts'
 import { Trainer } from './trainer.ts'
 import { profile, map } from './charts.ts'
@@ -69,7 +69,11 @@ const text = (id: string, t: string | number) => {
   $(id).textContent = String(t)
 }
 const escape = (s: string) =>
-  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+  s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
 const fmt = (seconds: number) =>
   [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
     .slice(seconds < 3600 ? 1 : 0)
@@ -144,30 +148,53 @@ function status() {
   $('controls').hidden = trainer.connected
   text('mode', trainer.active ? 'Slope control' : trainer.connected ? 'Trainer' : 'Simulator')
 }
+const preview = $<HTMLInputElement>('preview')
+let at = 0
+function position() {
+  return ride.id ? ride.distance : at
+}
+let lastRevision = 0
 function hud() {
+  const s = position()
+  const street = course.environment?.roadNames?.findLast((r) => r.startM <= s)?.name
+  $('street').hidden = !street
+  text('street', street ?? '')
+  $('backStart').hidden = !at
   text('watts', input())
   text('speed', (ride.speed * 3.6).toFixed(1))
   text('cadence', Math.round(rpm()))
   text('distance', (ride.distance / 1000).toFixed(2))
   text('gain', Math.round(ride.gain))
   text('time', fmt(ride.time))
-  text('done', km(ride.distance))
-  text('remaining', km(course.length - ride.distance) + ' left')
-  text('grade', sample(course, ride.distance).grade.toFixed(1) + '%')
-  profile($('profile'), course, ride.distance)
-  map($('map'), course, ride.distance, zoom)
+  text('done', (at ? 'Preview · ' : '') + km(s))
+  text('remaining', !ride.id && !at ? 'Click to preview' : km(course.length - s) + ' left')
+  text('grade', sample(course, s).grade.toFixed(1) + '%')
+  profile($('profile'), course, s)
+  map($('map'), course, s, zoom, scene.geography.values())
 }
+function seek(metres: number) {
+  if (ride.id || running) return
+  at = clamp(metres, 0, course.length)
+  preview.value = String(at)
+  hud()
+}
+preview.oninput = () => seek(preview.valueAsNumber)
+on('backStart', () => seek(0))
 function buttons() {
+  preview.hidden = !!ride.id || running
   $('toggle').innerHTML =
     `<i data-lucide="${running ? 'pause' : 'play'}"></i>${running ? 'Pause' : ride.id ? 'Resume' : 'Start ride'}`
   $('end').hidden = !ride.id && !running
   icons()
 }
 function setCourse(c: Course) {
+  scene.reset(c)
   course = c
+  at = 0
+  preview.max = String(Math.ceil(course.length))
+  preview.value = '0'
   ride = new Ride(c)
   running = false
-  scene.reset(course)
   $('routeName').querySelector('span')!.textContent = c.name
   text('length', km(c.length))
   text('ascent', Math.round(c.gain) + ' m')
@@ -196,7 +223,11 @@ function toggle() {
   if (running) return pause()
   if (trainer.connected && !fresh()) return toast('Pedal until the trainer reports power.')
   if (controlBusy || trainer.busy) return toast('Wait for the trainer to finish pairing.')
-  if (!ride.id) ride.tick(0, input(), rpm(), kg)
+  if (!ride.id) {
+    seek(0)
+    ride.tick(0, input(), rpm(), kg)
+    hud()
+  }
   lastTick = performance.now()
   running = true
   buttons()
@@ -219,9 +250,13 @@ on('zout', () => {
   hud()
 })
 on('full', () =>
-  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen(),
 )
-on('camera', () => toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][scene.camera()]))
+on('camera', () =>
+  toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][scene.camera()]),
+)
 on('rideNav', () => modal.close())
 window.addEventListener('keydown', (e) => {
   if (modal.open || e.altKey || e.metaKey || e.ctrlKey) return
@@ -240,7 +275,10 @@ window.addEventListener('pagehide', () => trainer.disconnect())
 
 function choose(w: Choice) {
   if (w.routes.length === 1) return setCourse(w.routes[0].load())
-  panel(w.name, w.routes.map((r, i) => entry('r' + i, 'route', r.name, 'Follow this route')).join(''))
+  panel(
+    w.name,
+    w.routes.map((r, i) => entry('r' + i, 'route', r.name, 'Follow this route')).join(''),
+  )
   w.routes.forEach((r, i) => on('r' + i, () => setCourse(r.load())))
 }
 async function load(task: () => Promise<Choice | Course>) {
@@ -286,15 +324,39 @@ function routes() {
   }
   panel(
     'Routes',
-    entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Fictional alpine coast') +
+    '<div id="installed"></div>' +
+      entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Fictional alpine coast') +
       entry('lake', 'route', 'Lake Washington Loop', '77.6 km · Ride with GPS') +
       entry('ridge', 'map', 'Pine Ridge', '3 routes · Sample world') +
       `<hr><label for="rw">Ride with GPS</label><div class="field"><input id="rw" placeholder="Route URL or ID"><button id="rwLoad">Import</button></div>
  <label for="hf">Hugging Face dataset</label><div class="field"><input id="hf" placeholder="owner/world or dataset URL"><button id="hfLoad">Load</button></div>
  <div class="line"><button class="outline" id="open">GPX / .vbike</button><button class="outline" id="dir">World folder</button></div>
  <input type="file" accept=".gpx,.vbike" hidden id="file"><input type="file" webkitdirectory multiple hidden id="folder">
- <small>GPX and Ride with GPS imports use the route geometry with generated scenery. Local files stay on this device.</small>`,
+ <small>GPX and Ride with GPS imports use the route geometry with generated scenery. Local files stay on this device.</small>` +
+      (course.environment
+        ? '<small>Current map · ' + escape(course.environment.attribution) + '</small>'
+        : ''),
   )
+  const list = $('installed')
+  void library()
+    .then((items) => {
+      if (!list.isConnected) return
+      list.innerHTML = items
+        .map((item, i) =>
+          entry(
+            'world' + i,
+            'map',
+            item.name,
+            item.geographic ? 'Local · 3D terrain' : 'Local world',
+          ),
+        )
+        .join('')
+      items.forEach((item, i) => on('world' + i, () => load(() => installed(item.id))))
+      icons()
+    })
+    .catch(() => {
+      /* Static sites can use folder import instead. */
+    })
   on('alpine', () => setCourse(alpine()))
   on('lake', () => rwgps('42329875'))
   on('ridge', () => load(ridge))
@@ -463,7 +525,9 @@ on('settings', settings)
 async function connectStrava() {
   const state = await api('status')
   if (!state.configured)
-    throw Error('Add STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET to .env.local and restart the server.')
+    throw Error(
+      'Add STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET to .env.local and restart the server.',
+    )
   if (state.connected) {
     panel(
       'Strava connected',
@@ -537,7 +601,8 @@ function details(a: Session) {
         await new Promise((r) => setTimeout(r, 2000))
         if (id !== popup) return
         const result = await api('strava/progress?id=' + upload.id)
-        if (result.failed) throw Error('Strava could not process this activity. Check for duplicates.')
+        if (result.failed)
+          throw Error('Strava could not process this activity. Check for duplicates.')
         if (result.activity) {
           text('uploadStatus', 'Saved to Strava.')
           return
@@ -587,6 +652,8 @@ on('history', async () => {
 })
 
 setCourse(course)
+const requested = new URLSearchParams(location.search).get('world')
+if (requested) void load(() => installed(requested))
 let last = performance.now(),
   lastTick = last
 // Use a monotonic clock and fixed substeps even when the renderer drops frames.
@@ -606,12 +673,16 @@ setInterval(() => {
 function frame(now: number) {
   const dt = clamp((now - last) / 1000, 0, 0.3)
   last = now
-  scene.update(ride.distance, dt, running ? rpm() : 0)
+  scene.update(position(), dt, running ? rpm() : 0)
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 setInterval(() => {
   if (running || trainer.connected) hud()
+  else if (course.environment && lastRevision !== scene.mapRevision) {
+    lastRevision = scene.mapRevision
+    map($('map'), course, position(), zoom, scene.geography.values())
+  }
   if ($('live')) text('live', telemetry())
 }, 200)
 setInterval(async () => {

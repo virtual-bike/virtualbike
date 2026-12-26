@@ -6,17 +6,18 @@ Authors can use Blender, GIS software, drawing tools, AI agents, or a text edito
 
 ## Prototype support
 
-This is the authoring target. The current client loads directories, ZIP archives and public datasets. It resolves the Hub commit via dataset metadata before fetching the manifest. It relies on the HTTP cache. Persistent full-revision downloads and cancellation of in-flight Hub requests are future work. Each file is limited to 24 MiB. Offline archives are limited to 100 MiB compressed and 150 MiB expanded. Community tiles must be self-contained static GLBs with untextured materials, no extensions, skins or animations. Only load worlds from authors you trust.
+This is the authoring target. The current client loads directories, ZIP archives and public datasets. It resolves the Hub commit via dataset metadata before fetching the manifest. It relies on the HTTP cache. Persistent full-revision downloads and cancellation of in-flight Hub requests are future work. Each file is limited to 24 MiB. Offline archives are limited to 100 MiB compressed and 150 MiB expanded. Community GLB tiles must be self-contained static GLBs with untextured materials, no extensions, skins or animations. Only load worlds from authors you trust.
 
 ## Opening a world
 
 | Source | Entry point |
 | --- | --- |
 | Hugging Face | A public dataset at `https://huggingface.co/datasets/<owner>/<world>`. Each author maintains their own world. No central registry or official listing is required. |
+| Local library | Save under `.local/worlds/<id>/` and use **Routes** or `?world=<id>` on the local server. IDs use 1–96 letters, digits, underscores or hyphens. |
 | Local directory | Select the directory containing `world.json` and preserve its subdirectories. Private routes stay local by default. |
 | Offline archive | A ZIP file with the `.vbike` extension and `world.json` at the archive root. It contains the same directory tree and works without a Hub connection. |
 
-The loader exposes two operations to the engine, reading a relative path and canceling a request. It handles Hub revisions, caching, and ZIP extraction internally.
+The loader exposes an asynchronous read operation for relative paths. It handles Hub revisions, caching, and ZIP extraction internally.
 
 The client treats world content as data. Reject executable scripts in the runtime asset graph, absolute paths, external URIs, symbolic links, and path traversal. GLB files must embed all their resources. Enforce limits on decompressed size, texture dimensions, geometry counts, and memory use before allocating resources. Authoring tools in `source/` stay outside the runtime asset graph.
 
@@ -32,6 +33,7 @@ The entry point is `world.json`.
 | `roads` | Relative path to the road network JSON. Load it in full before starting a ride. |
 | `routes` | Each route has a unique `id`, a `name`, and ordered `steps`. Each step specifies an `edge` and a Boolean `reverse`. A route can traverse the same edge more than once. |
 | `tiles` | Optional scenery tiles. Each entry gives a GLB `path`, a local origin `positionM`, and a bounding radius `radiusM`. |
+| `environment` | Optional [geographic environment](#geographic-environments) with streamed JSON terrain tiles. |
 | `credits` | Source, author, license, and covered files for each asset. Review every entry before publishing. Keep assets with unresolved permissions local. |
 
 ## Coordinates and elevation
@@ -68,6 +70,43 @@ Road rendering, wheel placement, and physics use the same samples. Resistance sm
 Use local coordinates in meters for each GLB. Translate its root to `positionM`. Index tiles by spatial location so several routes can share the same scenery.
 
 The engine generates the default road surface. Keep trees and buildings clear of the roadway and align terrain with the shoulders. Detailed models, soft fog, and directional tree shadows shape the scene. The road network determines grade independently of the scenery.
+
+## Geographic environments
+
+A builder can supply map features separately from the rideable road network. Add this optional object to the manifest. The [Seattle tool](../tools/geo/README.md) is an example provider. The browser does not call any GIS service during a ride.
+
+```json
+{
+  "environment": {
+    "kind": "geographic",
+    "waterLevelM": 2,
+    "attribution": "Example survey",
+    "roadNames": [{"startM": 0, "name": "Lake Road"}],
+    "tiles": [{"path": "terrain/0.json", "positionM": [0, 0, 0], "radiusM": 226.3}]
+  }
+}
+```
+
+Each reference locates a tile by its center and horizontal bounding radius for streaming. Coordinates **inside** the tile are already in world meters. Do not add the tile center to them. Use distinct JSON paths for up to 10,000 tiles. The optional `roadNames` entries are ordered by increasing ride distance in meters from the start, including elevation change. Use these labels only when the distances apply to every route in that world.
+
+A minimal grid with optional features looks like this. Real worlds should cover the whole road corridor, preferably with at least 265 m of surrounding terrain.
+
+```json
+{
+  "x": -4, "z": -4, "step": 4, "cols": 3, "rows": 3,
+  "heights": [1, 3, 4, 1, 3, 5, 1, 3, 6],
+  "water": [[[-4,-4],[-2,-4],[-2,4],[-4,4]]],
+  "trees": [[3, 3, 12, "conifer"]],
+  "streets": [[[0,-4],[0,4]]],
+  "buildings": [{"ring": [[1,-3],[3,-3],[3,-1],[1,-1]], "height": 5}]
+}
+```
+
+- The northwest corner is `[x,z]`. Each row runs east, with rows advancing south. Supply exactly `rows × cols` finite heights, in the road's vertical datum. Each dimension spans 2–513 vertices. The sample interval `step` is 0.25–100 m. Adjacent tiles share their border samples.
+- The renderer draws a horizontal plane at `waterLevelM`. Lower the submerged grid points below that level. For a dry world, set the plane below all terrain. Minimap water polygons use rings of `[x,z]` points.
+- Each tree uses `[x,z,heightM,kind?]`. The renderer recognizes `conifer` and `deciduous`. Use up to 15,000 trees per tile. A building supplies a simple exterior footprint ring and a height above ground, in meters. Use up to 2,000 buildings per tile with at most 1,024 vertices per footprint.
+- Street polylines are scenery. Rideable streets belong in `roads.json`. Keep the combined vertex count for street lines, water and building rings at or below 60,000 per tile.
+- The client blends the terrain into a road bed and clears vegetation at the road. Grade and ride distance always come from the network. Heights at stacked roads, tunnel entrances and bridge decks need separate modeling. A missing tile can leave a visible gap while the road remains rideable.
 
 ## Publishing and loading on Hugging Face
 

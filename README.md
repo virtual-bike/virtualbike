@@ -17,6 +17,7 @@ Open [VirtualBike on this computer](http://127.0.0.1:5173/). Use **Start ride** 
 
 | Control | Action |
 | --- | --- |
+| Elevation profile | Click or drag to preview the route before starting. Start ride returns to the start line. |
 | Space | Start, pause, or resume |
 | Up / Down | Adjust simulated power in 10 W steps |
 | C or camera button | Cycle through chase, first person, wide and side views |
@@ -58,15 +59,22 @@ Open **Routes** or click the course name.
 | Pine Ridge | Choose one of three routes through the [sample road network](examples/worlds/ridge/README.md). |
 | GPX | Select a local file with a continuous track or route. Missing heights are interpolated. Tracks with no elevation are flat. |
 | Ride with GPS | Configure credentials below. Select Lake Washington Loop or enter a route ID or URL. |
-| Hugging Face | Enter a public dataset URL, `owner/world`, or `owner/world@<full-commit-hash>`. The loader resolves a revision once and reads roads and nearby GLB tiles from that revision. |
+| Hugging Face | Enter a public dataset URL, `owner/world`, or `owner/world@<full-commit-hash>`. The loader resolves a revision once and reads roads and nearby terrain and GLB tiles from that revision. |
+| Local library | Place each built world under `.local/worlds/<id>/` and open **Routes**. The folder name is the ID used in `?world=<id>`. |
 | World folder | Select a directory containing `world.json`. |
 | Offline map | Load a ZIP renamed to `.vbike` with `world.json` at the root. The app itself still needs to be served. |
 
-GPS imports use the track geometry and filtered elevation. The mountains, water, vegetation, roadside terrain, and minimap contours are illustrative. Elevation gain can differ from the source because sampling and smoothing differ. Tight switchbacks, bridges, intersections, and route sections that overlap can have visible clipping. There is no automatic reconstruction of real buildings or terrain yet.
+Direct GPX and Ride with GPS imports use the track geometry and filtered elevation. The mountains, water, vegetation, roadside terrain, and minimap contours are illustrative. Elevation gain can differ from the source because sampling and smoothing differ. Tight switchbacks, bridges, intersections, and route sections that overlap can have visible clipping.
+
+### Rebuild a real stretch of Lake Washington Boulevard
+
+The [Seattle builder](tools/geo/README.md) converts part of a GPX track or Ride with GPS route into a separate world. Its example uses the section beginning 9.78 km into route 42329875. Ride 3.68 km along the lake and up S Juneau Street for about 51 m of ascent. After building, open [Lake Washington Boulevard](http://127.0.0.1:5173/?world=lake-washington) or select it under **Routes**. **Lake Washington Loop** still imports the entire track with generated scenery.
+
+The tool samples the road from a 1 m USGS elevation model. The browser streams a 4 m terrain grid, mapped shorelines, individual tree locations, street centerlines and building footprints. Tree species, building heights, roofs, facades, road markings and the distant skyline are artistic approximations. The Seattle provider covers a limited area. Other regions can use the [same format](docs/world-format.md#geographic-environments) with their own data providers. The map and its cache stay local. Check the [source terms](tools/geo/README.md#data-provenance-and-reuse) before sharing a generated world.
 
 ### Make a world
 
-Copy [Pine Ridge](examples/worlds/ridge) and edit the roads and routes according to the [world format](docs/world-format.md). Start with an empty tile list. The client generates a rideable road and default scenery. Add static GLB scenery, check the route locally, then publish the world directory as a dataset on your own Hugging Face account. There is no central registration step. The project's [Hugging Face organization](https://huggingface.co/virtualbike) is reserved for shared assets and worlds.
+Copy [Pine Ridge](examples/worlds/ridge) and edit the roads and routes according to the [world format](docs/world-format.md). Start with an empty tile list. The client generates a rideable road and default scenery. Add geographic tiles or static GLB scenery, check the route locally, then publish the world directory as a dataset on your own Hugging Face account. There is no central registration step. The project's [Hugging Face organization](https://huggingface.co/virtualbike) is reserved for shared assets and worlds.
 
 To build a sample offline archive with Python, run this from the repository root.
 
@@ -100,6 +108,7 @@ Stop the dev server before running preview on the same port. Browser tests use a
 
 | Module | Role |
 | --- | --- |
+| [Geography](src/geography.ts) and [terrain renderer](src/northwest.ts) | Validate and mesh terrain separately from road grades and trainer physics |
 | [World](src/world.ts) and [loaders](src/load.ts) | Validate and traverse road networks, project tracks, load local archives and pinned datasets |
 | [Ride](src/ride.ts) | Model power, drag, rolling resistance, gravity and inertia, and encode FIT |
 | [Trainer](src/trainer.ts) | Decode FTMS packets and serialize control procedures over either Bluetooth transport |

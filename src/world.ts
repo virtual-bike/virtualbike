@@ -1,3 +1,4 @@
+import { parseEnvironment, type Environment } from './geography.ts'
 export type Point = [number, number, number]
 export type Tile = { path: string; positionM: Point; radiusM: number }
 export type Source = (path: string) => Promise<Uint8Array>
@@ -19,6 +20,7 @@ export type Course = {
   tiles: Tile[]
   source?: Source
   theme?: string
+  environment?: Environment
 }
 export type Choice = { name: string; routes: { name: string; load: () => Course }[] }
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
@@ -84,7 +86,8 @@ export function alpine() {
   let x = 0,
     z = 0
   for (let s = 0; s <= 12800; s += 5) {
-    const heading = 0.55 * Math.sin(s / 72 - 0.48) + 0.5 * Math.sin(s / 380) + 0.23 * Math.sin(s / 41)
+    const heading =
+      0.55 * Math.sin(s / 72 - 0.48) + 0.5 * Math.sin(s / 380) + 0.23 * Math.sin(s / 41)
     x += 5 * Math.sin(heading)
     z -= 5 * Math.cos(heading)
     const y =
@@ -191,6 +194,7 @@ export function manifest(w: any, roads: any, source: Source): Choice {
       w.routes.length <= 500,
   )
   const { nodes, edges } = roads
+  const environment = parseEnvironment(w.environment)
   check(nodes && edges)
   const tiles: Tile[] = w.tiles ?? []
   check(
@@ -255,7 +259,7 @@ export function manifest(w: any, roads: any, source: Source): Choice {
               prev = m
             }
           }
-          return { ...course(route.name, w.name, list), tiles, source }
+          return { ...course(route.name, w.name, list), tiles, source, environment }
         },
       }
     }),

@@ -13,3 +13,6 @@ playwright-report/
 
 .venv/
 __pycache__/
+
+# Generated geographic worlds and private route caches
+.local/

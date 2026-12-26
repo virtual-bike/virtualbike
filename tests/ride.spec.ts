@@ -23,15 +23,13 @@ test('ride, pause, export FIT, recover history and switch worlds', async ({ page
   await click('r1')
   await expect(page.locator('#routeName')).toContainText('观景台')
   await click('routes')
-  await page
-    .locator('#file')
-    .setInputFiles({
-      name: 'loop.gpx',
-      mimeType: 'application/gpx+xml',
-      buffer: Buffer.from(
-        '<gpx><trk><name>Coastal ride</name><trkseg><trkpt lat="0" lon="0"><ele>0</ele></trkpt><trkpt lat="0.001" lon="0"><ele>4</ele></trkpt></trkseg></trk></gpx>',
-      ),
-    })
+  await page.locator('#file').setInputFiles({
+    name: 'loop.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx><trk><name>Coastal ride</name><trkseg><trkpt lat="0" lon="0"><ele>0</ele></trkpt><trkpt lat="0.001" lon="0"><ele>4</ele></trkpt></trkseg></trk></gpx>',
+    ),
+  })
   await expect(page.locator('#routeName')).toContainText('Coastal ride')
   await expect(page.locator('#grade')).toHaveText('3.6%')
   expect(errors).toEqual([])
@@ -53,4 +51,92 @@ test('local bridge displays power without activating trainer control', async ({ 
   // A closed stream must drop the connection and return to the simulator.
   await page.locator('#dev0').click()
   await expect(page.locator('#mode')).toHaveText('Simulator')
+})
+
+test('preview a geographic world without moving the ride or changing its start', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', (m) => {
+    if (m.text().includes('Shader Error')) errors.push(m.text())
+  })
+  const environment = {
+    kind: 'geographic',
+    waterLevelM: -2,
+    attribution: 'Test data',
+    tiles: [{ path: 'terrain/test.json', positionM: [0, 0, -100], radiusM: 200 }],
+    roadNames: [
+      { startM: 0, name: 'Lakeside' },
+      { startM: 80, name: 'Hill Street' },
+    ],
+  }
+  const world = {
+    formatVersion: '0.1',
+    name: 'Map test',
+    roads: 'roads.json',
+    environment,
+    routes: [{ id: 'a', name: 'Test route', steps: [{ edge: 'road', reverse: false }] }],
+  }
+  const roads = {
+    nodes: { a: [0, 0, 0], b: [0, 4, -200] },
+    edges: {
+      road: {
+        from: 'a',
+        to: 'b',
+        widthM: 7,
+        samples: [
+          [0, 0, 0, 0],
+          [200, 0, 4, -200],
+        ],
+      },
+    },
+  }
+  const terrain = {
+    x: -160,
+    z: -240,
+    rows: 81,
+    cols: 81,
+    step: 4,
+    heights: Array(81 * 81).fill(0),
+    trees: [[18, -130, 12, 'conifer']],
+    buildings: [
+      {
+        ring: [
+          [10, -20],
+          [20, -20],
+          [20, -30],
+          [10, -30],
+        ],
+        height: 5,
+      },
+    ],
+  }
+  const files: Record<string, unknown> = {
+    'world.json': world,
+    'roads.json': roads,
+    'terrain/test.json': terrain,
+  }
+  await page.route('**/api/worlds', (route) =>
+    route.fulfill({ json: [{ name: 'Local world', id: 'geo', geographic: true, count: 1 }] }),
+  )
+  await page.route('**/api/worlds/geo/**', (route) =>
+    route.fulfill({ json: files[route.request().url().split('/geo/')[1]] }),
+  )
+  await page.goto('/')
+  await page.locator('#routes').click()
+  const tile = page.waitForResponse('**/terrain/test.json')
+  await page.getByText('Local world').click()
+  await tile
+  await expect(page.locator('#street')).toHaveText('Lakeside')
+  await page.locator('#preview').fill('115')
+  await expect(page.locator('#street')).toHaveText('Hill Street')
+  await expect(page.locator('#done')).toContainText('Preview')
+  await expect(page.locator('#distance')).toHaveText('0.00')
+  await page.locator('#toggle').click()
+  await expect(page.locator('#street')).toHaveText('Lakeside')
+  await expect(page.locator('#preview')).toBeHidden()
+  await page.locator('#toggle').click()
+  await expect(page.locator('#preview')).toBeHidden()
+  expect(errors).toEqual([])
 })

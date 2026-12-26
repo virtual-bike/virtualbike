@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { roadIndex, type RoadIndex } from './geography.ts'
 import { direction, sample, type Course } from './world.ts'
 
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
@@ -13,24 +15,22 @@ class Batch {
   pos: number[] = []
   rgb: number[] = []
   tri(a: T.Vector3, b: T.Vector3, c: T.Vector3, col: T.Color, d = col, e = col) {
-    this.pos.push(...a.toArray(), ...b.toArray(), ...c.toArray())
-    this.rgb.push(...col.toArray(), ...d.toArray(), ...e.toArray())
+    this.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
+    this.rgb.push(col.r, col.g, col.b, d.r, d.g, d.b, e.r, e.g, e.b)
   }
   quad(a: T.Vector3, b: T.Vector3, c: T.Vector3, d: T.Vector3, col: T.Color, other = col) {
     this.tri(a, b, c, col, col, other)
     this.tri(c, d, a, other, other, col)
   }
-  build(lit = true) {
+  build(indices?: number[]) {
     const geometry = new T.BufferGeometry()
+    if (indices) geometry.setIndex(indices)
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.pos, 3))
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
-    if (lit) geometry.computeVertexNormals()
+    geometry.computeVertexNormals()
     const props = { vertexColors: true, side: T.DoubleSide }
-    const mesh = new T.Mesh(
-      geometry,
-      lit ? new T.MeshLambertMaterial(props) : new T.MeshBasicMaterial({ ...props, fog: false }),
-    )
-    mesh.receiveShadow = lit
+    const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial(props))
+    mesh.receiveShadow = true
     return mesh
   }
 }
@@ -44,29 +44,49 @@ function texture(name: string) {
 const asphalt = texture('asphalt_01.jpg'),
   earth = texture('rocky_terrain_03.jpg'),
   stone = texture('mossy_rock.jpg'),
-  fir = texture('spruce.png')
-const flora = texture('verge.png')
+  canopy = texture('canopy.webp'),
+  understory = texture('understory.webp'),
+  wood = texture('fine_grained_wood.jpg')
+for (const t of [canopy, understory]) {
+  t.anisotropy = 1
+  t.wrapS = t.wrapT = T.ClampToEdgeWrapping
+}
+const panorama = texture('aurora.png')
+panorama.wrapT = T.ClampToEdgeWrapping
+panorama.wrapS = T.MirroredRepeatWrapping
+const skyShader = `
+uniform sampler2D panorama;
+vec3 horizonColor(vec3 d) {
+ float u=atan(d.x,-d.z)/3.141593+.585;
+ float t=.332+asin(clamp(d.y,-1.,1.))*1.72;
+ t=t<.31?.31*exp((t-.31)*3.22):t;
+ vec2 uv=vec2(u,t);
+ if(t<.30){
+   // Ripples are anchored to a plane below the rider. Their perspective
+   // changes with travel and vanishes at the far side of the lake.
+   vec2 lake=cameraPosition.xz+d.xz*(7./max(.02,-d.y));
+   float swell=sin(dot(lake,vec2(.175,.69)))+sin(dot(lake,vec2(.15,1.35)));
+   uv.y+=swell*.0019*(1.-smoothstep(.12,.30,t));
+ }
+ vec3 c=textureLod(panorama,uv,0.).rgb;
+ return mix(c,vec3(.037,.22,.465),smoothstep(.87,1.03,t));
+}`
 export function horizon() {
-  const panorama = texture('aurora.png')
-  panorama.wrapT = T.ClampToEdgeWrapping
-  panorama.wrapS = T.MirroredRepeatWrapping
   const sky = new T.Mesh(
     new T.SphereGeometry(2200, 64, 32),
     new T.ShaderMaterial({
       uniforms: { panorama: { value: panorama } },
       side: T.BackSide,
       depthWrite: false,
-      vertexShader: `varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 ray; uniform sampler2D panorama;
+      vertexShader: `varying vec3 ray; void main(){
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        ray=(vec4(eye.xyz,0.)*viewMatrix).xyz;
+        gl_Position=projectionMatrix*eye;
+      }`,
+      fragmentShader: `varying vec3 ray;
+ ${skyShader}
  void main(){
- vec3 d=normalize(ray);
- float u=atan(d.x,-d.z)/3.141593+.585;
- float h=asin(d.y);
- float t=.332+h*1.72;
- t=t<.31?.31*exp((t-.31)*3.22):t;
- vec3 c=texture2D(panorama,vec2(u,t)).rgb;
- c=mix(c,vec3(.037,.22,.465),smoothstep(.87,1.03,t));
- gl_FragColor=vec4(c,1.);
+ gl_FragColor=vec4(horizonColor(normalize(ray)),1.);
  #include <colorspace_fragment>
  }`,
     }),
@@ -74,235 +94,470 @@ export function horizon() {
   sky.renderOrder = -5
   return sky
 }
+
+// Fade the streamed meshes into the same backdrop as the sky, avoiding a
+// visible solid wall of fog beyond the last segment as the road curves.
+export function atmosphere(material: T.Material, image = panorama, shaderSource = skyShader) {
+  const previous = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => key + image.uuid + shaderSource
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer)
+    shader.uniforms.panorama = { value: image }
+    shader.vertexShader =
+      'varying vec3 ray;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nray=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;',
+      )
+    shader.fragmentShader =
+      'varying vec3 ray;\n' +
+      shaderSource +
+      '\n' +
+      shader.fragmentShader.replace('#include <fog_fragment>', '').replace(
+        '#include <opaque_fragment>',
+        `
+ float rangeM=length(ray);
+ outgoingLight=mix(outgoingLight,vec3(.45,.58,.72),.31*smoothstep(18.,190.,rangeM));
+ if(rangeM>100.) outgoingLight=mix(outgoingLight,horizonColor(ray/rangeM),smoothstep(100.,265.,rangeM));
+ #include <opaque_fragment>`,
+      )
+  }
+}
 function textured(b: Batch, map: T.Texture, size: number) {
   const m = b.build()
   m.material.map = map
-  if (map === asphalt) {
-    m.material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `
- #include <map_fragment>
- vec3 grain=texture2D(map,vMapUv*2.53).rgb;
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.333)))*vec3(.89,1.,1.14),.68);
- diffuseColor.rgb*=.8+grain*1.6;
- `,
-      )
-    }
-  }
   const uv = []
   for (let i = 0; i < b.pos.length; i += 3) uv.push(b.pos[i] / size, b.pos[i + 2] / size)
   m.geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   return m
 }
-class Grove {
-  matrices: T.Matrix4[] = []
-  colors: T.Color[] = []
-  plant(p: T.Vector3, h: number, w: number, a: number, tint: T.Color) {
-    const m = new T.Matrix4().makeRotationY(a)
-    m.scale(v(w, h, 1)).setPosition(p.x, p.y + h * 0.5, p.z)
-    this.matrices.push(m)
-    this.colors.push(tint)
+export function section(c: Course, s: number) {
+  const p = sample(c, s),
+    a = direction(c, p.s, 7),
+    dx = Math.cos(a),
+    dz = Math.sin(a),
+    extra = s - p.s
+  const pos = (offset: number, h = 0) =>
+    v(p.x + offset * dx + extra * dz, p.y + h + (extra * p.grade) / 100, p.z + offset * dz - extra * dx)
+  return { pos, w: p.width / 2, s, gravel: p.gravel }
+}
+
+// Markings use the same triangles and depth as the surface. vMapUv is measured
+// in metres across and along the road. Keep the origin local on long courses.
+export function roadSurface(c: Course, start: number, end: number, step = 2) {
+  const geometry = new T.BufferGeometry()
+  const positions: number[] = [],
+    uv: number[] = [],
+    profile: number[] = [],
+    indices: number[] = []
+  if (!(step > 0)) throw Error('Expected a positive surface step.')
+  const origin = Math.floor(start / 120) * 120
+  for (let s = start; ; s = Math.min(end, s + step)) {
+    const { pos, w, gravel } = section(c, s)
+    const i = positions.length / 3
+    positions.push(...pos(-w).toArray(), ...pos(w).toArray())
+    uv.push(-w, s - origin, w, s - origin)
+    profile.push(w, +gravel, w, +gravel)
+    if (i) indices.push(i - 2, i - 1, i + 1, i + 1, i, i - 2)
+    if (s >= end) break
+  }
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geometry.setAttribute('profile', new T.Float32BufferAttribute(profile, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  const material = new T.MeshLambertMaterial({ map: asphalt, side: T.DoubleSide })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.aggregate = { value: earth }
+    shader.vertexShader =
+      'attribute vec2 profile; varying vec2 roadProfile;\n' +
+      shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nroadProfile=profile;')
+    shader.fragmentShader =
+      'uniform sampler2D aggregate; varying vec2 roadProfile;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+ vec2 p = vMapUv;
+ float w=roadProfile.x;
+ float x=abs(p.x);
+ float coarse=texture2D(map,p/4.).g;
+ float grain=texture2D(map,p.yx/1.5).r;
+ float grit=texture2D(aggregate,p/1.2).r;
+ float edge=w-x+(grit-.2)*.15;
+ float dust=1.-smoothstep(.0,.42,edge);
+ float track=abs(abs(x-.5*w)-.76);
+ float polish=1.-smoothstep(.0,.46,track);
+ vec3 tar=vec3(.76,.94,1.18)*(.017+.61*coarse+.25*grain+.12*grit);
+ tar*=1.-.17*polish;
+ vec3 gravel=vec3(1.25,.89,.56)*(.14+.95*grit+.3*grain-.036*polish);
+ vec3 base=mix(tar,gravel,max(roadProfile.y,dust*.83));
+
+ // Fade paint once the projected line is smaller than a pixel.
+ float aa=max(.005,fwidth(p.x));
+ float stripe=1.-smoothstep(.055-aa,.055+aa,abs(edge-.245));
+ float dash=1.-smoothstep(1.96,2.04,abs(mod(p.y+2.,10.)-5.));
+ float middle=(1.-smoothstep(.062-aa,.062+aa,x))*dash*step(3.,w);
+ float wear=clamp(.43+grain+grit*.5,.0,.92)*(1.-roadProfile.y)*(1.-smoothstep(.05,.22,aa));
+ base=mix(base,vec3(.97,.96,.86),stripe*wear*step(1.75,w));
+ diffuseColor.rgb=mix(base,vec3(1.,.64,.12),middle*wear);
+ `,
+      )
+  }
+  const mesh = new T.Mesh(geometry, material)
+  mesh.receiveShadow = true
+  return mesh
+}
+
+class PlantCards {
+  positions: number[] = []
+  colors: number[] = []
+  uvs: number[] = []
+  indices: number[] = []
+  add(slot: number, p: T.Vector3, h: number, w: number, angle: number, tint: T.Color, shade: number) {
+    const x = Math.cos(angle) * w * 0.5,
+      z = -Math.sin(angle) * w * 0.5,
+      y = p.y - 0.04 * h
+    const i = this.positions.length / 3
+    this.positions.push(
+      p.x - x,
+      y,
+      p.z - z,
+      p.x + x,
+      y,
+      p.z + z,
+      p.x + x,
+      y + h,
+      p.z + z,
+      p.x - x,
+      y + h,
+      p.z - z,
+    )
+    const { r, g, b } = tint
+    this.colors.push(r * shade, g * shade, b * shade, r * shade, g * shade, b * shade, r, g, b, r, g, b)
+    const u = (slot % 4) * 0.25,
+      v = (slot >> 2) * 0.5
+    this.uvs.push(u, v, u + 0.25, v, u + 0.25, v + 0.5, u, v + 0.5)
+    this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
   build(map: T.Texture) {
-    const material = new T.MeshBasicMaterial({
-      map,
-      side: T.DoubleSide,
-      alphaTest: 0.38,
-      alphaToCoverage: true,
-    })
-    const m = new T.InstancedMesh(new T.PlaneGeometry(), material, this.matrices.length)
-    this.matrices.forEach((a, i) => {
-      m.setMatrixAt(i, a)
-      m.setColorAt(i, this.colors[i])
-    })
-    if (map === flora)
-      material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <alphatest_fragment>',
-          `
- float noise=fract(sin(dot(floor(vMapUv*220.),vec2(36.3,74.1)))*4711.);
- diffuseColor.a*=(.55+noise)*smoothstep(0.,.22,vMapUv.x)*smoothstep(0.,.22,1.-vMapUv.x);
- diffuseColor.rgb*=.43+.57*smoothstep(.0,.68,vMapUv.y);
- #include <alphatest_fragment>`,
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uvs, 2))
+    geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
+    geometry.setIndex(this.indices)
+    const mesh = new T.Mesh(
+      geometry,
+      new T.MeshBasicMaterial({
+        map,
+        side: T.DoubleSide,
+        alphaTest: 0.21,
+        vertexColors: true,
+      }),
+    )
+    mesh.castShadow = true
+    return mesh
+  }
+}
+
+type TreeKind = 'pine' | 'leaf' | 'shrub'
+const species = { pine: [3, 4, 3, 2, 3, 4], leaf: [0, 1, 7, 0, 1, 5, 7], shrub: [6, 7, 6] }
+const herbs = [0, 2, 5, 1, 5, 3, 6, 1, 4, 5, 0, 2, 5, 7]
+// Each group shares a single pair of textures. Indexed card geometry also
+// supplies the shadow pass with identical silhouettes at no shader patch cost.
+export function createGrove() {
+  const trees = new PlantCards(),
+    plants = new PlantCards()
+  const pick = (list: number[], angle: number) => list[Math.floor(Math.abs(angle * 71)) % list.length]
+  return {
+    tree(p: T.Vector3, h: number, w: number, angle: number, tint: T.Color, kind: TreeKind = 'pine') {
+      const slot = pick(species[kind], angle)
+      trees.add(slot, p, h, w, angle, tint, 0.55)
+      trees.add(slot, p, h, w, angle + Math.PI / 2, tint, 0.44)
+    },
+    tuft(p: T.Vector3, h: number, w: number, angle: number, tint: T.Color) {
+      const slot = pick(herbs, angle)
+      const width = slot === 1 ? w * 0.52 : w
+      plants.add(slot, p, h, width, angle, tint, 0.28)
+      plants.add(slot, p, h * 0.92, width, angle + Math.PI / 2, tint, 0.22)
+    },
+    build() {
+      const group = new T.Group()
+      if (trees.indices.length) group.add(trees.build(canopy))
+      if (plants.indices.length) group.add(plants.build(understory))
+      return group
+    },
+  }
+}
+const boulder = mergeVertices(
+  new T.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv'),
+)
+class Outcrops extends Batch {
+  indices: number[] = []
+  add(q: T.Vector3, r: number, rng: () => number) {
+    const angle = rng() * 5,
+      height = 0.63 + rng() * 0.65
+    const base = color('#d1d0c4').multiplyScalar(0.82 + rng() * 0.51)
+    const rotate = new T.Matrix4().makeRotationY(angle)
+    const p = new T.Vector3()
+    const vertices = boulder.getAttribute('position'),
+      first = this.pos.length / 3
+    for (const index of boulder.index!.array) this.indices.push(index + first)
+    for (let i = 0; i < vertices.count; i++) {
+      p.fromBufferAttribute(vertices, i)
+      const scale = r * (0.93 + 0.13 * Math.cos(p.y * 7 + angle) + 0.09 * Math.sin(p.z * 11))
+      const shade = 0.73 + 0.27 * p.y
+      this.rgb.push(base.r * shade, base.g * shade, base.b * shade)
+      p.y *= height
+      p.x *= 1.23
+      p.multiplyScalar(scale).applyMatrix4(rotate).add(q)
+      this.pos.push(p.x, p.y, p.z)
+    }
+  }
+  mesh() {
+    const m = this.build(this.indices)
+    // Blend three world-space projections to preserve detail on steep faces.
+    m.material.onBeforeCompile = (shader) => {
+      shader.uniforms.stone = { value: stone }
+      const declarations = 'varying vec3 rockPosition; varying vec3 rockNormal;\n'
+      shader.vertexShader =
+        declarations +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nrockPosition=position/2.4;rockNormal=normal;',
         )
-      }
-    m.castShadow = map === fir
+      shader.fragmentShader =
+        declarations +
+        'uniform sampler2D stone;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `
+      vec3 weight=pow(abs(rockNormal),vec3(4.));
+      weight/=max(.001,dot(weight,vec3(1.)));
+      diffuseColor.rgb=weight.x*texture2D(stone,rockPosition.zy).rgb
+                      +weight.y*texture2D(stone,rockPosition.xz).rgb
+                      +weight.z*texture2D(stone,rockPosition.xy).rgb;
+    `,
+        )
+    }
+    m.castShadow = true
     return m
   }
 }
-const boulder = new T.IcosahedronGeometry(1, 1).getAttribute('position')
-function rock(b: Batch, q: T.Vector3, r: number, rng: () => number) {
-  const angle = rng() * 5,
-    height = 0.63 + rng() * 0.65
-  const pt = (i: number) => {
-    const p = new T.Vector3().fromBufferAttribute(boulder, i)
-    const scale = r * (0.95 + 0.17 * Math.cos(p.y * 7 + angle) + 0.12 * Math.sin(p.z * 15))
-    p.y *= height
-    p.x *= 1.23
-    return p
-      .multiplyScalar(scale)
-      .applyAxisAngle(v(0, 1, 0), angle)
-      .add(q)
+
+const grass = texture('grass_ground.jpg')
+function meadow(b: Batch) {
+  const mesh = textured(b, grass, 4)
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.uniforms.rock = { value: earth }
+    shader.fragmentShader =
+      'uniform sampler2D rock;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+ vec3 dirt=texture2D(rock,vMapUv*2.).rgb;
+ vec3 grass=texture2D(map,vMapUv).rgb;
+ float mixAmount=smoothstep(.06,.25,texture2D(map,vMapUv*.25).r);
+ diffuseColor.rgb=mix(grass,dirt,.2+.42*mixAmount);
+ `,
+      )
   }
-  const c = color('#cec2ae').multiplyScalar(0.7 + rng() * 0.36)
-  for (let i = 0; i < boulder.count; i += 3) b.tri(pt(i), pt(i + 1), pt(i + 2), c)
+  return mesh
+}
+
+// Square-cut posts and capped rails in one batch. UVs run along
+// the grain of each piece, including on turns and climbing sections.
+class Balustrade extends Batch {
+  uv: number[] = []
+  plank(a: T.Vector3, b: T.Vector3, across: T.Vector3, up: T.Vector3, col: T.Color) {
+    const corners = (p: T.Vector3) => [
+      p.clone().sub(across).sub(up),
+      p.clone().add(across).sub(up),
+      p.clone().add(across).add(up),
+      p.clone().sub(across).add(up),
+    ]
+    const front = corners(a),
+      back = corners(b),
+      u = a.distanceTo(b) * 0.5
+    const face = (
+      p: T.Vector3,
+      q: T.Vector3,
+      r: T.Vector3,
+      s: T.Vector3,
+      width: number,
+      height: number,
+    ) => {
+      this.quad(p, q, r, s, col)
+      this.uv.push(0, 0, width, 0, width, height, width, height, 0, height, 0, 0)
+    }
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      face(front[i], back[i], back[j], front[j], u, 0.15)
+    }
+    face(front[0], front[1], front[2], front[3], 0.08, 0.08)
+    face(back[3], back[2], back[1], back[0], 0.08, 0.08)
+  }
+  panel(a: ReturnType<typeof section>, b: ReturnType<typeof section>) {
+    const oak = color('#edd7bd').multiplyScalar(1.38)
+    const side = (p: typeof a, d: number) => p.pos(d).sub(p.pos(0))
+    const post = (p: typeof a) => {
+      const axis = side(p, 0.086),
+        forward = v(axis.z, 0, -axis.x)
+      this.plank(p.pos(-p.w - 0.86, -0.15), p.pos(-p.w - 0.86, 0.85), axis, forward, oak)
+    }
+    if (a.s % 4 === 0 || Math.cos((a.s - 2) / 64 + 0.3) <= -0.6) post(a)
+    if (Math.cos(b.s / 64 + 0.3) <= -0.6) post(b)
+    for (const h of [0.32, 0.71]) {
+      this.plank(a.pos(-a.w - 0.727, h), b.pos(-b.w - 0.727, h), side(a, 0.048), v(0, 0.071, 0), oak)
+    }
+  }
+  mesh() {
+    const m = this.build()
+    m.geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
+    m.material.map = wood
+    m.castShadow = true
+    return m
+  }
+}
+
+// A fallback route can approach itself on a hairpin. March toward each
+// neighbouring stretch in steps bounded by the distance to the road, and
+// stop the slope and props before reaching the other shoulder.
+const nearby = new WeakMap<Course, RoadIndex>()
+function roadside(c: Course) {
+  let nearest = nearby.get(c)
+  if (!nearest && c.theme !== 'alpine') {
+    nearest = roadIndex(c)
+    nearby.set(c, nearest)
+  }
+  return (s: number) => {
+    const p = section(c, s)
+    function reach(side: number, limit: number) {
+      if (!nearest) return limit
+      for (let d = 1.5; d < limit + 1;) {
+        const q = p.pos(side * (p.w + d))
+        const { edge } = nearest(q.x, q.z)
+        if (edge < 1) return Math.max(0, d + edge - 1)
+        d += Math.min(edge, 12)
+      }
+      return limit
+    }
+    return { ...p, left: reach(-1, 26), right: reach(1, 65) }
+  }
 }
 
 export function scenery(c: Course, start: number, end: number) {
   const scene = new T.Group(),
     ground = new Batch(),
-    trees = new Batch(),
-    paint = new Batch(),
-    road = new Batch(),
-    rocks = new Batch(),
-    forest = new Grove(),
-    meadow = new Grove()
+    rocks = new Outcrops(),
+    grove = createGrove(),
+    fence = new Balustrade()
   const rng = random(start + 6818)
-  function cross(s: number) {
-    const p = sample(c, s),
-      a = direction(c, s, 7),
-      dx = Math.cos(a),
-      dz = Math.sin(a),
-      w = p.width / 2
-    const extra = s - p.s
-    const pos = (x: number, y = 0) =>
-      v(p.x + x * dx + extra * dz, p.y + y + (extra * p.grade) / 100, p.z + x * dz - extra * dx)
-    return { p, w, pos, dx, dz }
+  const land = (d: number, s: number) =>
+    d < 0
+      ? -Math.max(0, -d - 2) * 0.81
+      : Math.max(0, d - 1) * (0.35 + 0.21 * Math.sin(s * 0.063) + 0.14 * Math.sin(s * 0.017))
+  const slope = [0, 0.37, 1, 2.7, 5, 9, 15, 24, 39, 65],
+    shore = [0, 0.37, 1, 2, 4, 8, 16, 26]
+  const tint = (d: number, s: number) => {
+    const light = 0.94 + 0.22 * Math.sin(d * 0.41 + s * 0.085) + 0.25 * Math.sin(s * 0.38 - d * 0.11)
+    return d === 0
+      ? color('#ffe9d6').multiplyScalar(1.86)
+      : color('#b6f5a7').multiplyScalar(light * 1.17)
   }
-  const turf = ['#b2cb7b', '#a4c073', '#bfcc86', '#ced490'].map(color)
-  const land = (x: number, s: number) =>
-    x < 0
-      ? -Math.max(0, -x - 2) * 0.81
-      : Math.max(0, x - 1) * (0.35 + 0.21 * Math.sin(s * 0.063) + 0.14 * Math.sin(s * 0.017))
-
-  let last = cross(start)
+  const at = roadside(c)
+  let last = at(start)
   for (let s = start; s < end; s += 2) {
-    const cur = cross(Math.min(end, s + 2))
-    const { w, pos, p, dx, dz } = last
-    const strip = (offset: number, width: number, y: number, col: string) => {
-      const other = offset ? Math.sign(offset) * (cur.w - (w - Math.abs(offset))) : offset
-      paint.quad(
-        pos(offset - width / 2, y),
-        pos(offset + width / 2, y),
-        cur.pos(other + width / 2, y),
-        cur.pos(other - width / 2, y),
-        color(col),
-      )
-    }
-    road.quad(pos(-w), pos(w), cur.pos(cur.w), cur.pos(-cur.w), color(p.gravel ? '#edc895' : '#aabbdb'))
-    if (!p.gravel) {
-      for (const sign of [-1, 1]) strip(sign * (w - 0.24), 0.105, 0.022, '#fff5d5')
-      if (w >= 3 && s % 10 < 5) strip(0, 0.12, 0.023, '#ffda83')
-    }
+    const cur = at(Math.min(end, s + 2))
     for (const side of [-1, 1]) {
-      const pt = (slot: number, off: number, dy: number) =>
-        (slot === 0 ? pos : cur.pos)(side * ((slot === 0 ? w : cur.w) + off), dy)
-      const widths = side === 1 ? [0, 0.32, 1.7, 4, 10, 19, 42, 84] : [0, 0.34, 1.8, 4, 12, 26]
+      const widths = side === 1 ? slope : shore
+      const edge = side === 1 ? 'right' : 'left'
+      const reach = Math.min(last[edge], cur[edge])
+      const base = (p: typeof last, offset: number) => {
+        const d = Math.min(offset, p[edge])
+        return p.pos(side * (p.w + d), land(d * side, p.s) - 0.022)
+      }
       for (let i = 1; i < widths.length; i++) {
         const a = widths[i - 1],
           b = widths[i]
-        const dst = (j: number, k: number) => pt(j, k, -0.022 + land(k * side, s + j * 2))
-        const A = dst(0, a),
-          B = dst(0, b),
-          C = dst(1, b),
-          D = dst(1, a)
-        const col = i === 1 ? color('#e1dbcd') : turf[Math.floor(rng() * turf.length)]
-        if (side > 0) ground.quad(A, B, C, D, col)
-        else ground.quad(B, A, D, C, col)
+        if (a >= last[edge] && a >= cur[edge]) break
+        const [left, right] = side === 1 ? [a, b] : [b, a]
+        const A = base(last, left),
+          B = base(last, right),
+          C = base(cur, right),
+          D = base(cur, left)
+        const ca = tint(left, s),
+          cb = tint(right, s),
+          cc = tint(right, cur.s),
+          cd = tint(left, cur.s)
+        ground.tri(A, B, C, ca, cb, cc)
+        ground.tri(C, D, A, cc, cd, ca)
       }
-      if (side === -1 && Math.cos(s / 64 + 0.3) > -0.6) {
-        const col = color('#80543a')
-        const a = w + 0.74,
-          b = cur.w + 0.74
-        if (s % 4 === 0) {
-          const q = pos(-a)
-          const r = (x: number, z: number, h: number) => v(q.x + x, q.y + h, q.z + z)
-          for (const i of [-0.074, 0.074]) {
-            trees.quad(
-              r(i, -0.074, -0.05),
-              r(i, 0.074, -0.05),
-              r(i, 0.074, 0.86),
-              r(i, -0.074, 0.86),
-              col,
-            )
-            trees.quad(
-              r(-0.074, i, -0.05),
-              r(0.074, i, -0.05),
-              r(0.074, i, 0.86),
-              r(-0.074, i, 0.86),
-              col,
-            )
+      if (reach > 1 && side === -1 && Math.cos(s / 64 + 0.3) > -0.6) fence.panel(last, cur)
+
+      const place = (d: number) => base(last, d).lerp(base(cur, d), rng())
+      const density = 0.5 + 0.5 * Math.sin(s * 0.073 + side)
+      for (let i = 0; i < 13 + 5 * density; i++) {
+        const d = 0.37 + rng() ** 1.7 * (side > 0 ? 5.6 : 2.1)
+        const h = Math.min(0.34 + rng() ** 2 * 0.66, d * 0.92)
+        if (d + h > reach) continue
+        const p = place(d)
+        const sun = color('#fff8d9').multiplyScalar(1.12 + 0.85 * rng())
+        grove.tuft(p, h, Math.min(h * 1.55, 1.8 * d), rng() * Math.PI, sun)
+      }
+      if ((side > 0 && rng() < 0.66) || rng() < 0.11) {
+        const d = 2.15 + rng() * 5
+        if (d + 2.7 < reach)
+          rocks.add(place(d), Math.min(d * 0.46, 0.3 + rng() ** 2 * (side > 0 ? 1.52 : 0.61)), rng)
+      }
+      if (rng() < density * (side > 0 ? 0.95 : 0.48)) {
+        const d = 1.65 + rng() * (side > 0 ? 5.4 : 1.8)
+        const p = place(d),
+          h = 0.7 + rng() * 1.75
+        p.y -= 0.18
+        if (d + h * 0.6 < reach)
+          grove.tree(
+            p,
+            h,
+            h * (0.74 + rng() * 0.45),
+            rng() * Math.PI,
+            color('#f7ffbd').multiplyScalar(0.85 + rng() * 0.8),
+            'shrub',
+          )
+      }
+      if (s % 4 === 0) {
+        const tree = (d: number, h: number, kind: TreeKind) => {
+          const p = place(d)
+          p.y -= 0.45
+          const shade = color(kind === 'pine' ? '#dcefee' : '#fff8d7').multiplyScalar(
+            0.84 + rng() * 0.73,
+          )
+          const width = h * ((kind === 'pine' ? 0.33 : 0.48) + rng() * 0.23)
+          if (d + width / 2 < reach)
+            grove.tree(p, h, Math.min(width, d * 1.9), rng() * Math.PI, shade, kind)
+        }
+        if (side === 1) {
+          for (const d of [
+            4 + rng() * 4,
+            10 + rng() * 6,
+            17 + rng() * 8,
+            26 + rng() * 10,
+            36 + rng() * 12,
+          ]) {
+            if (rng() < 0.08) continue
+            const broadleaf = d < 17 && rng() < 0.28 + 0.52 * density
+            tree(d, broadleaf ? 4 + rng() * 8 : 7 + rng() * 14, broadleaf ? 'leaf' : 'pine')
           }
-        }
-        for (const h of [0.36, 0.73]) {
-          trees.quad(
-            pos(-a, h),
-            cur.pos(-b, h),
-            cur.pos(-b, h + 0.094),
-            pos(-a, h + 0.094),
-            color('#a3764a'),
-          )
-          trees.quad(
-            pos(-a, h + 0.094),
-            cur.pos(-b, h + 0.094),
-            cur.pos(-b + 0.065, h + 0.094),
-            pos(-a + 0.065, h + 0.094),
-            color('#c19258'),
-          )
-        }
+        } else if (Math.sin(s / 34 + 2.38) > 0.72 && rng() < 0.51)
+          tree(3.4 + rng() * 5, 7 + rng() * 9, rng() < 0.42 ? 'leaf' : 'pine')
       }
-      // Crossed foliage cards are anchored to the shoulder, independent of camera rotation.
-      for (let i = 0; i < 10; i++) {
-        const off = 0.58 + rng() ** 1.5 * 4.8,
-          base = pos(side * (w + off), land(off * side, s) - 0.16),
-          d = rng() * 2
-        base.x += dz * d
-        base.z -= dx * d
-        base.y -= 0.1
-        const h = 0.39 + rng() * 0.69
-        const angle = rng() * 3,
-          tint = color('#fffddf').multiplyScalar(0.58 + rng() * 0.52)
-        meadow.plant(base, h, h * 2, angle, tint)
-        meadow.plant(base, h * 0.84, h * 1.9, angle + 1.54, tint)
-      }
-      if ((side > 0 && rng() < 0.76) || rng() < 0.17) {
-        const d = 3.1 + rng() * 5
-        const q = pos(side * (w + d), land(side * d, s) - 0.3)
-        rock(rocks, q, 0.36 + rng() ** 2 * (side > 0 ? 1.32 : 0.52), rng)
-      }
-    }
-    if (s % 4 === 0) {
-      const tree = (x: number, h: number) => {
-        const q = pos(Math.sign(x) * w + x, land(x, s) - 1.22)
-        const tint = color('#d6edee').multiplyScalar(0.5 + rng() * 0.61)
-        const angle = rng() * Math.PI,
-          width = h * (0.34 + rng() * 0.19)
-        forest.plant(q, h, width, angle, tint)
-        forest.plant(q, h, width, angle + 1.571, tint)
-      }
-      for (const off of [4 + rng() * 5, 10 + rng() * 6, 18 + rng() * 9, 30 + rng() * 16]) {
-        if (rng() < 0.1) continue
-        tree(off, 5 + rng() * 14)
-      }
-      if (Math.sin(s / 34 + 2.38) > 0.72 && rng() < 0.48) tree(-3 - rng() * 5, 10 + rng() * 10)
     }
     last = cur
   }
-  const stones = textured(rocks, stone, 2.8)
-  const uv = stones.geometry.getAttribute('uv')
-  for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) + rocks.pos[i * 3 + 1] / 2.8)
-  const fence = textured(trees, stone, 1.5)
-  fence.material.color.setScalar(2.5)
-  stones.castShadow = fence.castShadow = true
-  scene.add(
-    textured(ground, earth, 6),
-    textured(road, asphalt, 3.8),
-    forest.build(fir),
-    meadow.build(flora),
-    stones,
-    fence,
-    paint.build(),
-  )
+  const stones = rocks.mesh()
+  scene.add(meadow(ground), roadSurface(c, start, end), grove.build(), stones, fence.mesh())
+  scene.traverse((node) => {
+    if (node instanceof T.Mesh) atmosphere(node.material)
+  })
   return scene
 }

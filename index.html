@@ -29,7 +29,9 @@
     <main>
       <aside class="stats glass">
         <div class="mode"><span class="dot"></span><span id="mode">Simulator</span></div>
-        <div class="power"><i data-lucide="zap"></i><strong id="watts">180</strong><span>W</span></div>
+        <div class="power">
+          <i data-lucide="zap"></i><strong id="watts">180</strong><span>W</span>
+        </div>
         <div class="pair">
           <div>
             <label><i data-lucide="gauge"></i>Speed</label><strong id="speed">0.0</strong> km/h
@@ -54,7 +56,7 @@
       </aside>
       <section class="mini glass">
         <canvas id="map" width="560" height="352" aria-label="Route map"></canvas>
-        <span class="north">N<i data-lucide="move-up"></i></span>
+        <span id="street" hidden></span><span class="north">N<i data-lucide="move-up"></i></span>
         <div class="zoom">
           <button aria-label="Zoom in" id="zin"><i data-lucide="plus"></i></button
           ><button aria-label="Zoom out" id="zout"><i data-lucide="minus"></i></button>
@@ -77,7 +79,18 @@
         </div>
         <div class="profile">
           <canvas id="profile" width="1400" height="108" aria-label="Elevation profile"></canvas>
-          <div><span id="done">0.0 km</span><span id="remaining"></span></div>
+          <input
+            type="range"
+            min="0"
+            step="1"
+            id="preview"
+            aria-label="Preview route position in metres"
+            title="Preview here before riding"
+          />
+          <div>
+            <span id="done">0.0 km</span><button id="backStart" hidden>Back to start</button
+            ><span id="remaining"></span>
+          </div>
         </div>
         <div class="grade">
           <label><i data-lucide="trending-up"></i>Grade</label><strong id="grade"></strong>

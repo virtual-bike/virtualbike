@@ -1,3 +1,4 @@
+import { localWorlds } from './worlds.mjs'
 import { bridge } from './bridge.mjs'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -12,8 +13,9 @@ function config(path) {
   }
 }
 // Single-rider loopback server. Never expose these values to Vite's client env.
-export function localApi() {
+export function localApi(port = 5173) {
   const ble = bridge()
+  const worlds = localWorlds()
   const home = config(homedir() + '/.env.local'),
     local = config('.env.local')
   const get = (k) => process.env[k] || local[k] || home[k]
@@ -41,7 +43,7 @@ export function localApi() {
     }
     const fail = (msg, code = 400) => send(code, { error: msg })
     if (
-      !/^(localhost|127\.0\.0\.1):5173$/.test(req.headers.host) ||
+      !['localhost:' + port, '127.0.0.1:' + port].includes(req.headers.host) ||
       !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
     )
       return fail('Local access only', 403)
@@ -62,12 +64,23 @@ export function localApi() {
         state = null
         if (!q.get('code') || !q.get('scope')?.split(',').includes('activity:write'))
           return fail('Strava upload permission was not granted. Return to VirtualBike and retry.')
-        await exchange({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: redirect })
+        await exchange({
+          grant_type: 'authorization_code',
+          code: q.get('code'),
+          redirect_uri: redirect,
+        })
         res.writeHead(200, { 'Content-Type': 'text/html', 'Referrer-Policy': 'no-referrer' })
-        return res.end('<p>Strava connected. You can close this tab.</p><script>window.close()</script>')
+        return res.end(
+          '<p>Strava connected. You can close this tab.</p><script>window.close()</script>',
+        )
       }
-      if (req.headers['x-virtualbike'] !== '1' || (req.headers.origin && req.headers.origin !== origin))
+      if (
+        req.headers['x-virtualbike'] !== '1' ||
+        (req.headers.origin && req.headers.origin !== origin)
+      )
         return fail('Local requests only.', 403)
+      if (path === '/api/worlds' || path.startsWith('/api/worlds/'))
+        return await worlds(decodeURIComponent(path), res, send, fail)
       if (path.startsWith('/api/ble/')) return await ble(path, q, req, res, send, fail)
       if (path === '/api/route') {
         const route = q.get('id')
@@ -83,14 +96,20 @@ export function localApi() {
         })
         if (!response.ok)
           return fail(
-            'Ride with GPS returned ' + response.status + '. Check your credentials and route access.',
+            'Ride with GPS returned ' +
+              response.status +
+              '. Check your credentials and route access.',
             response.status,
           )
         const { route: r } = await response.json()
         return send(200, { name: r.name, points: r.track_points.map(({ x, y, e }) => [x, y, e]) })
       }
       if (path === '/api/status')
-        return send(200, { rwgps: !!(key && token), configured: !!(id && secret), connected: !!account })
+        return send(200, {
+          rwgps: !!(key && token),
+          configured: !!(id && secret),
+          connected: !!account,
+        })
       if (!id || !secret)
         return fail('Set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET in .env.local and restart.')
       if (path === '/api/strava/connect') {
@@ -166,7 +185,10 @@ export function localApi() {
         })
         if (!r.ok) return fail('Strava status unavailable.')
         const data = await r.json()
-        return send(200, { failed: !!data.error, activity: data.activity_id_str || data.activity_id })
+        return send(200, {
+          failed: !!data.error,
+          activity: data.activity_id_str || data.activity_id,
+        })
       }
       return fail('Unknown endpoint.', 404)
     } catch {
