@@ -1,5 +1,6 @@
 import styles from './tv.css?inline'
 import { bindLabels, language, t } from './i18n.ts'
+import { drawCues, type Cue } from './coach.ts'
 
 type Readout = {
   status: string
@@ -11,6 +12,7 @@ type Readout = {
   distance: string
   progress: number
   credit: string
+  cues: Cue[]
 }
 
 export function tvDisplay(
@@ -41,6 +43,7 @@ export function tvDisplay(
         <button id="tvFull">Fullscreen</button>
         <button id="tvExit">Exit TV</button>
       </div>
+      <div class="tv-coach" translate="no" hidden></div>
       <div class="tv-stats">
         <div>Power<div><b data-stat="watts"></b> W</div></div>
         <div>Speed<div><b data-stat="speed"></b> km/h</div></div>
@@ -57,6 +60,7 @@ export function tvDisplay(
     const full = view.querySelector<HTMLButtonElement>('#tvFull')!
     const ride = view.querySelector<HTMLButtonElement>('#tvRide')
     const progress = view.querySelector<HTMLElement>('.tv-progress')!
+    const coach = view.querySelector<HTMLElement>('.tv-coach')!
     const stats = view.querySelectorAll<HTMLElement>('[data-stat]')
     const events = new AbortController()
     const options = { signal: events.signal }
@@ -80,9 +84,12 @@ export function tvDisplay(
       const values = read()
       stats.forEach((el) => {
         const value =
-          el.dataset.stat === 'status' ? t(values.status) : values[el.dataset.stat as keyof Readout]
+          el.dataset.stat === 'status'
+            ? t(values.status)
+            : values[el.dataset.stat as keyof Omit<Readout, 'cues'>]
         if (el.textContent !== value) el.textContent = String(value)
       })
+      drawCues(coach, values.cues)
       progress.style.transform = 'scaleX(' + values.progress + ')'
       if (ride) {
         const label =

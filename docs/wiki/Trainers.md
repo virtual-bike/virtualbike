@@ -32,7 +32,31 @@ Power meters and the Zwift Click need Web Bluetooth. The Linux bridge does not c
 
 ERG appears when the trainer reports support for FTMS target power. Set 50–600 W and select **Enable ERG mode**, then start the ride. The trainer adjusts resistance as your cadence changes. Use **− / +** or **↑ / ↓** to change the target by 5 W while riding. The app moves the target by at most 25 W per second, starting near your current power. The route still sets your virtual speed. Pausing turns ERG off.
 
+Add a **Target cadence** of 40–130 rpm to practise holding both. While you ride, the top of the screen and the TV view compare a three-second average with each target:
+
+| | Too low | In range | Too high |
+| --- | --- | --- | --- |
+| Power, ±10% or at least ±20 W | Push harder | On target | Ease off |
+| Cadence, ±5 rpm | Spin faster | On target | Spin slower |
+
+Power naturally moves around the target, so small changes stay **On target**. Power prompts wait five seconds after the target changes, while the trainer adjusts. Leave the cadence empty to see power prompts only.
+
 The trainer holds the target using its own power measurement. Pedals may read a few watts higher or lower than the target.
+
+## Custom workouts
+
+Select **More → Workouts → New workout** to build a session from timed segments. Each segment has:
+
+| Field | Meaning |
+| --- | --- |
+| Minutes | 0.25–180 |
+| Start W | Target power, 50–600 W in 5 W steps |
+| End W | Leave empty for steady power. Set another value to ramp in 5 W steps, for example in a warm-up or cool-down |
+| rpm | Leave empty to ride at any cadence. Set 40–130 for cadence prompts in this segment |
+
+Connect a trainer with ERG mode, start pedaling and select **Start workout**. The screen shows the time left and the next segment. **− / +** moves every remaining target by 5 W. Pausing also pauses the workout, and resuming turns ERG back on. Open **Workouts** while riding to skip a segment or end the workout. ERG turns off after the last segment, and the ride continues.
+
+Workouts are saved in the current browser. Importing Zwift `.zwo` files is not supported yet.
 
 ## Virtual gears and Zwift Click v2
 

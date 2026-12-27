@@ -47,6 +47,7 @@ For a stable release, update the version in `package.json` and `package-lock.jso
 | [Geography](../../src/geography.ts) and [terrain renderer](../../src/northwest.ts) | Validate and mesh terrain separately from road grades and trainer physics |
 | [World](../../src/world.ts) and [loaders](../../src/load.ts) | Validate and traverse road networks, project tracks, load local archives and pinned datasets |
 | [Ride](../../src/ride.ts) | Model power, drag, rolling resistance, gravity and inertia, and virtual gears |
+| [Workouts](../../src/workout.ts), [prompts](../../src/coach.ts) | Time segments and ramps, edit workouts, and compare power and cadence with their targets |
 | [FIT export](../../src/fit.ts) | Encode rides with GPS, elevation, sensor readings and totals |
 | [Sensors](../../src/sensors.ts) | Pair power meters and Zwift Click remotes independently of the trainer |
 | [Trainer](../../src/trainer.ts) | Decode FTMS packets and serialize control procedures over either Bluetooth transport |

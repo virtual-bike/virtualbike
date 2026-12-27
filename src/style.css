@@ -1413,6 +1413,7 @@ main:not(.ready) #startHint,
 #panel #linux,
 #panel #sim,
 #panel #erg,
+#panel #openWorkouts,
 #panel #detach {
   width: 100%;
   margin: 6px 0;
@@ -1750,4 +1751,102 @@ main:not(.ready) #startHint,
 }
 #sensors small {
   display: block;
+}
+#coach {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  padding: 12px 6px;
+  text-align: center;
+}
+#coach > div {
+  width: min(150px, 30vw);
+  display: grid;
+  gap: 3px;
+}
+#coach > div + div {
+  border-left: 1px solid var(--edge);
+}
+#coach span {
+  color: var(--mute);
+  font-size: 12px;
+}
+#coach b {
+  font-size: 15px;
+}
+#coach em {
+  font-style: normal;
+  font-size: 18px;
+  font-weight: 720;
+  color: var(--mute);
+}
+#coach [data-zone='ok'] em {
+  color: var(--acid);
+}
+#coach [data-zone='low'] em {
+  color: #ffc857;
+}
+#coach [data-zone='high'] em {
+  color: #7cc7ff;
+}
+#coach [data-zone='info'] em {
+  font-size: 14px;
+  line-height: 22px;
+}
+@media (max-width: 950px) {
+  #coach > div {
+    width: 108px;
+  }
+  #coach em {
+    font-size: 15px;
+  }
+  #coach [data-zone='info'] em {
+    font-size: 12px;
+  }
+}
+@media (max-width: 860px) {
+  #coach {
+    top: auto;
+    bottom: 200px;
+  }
+}
+.segments {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) repeat(3, 28px);
+  gap: 6px;
+  margin: 6px 0;
+}
+.segments.head {
+  color: var(--mute);
+  font-size: 12px;
+}
+.segments input[type='number'] {
+  width: 100%;
+  padding: 9px 7px;
+  appearance: textfield;
+}
+.segments input::-webkit-inner-spin-button {
+  display: none;
+}
+.segments button {
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+}
+.segments svg {
+  width: 16px;
+}
+.workout-chart svg {
+  display: block;
+  width: 100%;
+  height: 70px;
+  margin: 12px 0;
+}
+.workout-chart polygon {
+  fill: #cbff5980;
+  stroke: #142022;
+}
+.workout-chart .spin {
+  fill: var(--acid);
 }

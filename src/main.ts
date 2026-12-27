@@ -21,6 +21,7 @@ import {
   CloudFog,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   Gauge,
   History,
@@ -62,6 +63,19 @@ import { Trainer, type Control } from './trainer.ts'
 import { Clicker, PowerMeter } from './sensors.ts'
 import { HeartMonitor } from './heart.ts'
 import { RidePhotos, download, gallery } from './photos.ts'
+import { Coach, cue, drawCues, type Cue } from './coach.ts'
+import {
+  checkWorkout,
+  deleteWorkout,
+  duration,
+  newWorkout,
+  powerLabel,
+  savedWorkouts,
+  storeWorkout,
+  workoutAt,
+  workoutEditor,
+  type Workout,
+} from './workout.ts'
 import { statsTable } from './summary.ts'
 import { tvDisplay } from './tv.ts'
 import { profile, map } from './charts.ts'
@@ -91,6 +105,7 @@ const icons = () =>
       CloudFog,
       ChevronDown,
       ChevronRight,
+      Copy,
       Download,
       Gauge,
       History,
@@ -252,8 +267,75 @@ const extra = () => ({
   target: trainer.target || undefined,
 })
 let gear = neutralGear
-const savedTarget = Number(localStorage.getItem('ergTarget'))
-let ergTarget = savedTarget >= 50 && savedTarget <= 600 ? savedTarget : 150
+const fixedTarget = () => {
+  const saved = Number(localStorage.getItem('ergTarget'))
+  return saved >= 50 && saved <= 600 ? saved : 150
+}
+let ergTarget = fixedTarget()
+// Optional cadence to hold in ERG mode. Zero turns the prompts off.
+const savedCadence = Number(localStorage.getItem('ergCadence'))
+let ergCadence = savedCadence >= 40 && savedCadence <= 130 ? savedCadence : 0
+const coach = new Coach()
+let cues: Cue[] = []
+// Time only advances while ERG is running. `bias` holds the rider's − / + changes.
+let session: { plan: Workout; time: number; index: number; bias: number } | undefined
+let guided = 0
+function endWorkout() {
+  session = undefined
+  ergTarget = fixedTarget()
+  status()
+}
+// Move the ERG target along the workout. Returns the segment being ridden.
+function follow(now: number) {
+  if (!session) return
+  session.time += Math.min(1, (now - guided) / 1000)
+  const at = workoutAt(session.plan, session.time)
+  if (!at) {
+    endWorkout()
+    void release()
+    toast('Workout complete. ERG mode is off.')
+    return
+  }
+  if (session.index !== at.index) {
+    session.index = at.index
+    coach.restart(now)
+  }
+  const target = clamp(at.target + session.bias, 50, 600)
+  if (target !== ergTarget) {
+    ergTarget = target
+    status()
+  }
+  return at
+}
+function segmentCue(at: NonNullable<ReturnType<typeof workoutAt>>): Cue {
+  const { segments } = session!.plan
+  const next = segments[at.index + 1]
+  return {
+    label: t('Segment {0} of {1}', at.index + 1, segments.length),
+    value: t('{0} left', fmt(Math.ceil(at.left))),
+    hint: next ? t('Next {0}', powerLabel(next)) : t('Last segment'),
+    zone: 'info',
+  }
+}
+function guide() {
+  const now = performance.now()
+  const riding = trainer.mode === 'erg' && running && fresh()
+  const at = riding ? follow(now) : undefined
+  guided = now
+  if (trainer.mode !== 'erg' || !running || !fresh()) {
+    coach.restart(now)
+    cues = []
+  } else {
+    coach.record(now, input(), rpm())
+    // Ramps move 5 W at a time. Only a real jump needs settling time.
+    if (Math.abs(trainer.target - ergTarget) > 5) coach.adjusting(now)
+    const rpmTarget = at ? at.segment.rpm : ergCadence
+    cues = at ? [segmentCue(at)] : []
+    cues.push(cue('power', ergTarget, coach.power(ergTarget, now)))
+    if (rpmTarget) cues.push(cue('cadence', rpmTarget, coach.cadence(rpmTarget, now)))
+  }
+  drawCues($('coach'), cues)
+}
 const bpm = () => heart.bpm ?? trainer.pulse.bpm
 const linuxHeart =
   /Linux/i.test(navigator.platform) &&
@@ -456,7 +538,7 @@ preview.oninput = () => seek(preview.valueAsNumber)
 on('backStart', () => seek(0))
 function buttons() {
   document.querySelector('main')!.classList.toggle('ready', !ride.id && !running)
-  for (const id of ['routes', 'partners', 'trainer', 'history', 'settings', 'race']) {
+  for (const id of ['routes', 'partners', 'trainer', 'history', 'settings', 'race', 'workouts']) {
     $<HTMLButtonElement>(id).disabled = !!solo
   }
   preview.hidden = !!ride.id || running
@@ -545,9 +627,11 @@ function toggle() {
   lastTick = performance.now()
   group.tickDuration = 0
   buttons()
+  if (session && trainer.canErg && trainer.mode !== 'erg') void resumeWorkout()
 }
 function adjust(step: 1 | -1) {
-  if (trainer.mode === 'erg') setTarget(ergTarget + 5 * step)
+  if (trainer.mode === 'erg' && session) session.bias += 5 * step
+  else if (trainer.mode === 'erg') setTarget(ergTarget + 5 * step)
   else if (trainer.mode === 'slope') shift(step)
   else if (!measured()) {
     watts = clamp(watts + 10 * step, 0, 1200)
@@ -619,6 +703,7 @@ const tv = tvDisplay(
     distance: (position() / 1000).toFixed(2),
     progress: clamp(position() / course.length, 0, 1),
     credit: course.environment?.attribution ?? '',
+    cues,
   }),
   () => scene.invalidate(),
   toggle,
@@ -1198,12 +1283,95 @@ function bindSensors() {
   on('clickPair', () => action(() => (clicker.device ? clicker.disconnect() : clicker.pair())))
   sensors()
 }
+// Pausing releases the trainer. Resuming a workout takes control again.
+async function resumeWorkout() {
+  controlBusy = true
+  try {
+    if (trainer.active) await release()
+    await trainer.enable('erg')
+    if (!running) await release()
+    status()
+  } catch (e) {
+    pause()
+    error(e)
+  } finally {
+    controlBusy = false
+  }
+}
+async function startWorkout(plan: Workout) {
+  if (!trainer.canErg) throw Error('Connect a trainer with ERG mode first.')
+  if (controlBusy || trainer.busy) throw Error('Wait for the trainer to finish pairing.')
+  if (!fresh()) throw Error('Start pedaling before enabling control.')
+  session = { plan, time: 0, index: -1, bias: 0 }
+  ergTarget = plan.segments[0].from
+  modal.close()
+  if (!running) toggle()
+  else if (trainer.mode !== 'erg') await resumeWorkout()
+}
+function workouts() {
+  const saved = savedWorkouts()
+  const at = session && workoutAt(session.plan, session.time)
+  panel(
+    'Workouts',
+    `${
+      at
+        ? `<p>${escape(session!.plan.name)} · ${t('Segment {0} of {1}', at.index + 1, session!.plan.segments.length)}</p>
+    <div class="line"><button class="outline" id="skipSegment">Skip segment</button><button class="outline" id="endWorkout">End workout</button></div><hr>`
+        : ''
+    }
+    ${saved.map((w, i) => entry('workout' + i, 'timer', w.name, fmt(duration(w)) + ' · ' + t('{0} segments', w.segments.length))).join('')}
+    <button class="primary" id="newWorkout">New workout</button>
+    <small>Workouts are saved in this browser. They need a trainer with ERG mode.</small>`,
+  )
+  saved.forEach((w, i) => on('workout' + i, () => editWorkout(w, true)))
+  on('newWorkout', () => editWorkout(newWorkout(), false))
+  if (!at) return
+  on('skipSegment', () => {
+    if (session) session.time += workoutAt(session.plan, session.time)?.left ?? 0
+    modal.close()
+  })
+  on('endWorkout', async () => {
+    endWorkout()
+    modal.close()
+    await release()
+  })
+}
+function editWorkout(plan: Workout, saved: boolean) {
+  panel(
+    'Workout',
+    `<div id="editor"></div>
+    <button class="primary" id="startWorkout">Start workout</button>
+    <div class="line"><button class="outline" id="saveWorkout">Save</button>
+    ${saved ? '<button class="outline" id="deleteWorkout">Delete</button>' : ''}</div>`,
+  )
+  workoutEditor($('editor'), plan, icons)
+  const save = () => {
+    checkWorkout(plan)
+    storeWorkout(plan)
+  }
+  on('startWorkout', () => {
+    save()
+    return startWorkout(plan)
+  })
+  on('saveWorkout', () => {
+    save()
+    workouts()
+  })
+  if (saved)
+    on('deleteWorkout', () => {
+      if (!confirm(t('Delete this workout?'))) return
+      deleteWorkout(plan.id)
+      workouts()
+    })
+}
+on('workouts', workouts)
 async function control(mode: Control) {
   if (controlBusy || trainer.busy) return
   if (!trainer.active && !fresh()) throw Error('Start pedaling before enabling control.')
   controlBusy = true
   try {
     const stop = trainer.mode === mode
+    if (session) endWorkout()
     if (trainer.active) await release()
     if (!stop) {
       gear = neutralGear
@@ -1312,8 +1480,10 @@ function devices() {
  ${
    trainer.canErg
      ? `<p>ERG mode holds your target power by adjusting resistance to your cadence. The route still sets your speed. Pausing turns it off.</p>
- <div class="line"><label for="ergTarget">Target power (W)</label><input type="number" id="ergTarget" min="50" max="600" step="5" value="${ergTarget}"></div>
- <button class="outline" id="erg">${trainer.mode === 'erg' ? 'Disable ERG mode' : 'Enable ERG mode'}</button>`
+ <div class="line"><label for="ergTarget">Target power (W)</label><input type="number" id="ergTarget" min="50" max="600" step="5" value="${ergTarget}" ${session ? 'disabled' : ''}></div>
+ <div class="line"><label for="ergCadence">Target cadence (rpm)</label><input type="number" id="ergCadence" min="40" max="130" placeholder="Off" value="${ergCadence || ''}" ${session ? 'disabled' : ''}></div>
+ <button class="outline" id="erg">${trainer.mode === 'erg' ? 'Disable ERG mode' : 'Enable ERG mode'}</button>
+ <button class="outline" id="openWorkouts">Workouts</button>`
      : ''
  }
  <button class="outline" id="detach">Disconnect</button>${sensorControls}`,
@@ -1322,12 +1492,16 @@ function devices() {
   bindSensors()
   if (trainer.canSlope) on('sim', () => control('slope'))
   if (trainer.canErg) {
-    const field = $<HTMLInputElement>('ergTarget')
+    const field = $<HTMLInputElement>('ergTarget'),
+      spin = $<HTMLInputElement>('ergCadence')
     const apply = () => {
       if (!field.value || !field.checkValidity()) throw Error('Choose 50–600 W in 5 W steps.')
+      if (!spin.checkValidity()) throw Error('Choose 40–130 rpm, or leave cadence empty.')
       setTarget(field.valueAsNumber)
+      ergCadence = Number(spin.value)
+      localStorage.setItem('ergCadence', String(ergCadence))
     }
-    field.onchange = () => {
+    field.onchange = spin.onchange = () => {
       text('error', '')
       try {
         apply()
@@ -1335,6 +1509,7 @@ function devices() {
         error(e)
       }
     }
+    on('openWorkouts', workouts)
     on('erg', () => {
       if (trainer.mode !== 'erg') apply()
       return control('erg')
@@ -1695,6 +1870,7 @@ function details(a: Session) {
 }
 async function finish() {
   pause()
+  if (session) endWorkout()
   const roll = photos
   if (autoPhotos) roll.automatic(ride.time, ride.distance, course.length, true)
   photos = new RidePhotos(scene.photograph)
@@ -1896,6 +2072,7 @@ setInterval(() => {
     updateSceneryLabel()
     lastRevision = scene.mapRevision
   }
+  guide()
   if (running || solo || measured()) hud()
   else if (course.environment && changed) {
     map($('map'), course, position(), zoom, scene.geography.values(), group.riders)
