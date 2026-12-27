@@ -192,7 +192,7 @@ export class RideGroup {
           ? this.pace
           : [125, 164, 255][i] * (1 + 0.12 * Math.sin(this.time * 0.13 + i))
         const p = sample(course, r.distance)
-        r.speed = roadSpeed(r.speed, p, watts, pacer ? kg : [71, 78, 68][i], dt)
+        r.speed = roadSpeed(r.speed, p, watts, pacer ? kg : [71, 78, 68][i], dt, course)
         r.distance += r.speed * dt
         r.rpm =
           r.speed < 0.1 || r.speed > 16

@@ -120,12 +120,14 @@ export function alpine() {
       0.55 * Math.sin(s / 72 - 0.48) + 0.5 * Math.sin(s / 380) + 0.23 * Math.sin(s / 41)
     x += 5 * Math.sin(heading)
     z -= 5 * Math.cos(heading)
+    // Keep both summits above the alpine cliff line (185 m). Offset the
+    // smaller hills so their descents no longer stack with the long grades.
     const y =
-      24 +
-      13 * Math.sin(s / 490) +
-      5 * Math.sin(s / 185 - 0.7) +
-      84 * (1 - Math.cos(s / 1020)) +
-      24 * (1 - Math.cos(s / 360))
+      56 +
+      10 * Math.sin(s / 490) +
+      4 * Math.sin(s / 185 - 0.7) +
+      58 * (1 - Math.cos(s / 1020)) +
+      9 * (1 - Math.cos(s / 360 + 1))
     list.push({ p: [x, y, z], run: 5, width: 7.6 })
   }
   return { ...course('Lake Aurora', 'Alpine Lakes', list), theme: 'alpine' }

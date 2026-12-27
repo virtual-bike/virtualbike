@@ -27,7 +27,7 @@ export function advance(room, now) {
         continue
       }
       const ground = sample(room.route, p.distance)
-      p.speed = roadSpeed(p.speed, ground, p.watts, kg, dt)
+      p.speed = roadSpeed(p.speed, ground, p.watts, kg, dt, room.route)
       const remaining = room.route.length - p.distance
       const step = p.speed * dt >= remaining ? remaining / p.speed : dt
       p.work += p.watts * step

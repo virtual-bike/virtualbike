@@ -34,6 +34,14 @@ The browser keeps completed activities in IndexedDB on the current origin. Save 
 
 The timer runs only while you move. Press **Start ride** before getting on, and it starts with your first pedal stroke. When you stop pedaling, the bike brakes after five seconds, except downhill, and the timer waits at a standstill. Pedal to continue. In ERG mode, resistance eases while you are stopped. Races use one shared clock that does not stop.
 
+## Descending and cornering
+
+On Lake Aurora, the 12.8 km ride climbs about 270 m. The steepest descent is 8.4%. In slope mode, stop pedaling to coast downhill. ERG mode calculates speed as if the road were flat.
+
+The simulation estimates your riding posture from speed, gradient and power. It increases air resistance for hard standing climbs and reduces it for fast downhill tucks. It looks ahead along the road, brakes before tight bends and lets you accelerate again on exit. Gravel adds rolling resistance and lowers cornering speeds.
+
+The same rules apply to imported routes, pace riders, other simulated riders and multiplayer races. Braking only changes virtual speed. It sends no brake commands to your trainer and leaves recorded power unchanged.
+
 ## Ride with others
 
 For a live race with friends, choose **More → Race friends**. See [multiplayer](Racing.md) for invitations and server setup.

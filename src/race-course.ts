@@ -20,9 +20,8 @@ export async function raceCourse(id: CourseId): Promise<Course> {
   const c = alpine()
   if (id === 'lake') return c
   const length = id === 'sprint' ? 250 : 2000
-  // Keep the short race on the gentle lakeside section, away from the
-  // double-digit gradients on the climb.
-  const start = id === 'sprint' ? 8650 : 0
+  // Keep the sprint on the nearly level lakeside section.
+  const start = id === 'sprint' ? 7650 : 0
   const points = [
     sample(c, start),
     ...c.points.filter((p) => p.s > start && p.s < start + length),
