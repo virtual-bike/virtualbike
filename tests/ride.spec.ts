@@ -370,3 +370,16 @@ test('existing local rides survive the summary index upgrade', async ({ page }) 
   await expect(page.locator('#panel')).toContainText('172 W')
   await expect(page.locator('#fit')).toBeVisible()
 })
+
+test('an unfinished ride survives a reload and still exports a FIT file', async ({ page }) => {
+  await page.goto('/')
+  await page.click('#toggle')
+  await expect(page.locator('#time')).toHaveText('00:12', { timeout: 40000 })
+  // No pause and no Finish, as if the tab crashed.
+  await page.reload()
+  await page.click('#history')
+  await page.locator('#panel').getByText('Lake Aurora').first().click()
+  const download = page.waitForEvent('download')
+  await page.click('#fit')
+  expect((await download).suggestedFilename()).toMatch(/^virtualbike-.+\.fit$/)
+})

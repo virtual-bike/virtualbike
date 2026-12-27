@@ -24,6 +24,8 @@ The dedicated sensor takes priority. If it stops reporting for five seconds, Vir
 
 ## FIT files
 
+VirtualBike saves an unfinished ride to **History** every ten seconds and whenever you pause. If the page closes, open the ride there and select **Download FIT**.
+
 **Download FIT** and **Upload to Strava** use the same file. It is marked as a virtual cycling activity.
 
 | Data | Contents |

@@ -151,11 +151,15 @@ export class Ride {
     const reading = this.latest ?? last
     if (this.time - last.t > 0.01)
       this.log(reading.watts, reading.rpm, reading.bpm, this.latest?.extra)
+    return this.snapshot()
+  }
+  // The ride so far, without ending it.
+  snapshot(): Activity {
     return {
       id: this.id,
       name: this.route.name,
       start: this.start,
-      points: this.points,
+      points: this.points.slice(),
       gain: this.gain,
       avg: this.avg,
       peakPower: this.peakPower,

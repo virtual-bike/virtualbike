@@ -611,9 +611,23 @@ async function release() {
   }
   status()
 }
+// Keep the unfinished ride in History, so that a closed tab, crash or empty
+// battery loses seconds, not the ride. Finishing replaces it under the same id.
+let kept = 0
+async function keep() {
+  if (!ride.id || ride.time < 5) return
+  kept = performance.now()
+  try {
+    await saveRide(ride.snapshot())
+  } catch (e) {
+    // Finishing reports storage problems. Never interrupt a ride for a backup.
+    console.warn('Could not back up the ride.', e)
+  }
+}
 function pause() {
   running = false
   ride.speed = 0
+  void keep()
   buttons()
   hud()
   void release()
@@ -2074,6 +2088,7 @@ function frame(now: number) {
       : 1
   const s = group.previousPlayer + (position() - group.previousPlayer) * blend
   scene.update(s, dt, running ? rpm() : 0, group, blend)
+  if (running && now - kept > 10000) void keep()
   if (running && autoPhotos) photos.automatic(ride.time, s, course.length)
 }
 requestAnimationFrame(frame)
