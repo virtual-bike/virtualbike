@@ -7,7 +7,7 @@
 - **[Train solo](docs/wiki/Riding.md)** on familiar roads. Practise a climb, follow a pacer or race your previous ride.
 - **[Race friends online](docs/wiki/Racing.md)** with 2–10 riders. Pick a race course, share an invite link and see live standings.
 
-Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power.
+Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power. Add [power pedals](docs/wiki/Trainers.md#power-meters), hold a target in [ERG mode](docs/wiki/Trainers.md#erg-mode) or [shift with a Zwift Click v2](docs/wiki/Trainers.md#virtual-gears-and-zwift-click-v2).
 
 ![Lake Aurora with route distance, ascent and the Start ride button](docs/lake-aurora-group.jpg)
 

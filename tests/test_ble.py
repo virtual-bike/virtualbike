@@ -16,10 +16,10 @@ class Subscriptions(unittest.IsolatedAsyncioTestCase):
     @patch.object(ble, "emit")
     async def test_power_precedes_optional_control(self, emit):
         with patch.object(ble.asyncio, "wait_for", self.settled):
-            self.assertTrue(await ble.subscribe(self.client, self.lost))
+            self.assertEqual((True, True), await ble.subscribe(self.client, self.lost))
         self.assertEqual([call.args[0] for call in self.client.start_notify.await_args_list],
                          [ble.POWER, ble.CONTROL, ble.BIKE])
-        emit.assert_called_once_with(ready=True, control=True, warning="")
+        emit.assert_called_once_with(ready=True, control=True, erg=True, warning="")
         self.client.write_gatt_char.assert_not_called()
 
     @staticmethod
@@ -39,7 +39,7 @@ class Subscriptions(unittest.IsolatedAsyncioTestCase):
         self.client.services.get_characteristic.side_effect = lambda uuid: uuid != ble.POWER
         self.client.read_gatt_char.side_effect = RuntimeError
         with patch.object(ble.asyncio, "wait_for", self.settled):
-            self.assertFalse(await ble.subscribe(self.client, self.lost))
+            self.assertEqual((False, False), await ble.subscribe(self.client, self.lost))
         self.assertEqual(self.client.start_notify.await_args.args[0], ble.BIKE)
         self.assertIn("failed", emit.call_args.kwargs["warning"])
 

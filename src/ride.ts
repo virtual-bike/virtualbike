@@ -30,13 +30,27 @@ export type Activity = {
   stravaId?: string
 }
 
+const air = 0.205
+const rolling = (p: Sample) => (p.gravel ? 0.011 : 0.004)
 export function roadSpeed(speed: number, p: Sample, watts: number, kg: number, step: number) {
   const mass = kg + 9
   // Allow low gears on climbs. A 2.6 m/s floor capped the available
   // torque below gravity at ordinary power on a 10% slope.
   const drive = (0.97 * watts) / Math.max(speed, 1)
-  const drag = 0.205 * speed ** 2 + mass * 9.81 * ((p.gravel ? 0.011 : 0.004) + p.grade / 100)
+  const drag = air * speed ** 2 + mass * 9.81 * (rolling(p) + p.grade / 100)
   return clamp(speed + clamp((drive - drag) / mass, -6, 3) * step, 0, 32)
+}
+
+// Virtual gears for a trainer with a single cog. The neutral gear sends the
+// road grade unchanged. Other gears scale the road's force by the gear ratio,
+// then find the grade that produces it at the flywheel's own speed.
+export const gears = 24
+export const neutralGear = 12
+export function gearGrade(p: Sample, speed: number, kg: number, gear: number) {
+  const ratio = 1.09 ** (gear - neutralGear)
+  const wind = (air * speed ** 2) / ((kg + 9) * 9.81)
+  const force = rolling(p) + p.grade / 100 + wind
+  return 100 * (force * ratio - rolling(p) - wind / ratio ** 2)
 }
 
 export class Ride {

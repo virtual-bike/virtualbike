@@ -4,6 +4,7 @@ type Packet = {
   id?: string
   ready?: boolean
   control?: boolean
+  erg?: boolean
   warning?: string
   error?: string
   cps?: number[]

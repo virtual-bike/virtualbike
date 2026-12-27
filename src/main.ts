@@ -49,8 +49,9 @@ import { api, hub, localWorld, ridge, installed, library } from './load.ts'
 import { listRides, saveRide, deleteRide, getRide, type RideSummary } from './history.ts'
 import { RideGroup, paceIndex, replayIndex } from './group.ts'
 import { fromStrava, importFile, type StravaRide } from './activities.ts'
-import { Ride, encodeFit, type Activity as Session } from './ride.ts'
-import { Trainer } from './trainer.ts'
+import { Ride, encodeFit, gearGrade, gears, neutralGear, type Activity as Session } from './ride.ts'
+import { Trainer, type Control } from './trainer.ts'
+import { Clicker, PowerMeter } from './sensors.ts'
 import { HeartMonitor } from './heart.ts'
 import { RidePhotos, download, gallery } from './photos.ts'
 import { statsTable } from './summary.ts'
@@ -216,13 +217,31 @@ const trainer = new Trainer((reason) => {
       (ride.id ? ' ' + t('Ride paused. Reconnect to resume.') : ''),
   )
 })
-const rpm = () =>
-  trainer.connected
-    ? trainer.cadence
-    : running && watts
-      ? Math.round(clamp(68 + watts / 10, 60, 115))
-      : 0
-const input = () => (trainer.connected ? trainer.power : watts)
+// A paired power meter replaces the trainer's readings. The trainer keeps
+// control of resistance and fills in cadence when the meter has none.
+const meter = new PowerMeter(() => {
+  pause()
+  status()
+  error(
+    message('Power meter disconnected.') +
+      (ride.id ? ' ' + t('Ride paused. Reconnect to resume.') : ''),
+  )
+})
+const clicker = new Clicker(
+  (step) => shift(step),
+  () => toast('Zwift Click is asleep. Press one of its buttons to reconnect.'),
+)
+const measured = () => meter.connected || trainer.connected
+const rpm = () => {
+  if (meter.connected && meter.cadence !== undefined) return meter.cadence
+  if (trainer.connected) return trainer.cadence
+  if (meter.connected) return 0
+  return running && watts ? Math.round(clamp(68 + watts / 10, 60, 115)) : 0
+}
+const input = () => (meter.connected ? meter : trainer.connected ? trainer : { power: watts }).power
+let gear = neutralGear
+const savedTarget = Number(localStorage.getItem('ergTarget'))
+let ergTarget = savedTarget >= 50 && savedTarget <= 600 ? savedTarget : 150
 const bpm = () => heart.bpm ?? trainer.pulse.bpm
 const linuxHeart =
   /Linux/i.test(navigator.platform) &&
@@ -323,16 +342,54 @@ on('pulse', () => {
   $<HTMLDetailsElement>('heartHelp').open = !heart.name
   bindHeart()
 })
-const fresh = () => trainer.last > 0 && performance.now() - trainer.last < 5000
+const live = ({ last }: { last: number }) => last > 0 && performance.now() - last < 5000
+const fresh = () => live(meter.connected ? meter : trainer)
+const signalLost = () =>
+  meter.connected
+    ? 'Ride paused. Check the power meter signal and resume.'
+    : 'Ride paused. Check the trainer signal and resume.'
 function status() {
   const el = $('trainer')
   el.querySelector('span')!.textContent = t(
     trainer.connected ? 'Trainer paired' : 'Connect trainer',
   )
   el.classList.toggle('connected', trainer.connected)
-  $('controls').hidden = trainer.connected
-  text('startHint', t(trainer.connected ? 'Trainer paired' : 'Try it without a trainer'))
-  text('mode', t(trainer.active ? 'Slope control' : trainer.connected ? 'Trainer' : 'Simulator'))
+  $('controls').hidden = measured() && !trainer.active
+  text(
+    'startHint',
+    t(
+      trainer.connected
+        ? 'Trainer paired'
+        : meter.connected
+          ? 'Power meter paired'
+          : 'Try it without a trainer',
+    ),
+  )
+  const { mode } = trainer
+  text(
+    'mode',
+    t(
+      mode === 'erg'
+        ? 'ERG mode'
+        : mode === 'slope'
+          ? 'Slope control'
+          : trainer.connected
+            ? 'Trainer'
+            : meter.connected
+              ? 'Power meter'
+              : 'Simulator',
+    ),
+  )
+  text(
+    'controlLabel',
+    mode === 'erg'
+      ? t('ERG {0} W', ergTarget)
+      : mode === 'slope'
+        ? t('Gear {0}', gear)
+        : t('Sim power'),
+  )
+  $('minus').ariaLabel = t(mode === 'slope' ? 'Easier gear' : 'Decrease power')
+  $('plus').ariaLabel = t(mode === 'slope' ? 'Harder gear' : 'Increase power')
 }
 const preview = $<HTMLInputElement>('preview')
 let at = 0
@@ -460,7 +517,12 @@ function pause() {
 function toggle() {
   if (race.dialogOpen) return
   if (running) return pause()
-  if (trainer.connected && !fresh()) return toast('Pedal until the trainer reports power.')
+  if (measured() && !fresh())
+    return toast(
+      meter.connected
+        ? 'Pedal until the power meter reports power.'
+        : 'Pedal until the trainer reports power.',
+    )
   if (controlBusy || trainer.busy) return toast('Wait for the trainer to finish pairing.')
   if (!ride.id) seek(0)
   running = true
@@ -472,10 +534,39 @@ function toggle() {
   group.tickDuration = 0
   buttons()
 }
-function adjust(delta: number) {
-  if (!trainer.connected) {
-    watts = clamp(watts + delta, 0, 1200)
+function adjust(step: 1 | -1) {
+  if (trainer.mode === 'erg') setTarget(ergTarget + 5 * step)
+  else if (trainer.mode === 'slope') shift(step)
+  else if (!measured()) {
+    watts = clamp(watts + 10 * step, 0, 1200)
     hud()
+  }
+}
+function setTarget(value: number) {
+  ergTarget = clamp(value, 50, 600)
+  localStorage.setItem('ergTarget', String(ergTarget))
+  status()
+}
+function shift(step: 1 | -1) {
+  if (trainer.mode !== 'slope')
+    return toast(
+      trainer.mode === 'erg'
+        ? 'Gears are off in ERG mode.'
+        : 'Enable slope control to use virtual gears.',
+    )
+  gear = clamp(gear + step, 1, gears)
+  status()
+  void steer()
+}
+// Send the current resistance goal. A busy trainer picks it up a second later.
+async function steer() {
+  if (!trainer.active || !running || !fresh()) return
+  try {
+    if (trainer.mode === 'erg') await trainer.setPower(ergTarget)
+    else await trainer.setGrade(gearGrade(sample(course, ride.distance), ride.speed, kg, gear))
+  } catch (e) {
+    pause()
+    error(e)
   }
 }
 on('toggle', toggle)
@@ -486,8 +577,8 @@ on('photo', async () => {
   if (roll === photos)
     toast(shot ? t('Photo saved') + ' · ' + km(shot.distance) : 'Could not capture this view.')
 })
-on('minus', () => adjust(-10))
-on('plus', () => adjust(10))
+on('minus', () => adjust(-1))
+on('plus', () => adjust(1))
 on('zin', () => {
   zoom = Math.min(6, zoom * 1.5)
   hud()
@@ -753,8 +844,8 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     if (!e.repeat) toggle()
   }
-  if (e.code === 'ArrowUp') adjust(10)
-  if (e.code === 'ArrowDown') adjust(-10)
+  if (e.code === 'ArrowUp') adjust(1)
+  if (e.code === 'ArrowDown') adjust(-1)
   if (e.code === 'KeyP' && !e.repeat) partners()
   if (e.code === 'KeyT' && !e.repeat) television()
   if (e.code === 'KeyC') $('camera').click()
@@ -769,6 +860,8 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', () => {
   heart.disconnect()
+  meter.disconnect()
+  clicker.disconnect()
   trainer.disconnect()
 })
 
@@ -1019,9 +1112,99 @@ function routes() {
 }
 on('routes', routes)
 
+const sensorControls = `
+  <section id="sensors">
+    <h3>Other sensors</h3>
+    <div class="line">
+      <span>Power meter<small id="meterStatus"></small></span>
+      <button class="outline" id="meterPair" aria-label="Power meter"></button>
+    </div>
+    <div class="line">
+      <span>Zwift Click v2<small id="clickStatus"></small></span>
+      <button class="outline" id="clickPair" aria-label="Zwift Click v2"></button>
+    </div>
+  </section>`
+let sensorBusy = false
+function sensors() {
+  if (!$('sensors')) return
+  const reading = live(meter)
+    ? Math.round(meter.power) +
+      ' W' +
+      (meter.cadence === undefined ? '' : ' · ' + Math.round(meter.cadence) + ' rpm')
+    : t('Waiting for signal')
+  text(
+    'meterStatus',
+    meter.connected
+      ? (meter.name || t('Power meter')) + ' · ' + reading
+      : t('Pedals or cranks. Replaces trainer power and cadence.'),
+  )
+  text(
+    'clickStatus',
+    clicker.connected
+      ? t('Connected. + shifts up, − or B shifts down.')
+      : clicker.device && !sensorBusy
+        ? t('Asleep. Press a button to reconnect.')
+        : t('Shifts gears in slope control. Press a button to wake it.'),
+  )
+  text('meterPair', t(meter.connected ? 'Disconnect' : 'Pair'))
+  text('clickPair', t(clicker.device && !sensorBusy ? 'Disconnect' : 'Pair'))
+  for (const id of ['meterPair', 'clickPair']) $<HTMLButtonElement>(id).disabled = sensorBusy
+}
+function bindSensors() {
+  $('sensors').hidden = !navigator.bluetooth
+  const action = async (work: () => unknown) => {
+    if (sensorBusy) return
+    sensorBusy = true
+    text('error', '')
+    sensors()
+    try {
+      await work()
+    } catch (e) {
+      // Closing the browser's device picker is not a failure.
+      if (!(e instanceof DOMException && e.name === 'NotFoundError')) throw e
+    } finally {
+      sensorBusy = false
+      status()
+      sensors()
+    }
+  }
+  on('meterPair', () => {
+    // Never swap the power source in the middle of a moving ride.
+    if (running) pause()
+    return action(() =>
+      meter.connected ? meter.disconnect() : meter.pair(trainer.device, heart.device),
+    )
+  })
+  on('clickPair', () => action(() => (clicker.device ? clicker.disconnect() : clicker.pair())))
+  sensors()
+}
+async function control(mode: Control) {
+  if (controlBusy || trainer.busy) return
+  if (!trainer.active && !fresh()) throw Error('Start pedaling before enabling control.')
+  controlBusy = true
+  try {
+    const stop = trainer.mode === mode
+    if (trainer.active) await release()
+    if (!stop) {
+      gear = neutralGear
+      await trainer.enable(mode)
+    }
+    if (document.hidden) await release()
+    status()
+    modal.close()
+  } catch (e) {
+    trainer.disconnect()
+    pause()
+    status()
+    devices()
+    throw e
+  } finally {
+    controlBusy = false
+  }
+}
 function telemetry() {
   if (!trainer.last) return t('Waiting for the first power reading…')
-  if (!fresh()) return t('Power signal stalled. Pedal or reconnect.')
+  if (!live(trainer)) return t('Power signal stalled. Pedal or reconnect.')
   return Math.round(trainer.power) + ' W · ' + Math.round(trainer.cadence) + ' rpm'
 }
 function devices() {
@@ -1032,8 +1215,9 @@ function devices() {
  <button class="primary" id="pair">Choose trainer</button>
  <button class="outline" id="linux">Scan via Linux Bluetooth</button>
  <p id="scan" role="status"></p>
- <button id="skipTrainer" class="outline">Continue without a trainer</button>`,
+ <button id="skipTrainer" class="outline">Continue without a trainer</button>${sensorControls}`,
     )
+    bindSensors()
     const linux = linuxHeart
     $('pair').hidden = !navigator.bluetooth
     $('linux').hidden = !linux
@@ -1090,7 +1274,7 @@ function devices() {
       if (running) pause()
       $<HTMLButtonElement>('pair').disabled = true
       try {
-        await trainer.connect(heart.device)
+        await trainer.connect(heart.device, meter.device)
         status()
         devices()
       } finally {
@@ -1103,32 +1287,39 @@ function devices() {
     'Trainer',
     `<p>${escape(trainer.device?.name || trainer.localName || 'Bluetooth FTMS')} · <span id="live">${telemetry()}</span></p>
  <button id="pairedDone" class="primary">Done</button>
- <p>${trainer.cp ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(message(trainer.warning || 'Power and cadence are connected. Adjust resistance on your trainer.'))}</p>
- ${trainer.cp ? '<button class="outline" id="sim">' + (trainer.active ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
- <button class="outline" id="detach">Disconnect</button>`,
+ <p>${trainer.canSlope ? 'Slope control sends the current grade to the trainer, limited to −6% through +8%. Pausing turns it off.' : escape(message(trainer.warning || (trainer.canErg ? '' : 'Power and cadence are connected. Adjust resistance on your trainer.')))}</p>
+ ${trainer.canSlope ? '<button class="outline" id="sim">' + (trainer.mode === 'slope' ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
+ ${
+   trainer.canErg
+     ? `<p>ERG mode holds your target power by adjusting resistance to your cadence. The route still sets your speed. Pausing turns it off.</p>
+ <div class="line"><label for="ergTarget">Target power (W)</label><input type="number" id="ergTarget" min="50" max="600" step="5" value="${ergTarget}"></div>
+ <button class="outline" id="erg">${trainer.mode === 'erg' ? 'Disable ERG mode' : 'Enable ERG mode'}</button>`
+     : ''
+ }
+ <button class="outline" id="detach">Disconnect</button>${sensorControls}`,
   )
   on('pairedDone', () => modal.close())
-  if (trainer.cp)
-    on('sim', async () => {
-      if (controlBusy || trainer.busy) return
-      if (!trainer.active && !fresh()) throw Error('Start pedaling before enabling control.')
-      controlBusy = true
+  bindSensors()
+  if (trainer.canSlope) on('sim', () => control('slope'))
+  if (trainer.canErg) {
+    const field = $<HTMLInputElement>('ergTarget')
+    const apply = () => {
+      if (!field.value || !field.checkValidity()) throw Error('Choose 50–600 W in 5 W steps.')
+      setTarget(field.valueAsNumber)
+    }
+    field.onchange = () => {
+      text('error', '')
       try {
-        if (trainer.active) await release()
-        else await trainer.enable()
-        if (document.hidden) await release()
-        status()
-        modal.close()
+        apply()
       } catch (e) {
-        trainer.disconnect()
-        pause()
-        status()
-        devices()
-        throw e
-      } finally {
-        controlBusy = false
+        error(e)
       }
+    }
+    on('erg', () => {
+      if (trainer.mode !== 'erg') apply()
+      return control('erg')
     })
+  }
   on('detach', async () => {
     if (controlBusy) return
     running = false
@@ -1157,7 +1348,7 @@ function settings() {
  </select></div>
  <div class="line"><label for="autoPhotos">Automatic ride photos</label><input type="checkbox" id="autoPhotos" ${autoPhotos ? 'checked' : ''}></div>
  <details class="fold"><summary>Heart rate</summary>${heartControls}</details>
- <details class="fold"><summary>Keyboard</summary><p>Space · Start or pause<br>↑ / ↓ · Change simulator power by 10 W<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p></details>
+ <details class="fold"><summary>Keyboard</summary><p>Space · Start or pause<br>↑ / ↓ · Change simulator power, ERG target or gear<br>P · Ride partners<br>T · TV display<br>C · Cycle camera views<br>F · Cycle camera filters<br>W · Change weather</p></details>
  <button class="outline" id="strava">Strava connection</button><button class="primary" id="apply">Save settings</button>`,
   )
   const locale = $<HTMLSelectElement>('locale')
@@ -1572,9 +1763,9 @@ const race = raceClient({
     devices()
     modal.addEventListener('close', resume, { once: true })
   },
-  profile: () => ({ kg, trainer: trainer.connected }),
+  profile: () => ({ kg, trainer: measured() }),
   reading: (countdown) => {
-    const paused = (!countdown && !running) || document.hidden || (trainer.connected && !fresh())
+    const paused = (!countdown && !running) || document.hidden || (measured() && !fresh())
     return {
       watts: paused ? 0 : clamp(input(), 0, 4000),
       rpm: paused ? 0 : clamp(rpm(), 0, 260),
@@ -1590,7 +1781,7 @@ const race = raceClient({
   },
   update: (me, state) => {
     const starting = !ride.id
-    if (starting) running = !document.hidden && (!trainer.connected || fresh())
+    if (starting) running = !document.hidden && (!measured() || fresh())
     const time = state.elapsed!
     lastTick = performance.now()
     ride.syncRace(me, time, bpm())
@@ -1600,7 +1791,7 @@ const race = raceClient({
       hud()
       if (!running) {
         void release()
-        toast('Ride paused. Check the trainer signal and resume.')
+        toast(signalLost())
       }
     }
     if (me.finish !== null) {
@@ -1648,9 +1839,10 @@ setInterval(() => {
     elapsed = (now - lastTick) / 1000
   if (!solo) lastTick = now
   if (!running) return
-  if (elapsed > 4 || (trainer.connected && !fresh())) {
+  if (elapsed > 4 || (measured() && !fresh())) {
+    const reason = signalLost()
     pause()
-    toast('Ride paused. Check the trainer signal and resume.')
+    toast(reason)
     return
   }
   if (solo) return
@@ -1684,19 +1876,12 @@ setInterval(() => {
     updateSceneryLabel()
     lastRevision = scene.mapRevision
   }
-  if (running || solo || trainer.connected) hud()
+  if (running || solo || measured()) hud()
   else if (course.environment && changed) {
     map($('map'), course, position(), zoom, scene.geography.values(), group.riders)
   }
   if ($('live')) text('live', telemetry())
   pulse()
+  sensors()
 }, 200)
-setInterval(async () => {
-  if (!trainer.active || !running || !fresh()) return
-  try {
-    await trainer.setGrade(sample(course, ride.distance).grade)
-  } catch (e) {
-    pause()
-    error(e)
-  }
-}, 1000)
+setInterval(steer, 1000)

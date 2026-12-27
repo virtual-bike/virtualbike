@@ -20,7 +20,7 @@ The interface starts in Simplified Chinese for Chinese browser locales and Engli
 | --- | --- |
 | Elevation profile | Click or drag to preview the route before starting. Start ride returns to the start line. |
 | Space | Start, pause, or resume |
-| Up / Down | Adjust simulated power in 10 W steps |
+| Up / Down | Adjust simulated power (10 W), the ERG target (5 W) or the virtual gear |
 | C or More → Change camera | Cycle through chase, first person, wide and side views |
 | S or Photo | Save a photo of the current view during a ride |
 | F | Cycle camera filters without pausing |

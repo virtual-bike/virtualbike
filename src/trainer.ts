@@ -51,6 +51,12 @@ export function simulation(percent: number) {
   new DataView(cmd.buffer).setInt16(3, Math.round(clamp(percent, -6, 8) * 100), true)
   return cmd
 }
+export function targetPower(watts: number) {
+  const cmd = new Uint8Array([5, 0, 0])
+  new DataView(cmd.buffer).setInt16(1, clamp(Math.round(watts), 0, 1000), true)
+  return cmd
+}
+export type Control = 'slope' | 'erg'
 export class Trainer {
   pulse = new Pulse()
   device?: BluetoothDevice
@@ -60,16 +66,23 @@ export class Trainer {
   warning = ''
   private cps = new CyclingPower()
   private ftmsCadenceAt = -Infinity
-  active = false
+  mode?: Control
+  canSlope = false
+  canErg = false
   power = 0
   cadence = 0
   last = 0
   grade = 0
+  // Last ERG target accepted by the trainer. Zero before the first one.
+  target = 0
   busy = false
   private reply?: (v?: DataView) => void
   lost: (reason?: string) => void
   constructor(lost: (reason?: string) => void) {
     this.lost = lost
+  }
+  get active() {
+    return !!this.mode
   }
   get connected() {
     return !!this.localName || !!this.device?.gatt?.connected
@@ -109,7 +122,9 @@ export class Trainer {
           if (msg.ready) {
             this.localName = name
             this.warning = msg.warning || ''
-            if (msg.control) this.cp = { writeValueWithResponse: send }
+            this.canSlope = !!msg.control
+            this.canErg = !!msg.erg
+            if (msg.control || msg.erg) this.cp = { writeValueWithResponse: send }
           }
         },
         (reason) => {
@@ -123,13 +138,15 @@ export class Trainer {
       throw err
     }
   }
-  async connect(monitor?: BluetoothDevice) {
+  async connect(monitor?: BluetoothDevice, meter?: BluetoothDevice) {
     if (!navigator.bluetooth)
       throw Error(
         'Web Bluetooth is unavailable. Use Chrome on a supported Bluetooth device at localhost.',
       )
     const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }] })
     if (device.id === monitor?.id) throw Error('Select a separate heart rate monitor.')
+    if (device.id === meter?.id)
+      throw Error('This device is paired as your power meter. Disconnect it first.')
     this.device = device
     device.addEventListener(
       'gattserverdisconnected',
@@ -155,13 +172,18 @@ export class Trainer {
       await data.startNotifications()
       try {
         const features = await (await service.getCharacteristic(0x2acc)).readValue()
-        if (features.getUint32(4, true) & (1 << 13)) {
+        const settings = features.getUint32(4, true)
+        const slope = !!(settings & (1 << 13)),
+          erg = !!(settings & (1 << 3))
+        if (slope || erg) {
           const cp = await service.getCharacteristic(0x2ad9)
           cp.addEventListener('characteristicvaluechanged', () => {
             if (this.device === device) this.reply?.(cp.value!)
           })
           await cp.startNotifications()
           this.cp = cp
+          this.canSlope = slope
+          this.canErg = erg
         }
       } catch {
         /* Power-only mode remains available. */
@@ -187,20 +209,20 @@ export class Trainer {
       cp.writeValueWithResponse(cmd.slice()).catch(() => this.reply?.())
     })
   }
-  async enable() {
+  async enable(mode: Control = 'slope') {
     this.busy = true
     try {
       await this.command(Uint8Array.of(0))
       await this.command(Uint8Array.of(7))
-      await this.command(simulation(0))
-      this.active = true
-      this.grade = 0
+      if (mode === 'slope') await this.command(simulation(0))
+      this.mode = mode
+      this.grade = this.target = 0
     } finally {
       this.busy = false
     }
   }
   async setGrade(target: number) {
-    if (!this.active || this.busy) return
+    if (this.mode !== 'slope' || this.busy) return
     const next = this.grade + clamp(clamp(target, -6, 8) - this.grade, -1, 1)
     if (Math.abs(next - this.grade) < 0.05) return
     this.busy = true
@@ -211,15 +233,31 @@ export class Trainer {
       this.busy = false
     }
   }
+  // The trainer holds the target itself, adding torque as cadence falls. Start
+  // near the current effort so that enabling ERG never grabs the pedals.
+  async setPower(target: number) {
+    if (this.mode !== 'erg' || this.busy) return
+    const from = this.target || Math.max(50, Math.round(this.power / 5) * 5)
+    const next = from + clamp(target - from, -25, 25)
+    if (next === this.target) return
+    this.busy = true
+    try {
+      await this.command(targetPower(next))
+      this.target = next
+    } finally {
+      this.busy = false
+    }
+  }
   async disable() {
-    if (!this.active) return
-    this.active = false
+    if (!this.mode) return
+    const flat = this.mode === 'slope' || this.canSlope
+    this.mode = undefined
     while (this.busy) await new Promise((r) => setTimeout(r, 50))
     this.busy = true
     try {
-      await this.command(simulation(0))
+      if (flat) await this.command(simulation(0))
       await this.command(Uint8Array.of(8, 1))
-      this.grade = 0
+      this.grade = this.target = 0
     } finally {
       this.busy = false
     }
@@ -232,10 +270,11 @@ export class Trainer {
     this.warning = ''
     this.cps = new CyclingPower()
     this.ftmsCadenceAt = -Infinity
-    this.active = false
+    this.mode = undefined
+    this.canSlope = this.canErg = false
     this.cp = undefined
     this.device = undefined
-    this.grade = this.power = this.cadence = this.last = 0
+    this.grade = this.target = this.power = this.cadence = this.last = 0
     this.reply?.()
   }
   disconnect() {

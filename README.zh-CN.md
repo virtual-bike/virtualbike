@@ -7,7 +7,7 @@
 - **[单人训练](docs/wiki/Riding.zh-CN.md)**　在熟悉的路线上练爬坡、跟着领骑员骑，或挑战自己的上次成绩。
 - **[联机对战](docs/wiki/Racing.zh-CN.md)**　支持 2–10 人同场比赛。选好赛道，发链接邀请好友，骑行中实时查看排名。
 
-两种模式都支持 Wahoo KICKR 等蓝牙 FTMS 骑行台，也可以用模拟功率试骑。
+两种模式都支持 Wahoo KICKR 等蓝牙 FTMS 骑行台，也可以用模拟功率试骑。还可以连接[功率脚踏](docs/wiki/Trainers.zh-CN.md#功率计)、使用 [ERG 模式](docs/wiki/Trainers.zh-CN.md#erg-模式)，或[用 Zwift Click v2 换档](docs/wiki/Trainers.zh-CN.md#虚拟变速与-zwift-click-v2)。
 
 ![Lake Aurora 出发界面，显示距离、爬升和开始骑行按钮](docs/lake-aurora-group.zh-CN.jpg)
 

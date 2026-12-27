@@ -1412,6 +1412,7 @@ main:not(.ready) #startHint,
 #panel #strava,
 #panel #linux,
 #panel #sim,
+#panel #erg,
 #panel #detach {
   width: 100%;
   margin: 6px 0;
@@ -1740,4 +1741,13 @@ main:not(.ready) #startHint,
 #raceRegion span {
   opacity: 1;
   color: var(--mute);
+}
+#controlLabel {
+  white-space: nowrap;
+}
+#sensors .line button {
+  flex: 0 0 104px;
+}
+#sensors small {
+  display: block;
 }

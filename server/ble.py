@@ -65,16 +65,18 @@ async def subscribe(client, lost):
     except TimeoutError:
         pass
 
-    control = False
+    control = erg = False
     warning = ""
     if has(CONTROL) and has(FEATURE):
         try:
             features = await client.read_gatt_char(FEATURE)
             if len(features) < 8:
                 raise ValueError("Truncated FTMS features")
-            if int.from_bytes(features[4:8], "little") & (1 << 13):
+            settings = int.from_bytes(features[4:8], "little")
+            if settings & (1 << 13 | 1 << 3):
                 await client.start_notify(CONTROL, lambda _, data: emit(reply=list(data)))
-                control = True
+                control = bool(settings & (1 << 13))
+                erg = bool(settings & (1 << 3))
         except Exception as exc:
             warning = f"FTMS capability check failed ({type(exc).__name__}). Slope control unavailable."
 
@@ -84,8 +86,8 @@ async def subscribe(client, lost):
             await client.start_notify(BIKE, lambda _, data: emit(data=list(data)))
     if lost.is_set() or not client.is_connected:
         return None
-    emit(ready=True, control=control, warning=warning)
-    return control
+    emit(ready=True, control=control, erg=erg, warning=warning)
+    return control, erg
 
 
 async def monitor(client, reader, lost):
@@ -109,10 +111,11 @@ async def ride(address, heart=False):
     async with BleakClient(address, disconnected_callback=lambda _: lost.set(), timeout=16) as client:
         if heart:
             return await monitor(client, reader, lost)
-        control = await subscribe(client, lost)
-        if control is None:
+        modes = await subscribe(client, lost)
+        if modes is None:
             emit(error=LINK_LOST)
             return
+        control, erg = modes
         requested = False
         try:
             while not lost.is_set():
@@ -126,16 +129,21 @@ async def ride(address, heart=False):
                 slope = (len(cmd) == 7 and cmd[:3] == b"\x11\0\0" and
                          -600 <= int.from_bytes(cmd[3:5], "little", signed=True) <= 800 and
                          cmd[5:] == bytes([40, 51]))
-                if control and (slope or cmd in (b"\0", b"\x07", b"\x08\x01")):
+                target = (len(cmd) == 3 and cmd[0] == 5 and
+                          int.from_bytes(cmd[1:], "little", signed=True) in range(1001))
+                if (control and slope or erg and target or
+                        (control or erg) and cmd in (b"\0", b"\x07", b"\x08\x01")):
                     requested = cmd != b"\x08\x01"
                     await client.write_gatt_char(CONTROL, cmd, response=True)
             if lost.is_set():
                 emit(error=LINK_LOST)
         finally:
             if requested and client.is_connected:
+                if control:
+                    with contextlib.suppress(Exception):
+                        await client.write_gatt_char(CONTROL, bytes([17, 0, 0, 0, 0, 40, 51]), response=True)
+                        await asyncio.sleep(.3)
                 with contextlib.suppress(Exception):
-                    await client.write_gatt_char(CONTROL, bytes([17, 0, 0, 0, 0, 40, 51]), response=True)
-                    await asyncio.sleep(.3)
                     await client.write_gatt_char(CONTROL, bytes([8, 1]), response=True)
 
 
