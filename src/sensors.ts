@@ -90,6 +90,8 @@ export class PowerMeter extends Accessory {
     // Coasting has no meaningful split.
     this.balance = power > 0 ? balance : undefined
     if (cadence != null && cadence < 260) this.cadence = cadence
+    // Crank data without a rate yet: show zero, never the trainer's cadence.
+    else if (packet.getUint16(0, true) & 32) this.cadence ??= 0
   }
   private reset() {
     this.cps = new CyclingPower()

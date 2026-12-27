@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Coach, cue } from '../src/coach.ts'
+import { Coach, PowerMatch, cue } from '../src/coach.ts'
 import { checkWorkout, workoutAt } from '../src/workout.ts'
 
 const ride = (coach, from, to, watts, rpm) => {
   for (let t = from; t <= to; t += 200) coach.record(t, watts, rpm)
 }
-test('prompts wait to settle, allow ±5 rpm and ±10% power, and smooth out spikes', () => {
+test('prompts wait to settle, allow ±5 rpm and ±15% power, and smooth out spikes', () => {
   const coach = new Coach()
   coach.restart(0)
   ride(coach, 0, 2800, 100, 70)
@@ -17,12 +17,12 @@ test('prompts wait to settle, allow ±5 rpm and ±10% power, and smooth out spik
   assert.equal(coach.cadence(90, 6000).zone, 'low')
   ride(coach, 6200, 10000, 205, 94)
   // Both limits are inclusive.
-  assert.equal(coach.power(185, 10000).zone, 'ok')
+  assert.equal(coach.power(175, 10000).zone, 'ok')
   assert.equal(coach.cadence(89, 10000).zone, 'ok')
   coach.record(10200, 280, 104)
   assert.equal(coach.power(200, 10200).zone, 'ok')
   assert.equal(coach.cadence(90, 10200).zone, 'ok')
-  ride(coach, 10400, 14000, 221, 96)
+  ride(coach, 10400, 14000, 231, 96)
   assert.equal(coach.power(200, 14000).zone, 'high')
   assert.equal(coach.cadence(90, 14000).zone, 'high')
   // Above 200 W the range grows with the target.
@@ -81,4 +81,28 @@ test('workouts ramp evenly, keep cadence optional and end after the last segment
   ])
     assert.throws(() => checkWorkout({ ...plan, segments: [{ ...plan.segments[0], ...bad }] }))
   assert.throws(() => checkWorkout({ ...plan, segments: [] }))
+})
+
+test('ERG settles with the pedals on target when the two meters disagree', () => {
+  // The trainer holds its command on its own meter. The pedals read 15% more.
+  const settle = (ratio, target = 180) => {
+    const match = new PowerMatch()
+    let trainer = target
+    for (let t = 0; t <= 60000; t += 200) {
+      const noise = 12 * Math.sin(t / 700)
+      trainer += (match.target(target) - trainer) / 5
+      match.record(t, trainer * ratio + noise, trainer)
+    }
+    return { pedals: trainer * ratio, command: match.target(target) }
+  }
+  const high = settle(1.15)
+  assert.ok(Math.abs(high.pedals - 180) < 5, `${high.pedals}`)
+  assert.ok(high.command < 165)
+  assert.ok(Math.abs(settle(1).pedals - 180) < 4)
+  // A broken reading can ease the trainer, but barely make it harder.
+  assert.equal(settle(3).command, 126)
+  assert.equal(settle(0.3).command, 198)
+  const idle = new PowerMatch()
+  for (let t = 0; t < 20000; t += 200) idle.record(t, 0, 150)
+  assert.equal(idle.target(180), 180)
 })

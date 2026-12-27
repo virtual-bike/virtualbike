@@ -24,24 +24,26 @@ If Linux drops the connection seconds after pairing, check `journalctl -k --sinc
 
 ## Power meters
 
-Select **Connect trainer → Other sensors → Power meter → Pair** and choose your pedals or cranks. Any sensor with the Bluetooth Cycling Power service works, including Favero Assioma. Its power and cadence replace the trainer's in the HUD, physics, races and FIT files. The trainer still controls resistance and supplies cadence if the meter has none. If the meter disconnects, the ride pauses and returns to trainer power. A [heart rate monitor](Activities.md) pairs separately.
+Select **Connect trainer → Other sensors → Power meter → Pair** and choose your pedals or cranks. Any sensor with the Bluetooth Cycling Power service works, including Favero Assioma. Its power and cadence replace the trainer's in the HUD, physics, races and FIT files. The trainer still controls resistance. It supplies cadence only if the meter does not measure it. If the meter disconnects, the ride pauses and returns to trainer power. A [heart rate monitor](Activities.md) pairs separately.
 
 Power meters and the Zwift Click need Web Bluetooth. The Linux bridge does not carry them.
 
 ## ERG mode
 
-ERG appears when the trainer reports support for FTMS target power. Set 50–600 W and select **Enable ERG mode**, then start the ride. The trainer adjusts resistance as your cadence changes. Use **− / +** or **↑ / ↓** to change the target by 5 W while riding. The app moves the target by at most 25 W per second, starting near your current power. The route still sets your virtual speed. Pausing turns ERG off.
+ERG appears when the trainer reports support for FTMS target power. Set 50–600 W and select **Enable ERG mode**, then start the ride. The trainer adjusts resistance as your cadence changes. Use **− / +** or **↑ / ↓** to change the target by 5 W while riding. The app moves the target by at most 25 W per second, starting near your current power. The gradient changes neither resistance nor speed. Your power and weight set the speed, as on a flat road. Pausing turns ERG off.
 
 Add a **Target cadence** of 40–130 rpm to practise holding both. While you ride, the top of the screen and the TV view compare a three-second average with each target:
 
 | | Too low | In range | Too high |
 | --- | --- | --- | --- |
-| Power, ±10% or at least ±20 W | Push harder | On target | Ease off |
+| Power, ±15% or at least ±30 W | Push harder | On target | Ease off |
 | Cadence, ±5 rpm | Spin faster | On target | Spin slower |
 
 Power naturally moves around the target, so small changes stay **On target**. Power prompts wait five seconds after the target changes, while the trainer adjusts. Leave the cadence empty to see power prompts only.
 
-The trainer holds the target using its own power measurement. Pedals may read a few watts higher or lower than the target.
+The trainer holds the target using its own power measurement. With a power meter paired, VirtualBike compares both readings over eight seconds and corrects the trainer's target, so that the power meter reads yours. It lowers the target by up to 30% or raises it by up to 10%. Select **Trainer paired** to see the trainer's reading and corrected target.
+
+The large number is your current power. The prompt shows a three-second average next to the target.
 
 ## Custom workouts
 
@@ -62,7 +64,7 @@ Workouts are saved in the current browser. Importing Zwift `.zwo` files is not s
 
 Slope control adds 24 virtual gears, starting in the neutral gear 12, which sends the road grade unchanged. Each step changes the simulated gear ratio by 9%. Shift with **− / +** or **↑ / ↓**. The −6% to +8% limit still applies, so harder gears may have no effect on steep climbs.
 
-To shift with the remotes, close Zwift and Zwift Companion, press a button to wake them and pair **Zwift Click v2** under **Other sensors**. **+** shifts up. **−** or **B** shifts down. Gears are off in ERG mode. The remotes sleep when idle. Press a button to reconnect.
+To shift with the remotes, close Zwift and Zwift Companion, press a button to wake them and pair **Zwift Click v2** under **Other sensors**. In slope control, **+** shifts up and **−** or **B** shifts down. In ERG mode, they change the target by 5 W. The remotes sleep when idle. Press a button to reconnect.
 
 Both remotes appear as "Zwift Click". The left one relays both, but [may stop sending buttons after about a minute](https://bikecontrol.app/blog/zwift-click-v2-with-other-trainer-apps/) unless it recently connected to the Zwift app. If that happens, pair the right remote and use **+** and **B**. Zwift publishes no specification for these remotes, and a firmware update may break support.
 

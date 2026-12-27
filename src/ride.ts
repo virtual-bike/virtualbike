@@ -81,7 +81,16 @@ export class Ride {
   get avg() {
     return Math.round(this.work / (this.time || 1))
   }
-  tick(dt: number, watts: number, rpm: number, kg: number, bpm?: number, extra?: Extra) {
+  // `flat` ignores the route's grade, for ERG rides where power is already set.
+  tick(
+    dt: number,
+    watts: number,
+    rpm: number,
+    kg: number,
+    bpm?: number,
+    extra?: Extra,
+    flat = false,
+  ) {
     // The physics loop can see a short sprint between one-second FIT records.
     this.peakPower = Math.max(this.peakPower, watts)
     this.latest = { watts, rpm, bpm, extra }
@@ -93,7 +102,7 @@ export class Ride {
     while (dt > 0 && this.distance < this.route.length) {
       const step = Math.min(0.05, dt)
       const p = sample(this.route, this.distance)
-      this.speed = roadSpeed(this.speed, p, watts, kg, step)
+      this.speed = roadSpeed(this.speed, flat ? { ...p, grade: 0 } : p, watts, kg, step)
       this.peakSpeed = Math.max(this.peakSpeed, this.speed)
       this.distance = Math.min(this.route.length, this.distance + this.speed * step)
       this.gain += Math.max(0, sample(this.route, this.distance).y - p.y)

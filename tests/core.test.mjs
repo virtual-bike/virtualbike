@@ -165,7 +165,9 @@ test('Hub reads use one pinned revision for manifest, roads and scenery', async 
     await c.source(c.tiles[0].path)
     assert.equal(urls.length, 4)
     for (const url of urls.slice(1))
-      assert.ok(url.startsWith('https://huggingface.co/datasets/test/ridge/resolve/' + version + '/'))
+      assert.ok(
+        url.startsWith('https://huggingface.co/datasets/test/ridge/resolve/' + version + '/'),
+      )
     await assert.rejects(() => hub('https://example.org/other/dataset'))
   } finally {
     globalThis.fetch = orig
@@ -240,4 +242,15 @@ test('Linux power-only notifications keep zero watts live and preserve link erro
     t.disconnect()
     globalThis.fetch = original
   }
+})
+
+test('ERG speed ignores the gradient but still records it', () => {
+  const ride = (flat) => {
+    const r = new Ride(alpine())
+    r.tick(120, 180, 85, 75, undefined, undefined, flat)
+    return r
+  }
+  assert.ok(ride(true).speed > 8.5 && ride(true).speed < 10.5)
+  assert.ok(ride(true).speed > ride(false).speed + 3)
+  assert.ok(ride(true).points.some((p) => p.grade > 2))
 })

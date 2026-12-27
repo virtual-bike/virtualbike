@@ -96,7 +96,7 @@ const press = (page: Page, low: number, high: number) =>
     [low, high],
   )
 
-test('pedals replace trainer readings, ERG holds a target, and Click shifts only on slopes', async ({
+test('pedals replace trainer readings, ERG holds a target, and Click changes watts or gears', async ({
   page,
 }) => {
   const errors: string[] = []
@@ -133,9 +133,15 @@ test('pedals replace trainer readings, ERG holds a target, and Click shifts only
   await expect(cues.nth(1)).toHaveText('On target')
   await page.click('#plus')
   await expect(page.locator('#controlLabel')).toHaveText('ERG 165 W')
-  await expect.poll(async () => (await commands(page)).at(-1)).toEqual([5, 165, 0])
+  // The pedals read 55 W more than the trainer, so its target drops by the 30% limit.
+  await expect
+    .poll(async () => (await commands(page)).at(-1), { timeout: 15000 })
+    .toEqual([5, 116, 0])
+  await expect(page.locator('#avg')).toHaveText('205 W')
   await press(page, 255, 0xdf)
-  await expect(page.locator('#toast')).toHaveText('Gears are off in ERG mode.')
+  await expect(page.locator('#controlLabel')).toHaveText('ERG 170 W')
+  await press(page, 255, 0xfd)
+  await expect(page.locator('#controlLabel')).toHaveText('ERG 165 W')
 
   await page.click('#trainer')
   await page.click('#sim')
@@ -203,22 +209,29 @@ test('a custom workout ramps, changes segment, survives a pause and finishes', a
   await expect(rows.nth(0)).toContainText('Next 200 W')
   const targets = async () =>
     (await commands(page)).filter((c) => c[0] === 5).map((c) => c[1] + 256 * c[2])
-  await expect.poll(async () => (await targets()).at(-1), { timeout: 14000 }).toBeGreaterThan(140)
-  // The first commands step down from the rider's 150 W to the ramp's start.
-  const sent = await targets()
-  const ramp = sent.slice(sent.indexOf(Math.min(...sent)))
-  expect(ramp.length).toBeGreaterThan(5)
-  expect(sent.filter((w) => w % 5)).toEqual([])
-  expect(ramp).toEqual([...ramp].sort((a, b) => a - b))
-  expect(Math.max(...ramp)).toBeLessThanOrEqual(160)
+  // The rider's target climbs in 5 W steps.
+  const label = async () =>
+    Number((await page.locator('#controlLabel').innerText()).match(/\d+/)![0])
+  const seen: number[] = []
+  await expect
+    .poll(async () => seen.push(await label()) && seen.at(-1), {
+      timeout: 14000,
+      intervals: [200],
+    })
+    .toBeGreaterThanOrEqual(150)
+  expect(seen).toEqual([...seen].sort((a, b) => a - b))
+  expect(seen.filter((w) => w % 5)).toEqual([])
+  expect(new Set(seen).size).toBeGreaterThan(5)
 
   await expect(rows.nth(0)).toContainText('Segment 2 of 3', { timeout: 20000 })
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(2)).toContainText('/ 110 rpm')
   await expect(rows.nth(2)).toContainText('Spin faster')
-  await expect.poll(async () => (await targets()).at(-1)).toBe(200)
+  // 200 W, less the 55 W gap between the pedals and the trainer.
+  await expect.poll(async () => (await targets()).at(-1), { timeout: 15000 }).toBe(145)
   await page.keyboard.press('ArrowUp')
-  await expect.poll(async () => (await targets()).at(-1)).toBe(205)
+  await expect(page.locator('#controlLabel')).toHaveText('ERG 205 W')
+  await expect.poll(async () => (await targets()).at(-1)).toBe(150)
 
   await page.click('#toggle')
   await expect(page.locator('#coach')).toBeHidden()

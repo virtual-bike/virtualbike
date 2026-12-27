@@ -32,12 +32,46 @@ export class Coach {
     const value = this.average('watts')
     const ready = now - this.changed >= 5000
     // Power always wavers around an ERG target. Only a clear drift needs a prompt.
-    return { value, zone: ready ? zone(value, target, Math.max(20, target * 0.1)) : undefined }
+    return { value, zone: ready ? zone(value, target, Math.max(30, target * 0.15)) : undefined }
   }
   cadence(target: number, now: number) {
     const value = this.average('rpm')
     const ready = now - this.started >= 3000
     return { value, zone: ready ? zone(value, target, cadenceRange) : undefined }
+  }
+}
+
+// The trainer holds a target on its own meter, which can disagree with the
+// pedals. Shift its target by the average gap, so that the pedals read the
+// rider's target. The gap is measured, not accumulated, so it cannot run away.
+export class PowerMatch {
+  private samples: { at: number; gap: number }[] = []
+  private started = 0
+  private trimmed = 0
+  private trim = 0
+  reset() {
+    this.samples = []
+    this.trim = 0
+  }
+  record(now: number, pedals: number, trainer: number) {
+    // Coasting and starting up say nothing about the two meters.
+    if (pedals < 40 || trainer < 40) return
+    const last = this.samples.at(-1)
+    if (!last || now - last.at > 2000) {
+      this.samples = []
+      this.started = this.trimmed = now
+    }
+    this.samples.push({ at: now, gap: trainer - pedals })
+    while (this.samples[0].at < now - 8000) this.samples.shift()
+    if (now - this.started < 8000 || now - this.trimmed < 4000) return
+    const gap = this.samples.reduce((n, s) => n + s.gap, 0) / this.samples.length
+    if (Math.abs(gap - this.trim) < 3) return
+    this.trim = gap
+    this.trimmed = now
+  }
+  // Ease off by up to 30%, but add at most 10%.
+  target(watts: number) {
+    return Math.round(watts + Math.min(watts * 0.1, Math.max(watts * -0.3, this.trim)))
   }
 }
 
@@ -52,7 +86,7 @@ export function cue(
 ): Cue {
   const power = kind === 'power'
   return {
-    label: t(power ? 'Power' : 'Cadence'),
+    label: t(power ? 'Power, 3 s average' : 'Cadence'),
     value: `${value} / ${target} ${power ? 'W' : 'rpm'}`,
     hint: t(zone ? hints[kind][zone] : 'Adjusting…'),
     zone,

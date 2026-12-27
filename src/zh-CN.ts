@@ -129,14 +129,15 @@ export const zh: Readonly<Record<string, string>> = {
   'Gear {0}': '{0} 档',
   'Easier gear': '降档',
   'Harder gear': '升档',
-  'Gears are off in ERG mode.': 'ERG 模式下无法换档。',
-  'Enable slope control to use virtual gears.': '请开启坡度控制以使用虚拟变速。',
+  'Enable ERG mode or slope control to use the remote.':
+    '开启 ERG 模式或坡度控制后才能使用遥控器。',
   'Other sensors': '其他设备',
   Pair: '配对',
   'Pedals or cranks. Replaces trainer power and cadence.':
     '功率脚踏或曲柄，将取代骑行台的功率和踏频。',
-  'Shifts gears in slope control. Press a button to wake it.': '在坡度控制中换档。按任意键唤醒。',
-  'Connected. + shifts up, − or B shifts down.': '已连接。+ 升档，− 或 B 降档。',
+  'Changes gears or the ERG target. Press a button to wake it.':
+    '调节档位或 ERG 目标。按任意键唤醒。',
+  'Connected. + is harder, − or B is easier.': '已连接。+ 加大难度，− 或 B 降低难度。',
   'Asleep. Press a button to reconnect.': '已休眠，按任意键重新连接。',
   'Zwift Click is asleep. Press one of its buttons to reconnect.':
     'Zwift Click 已休眠，按任意键重新连接。',
@@ -147,9 +148,12 @@ export const zh: Readonly<Record<string, string>> = {
   'Power meter disconnected.': '功率计已断开。',
   'Pedal until the power meter reports power.': '请踩踏，直到功率计传回功率。',
   'Ride paused. Check the power meter signal and resume.': '骑行已暂停，请检查功率计信号后继续。',
-  'ERG mode holds your target power by adjusting resistance to your cadence. The route still sets your speed. Pausing turns it off.':
-    'ERG 模式会随踏频调节阻力，保持目标功率。速度仍由路线决定。暂停时自动关闭。',
+  'ERG mode holds your target power by adjusting resistance to your cadence. The gradient does not affect resistance or speed. With a power meter paired, the trainer is corrected to match it. Pausing turns it off.':
+    'ERG 模式会随踏频调节阻力，保持目标功率。坡度不影响阻力和速度。配对功率计后，会修正骑行台目标，使功率计读数符合目标。暂停时自动关闭。',
   'Enable ERG mode': '开启 ERG 模式',
+  'Average power': '平均功率',
+  'Power, 3 s average': '3 秒平均功率',
+  'ERG set to {0} W': 'ERG 设为 {0} W',
   'Target cadence (rpm)': '目标踏频 (rpm)',
   'Choose 40–130 rpm, or leave cadence empty.': '请输入 40–130 rpm，或留空踏频。',
   'Push harder': '加大功率',

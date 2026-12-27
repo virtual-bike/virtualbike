@@ -35,7 +35,7 @@ test('power meter supplies watts, then cadence once cranks turn', () => {
   data.setUint16(7, 1000, true)
   meter.read(data, 100)
   assert.equal(meter.power, 231)
-  assert.equal(meter.cadence, undefined)
+  assert.equal(meter.cadence, 0)
   data.setUint16(5, 11, true)
   data.setUint16(7, 1683, true)
   meter.read(data, 800)

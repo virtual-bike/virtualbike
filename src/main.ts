@@ -63,7 +63,7 @@ import { Trainer, type Control } from './trainer.ts'
 import { Clicker, PowerMeter } from './sensors.ts'
 import { HeartMonitor } from './heart.ts'
 import { RidePhotos, download, gallery } from './photos.ts'
-import { Coach, cue, drawCues, type Cue } from './coach.ts'
+import { Coach, PowerMatch, cue, drawCues, type Cue } from './coach.ts'
 import {
   checkWorkout,
   deleteWorkout,
@@ -243,6 +243,7 @@ const trainer = new Trainer((reason) => {
 // A paired power meter replaces the trainer's readings. The trainer keeps
 // control of resistance and fills in cadence when the meter has none.
 const meter = new PowerMeter(() => {
+  match.reset()
   pause()
   status()
   error(
@@ -264,7 +265,7 @@ const rpm = () => {
 const input = () => (meter.connected ? meter : trainer.connected ? trainer : { power: watts }).power
 const extra = () => ({
   balance: meter.connected ? meter.balance : undefined,
-  target: trainer.target || undefined,
+  target: trainer.mode === 'erg' && trainer.target ? ergTarget : undefined,
 })
 let gear = neutralGear
 const fixedTarget = () => {
@@ -277,6 +278,10 @@ const savedCadence = Number(localStorage.getItem('ergCadence'))
 let ergCadence = savedCadence >= 40 && savedCadence <= 130 ? savedCadence : 0
 const coach = new Coach()
 let cues: Cue[] = []
+let cued = 0
+const match = new PowerMatch()
+// What the trainer is told, so that the pedals read `ergTarget`.
+const command = () => (meter.connected ? match.target(ergTarget) : ergTarget)
 // Time only advances while ERG is running. `bias` holds the rider's − / + changes.
 let session: { plan: Workout; time: number; index: number; bias: number } | undefined
 let guided = 0
@@ -327,8 +332,12 @@ function guide() {
     cues = []
   } else {
     coach.record(now, input(), rpm())
+    if (meter.connected && live(trainer)) match.record(now, meter.power, trainer.power)
     // Ramps move 5 W at a time. Only a real jump needs settling time.
-    if (Math.abs(trainer.target - ergTarget) > 5) coach.adjusting(now)
+    if (Math.abs(trainer.target - command()) > 5) coach.adjusting(now)
+    // Refresh once a second, so that the numbers stay readable.
+    if (cues.length && now - cued < 990) return
+    cued = now
     const rpmTarget = at ? at.segment.rpm : ergCadence
     cues = at ? [segmentCue(at)] : []
     cues.push(cue('power', ergTarget, coach.power(ergTarget, now)))
@@ -512,7 +521,8 @@ function hud() {
   $('street').hidden = !street
   text('street', street ?? '')
   $('backStart').hidden = !at
-  text('watts', input())
+  text('watts', Math.round(input()))
+  text('avg', ride.time >= 1 ? ride.avg + ' W' : '—')
   text('speed', (ride.speed * 3.6).toFixed(1))
   text('cadence', Math.round(rpm()))
   text('distance', (ride.distance / 1000).toFixed(2))
@@ -644,12 +654,9 @@ function setTarget(value: number) {
   status()
 }
 function shift(step: 1 | -1) {
-  if (trainer.mode !== 'slope')
-    return toast(
-      trainer.mode === 'erg'
-        ? 'Gears are off in ERG mode.'
-        : 'Enable slope control to use virtual gears.',
-    )
+  // The remote's buttons change the ERG target when gears do not apply.
+  if (trainer.mode === 'erg') return adjust(step)
+  if (trainer.mode !== 'slope') return toast('Enable ERG mode or slope control to use the remote.')
   gear = clamp(gear + step, 1, gears)
   status()
   void steer()
@@ -658,7 +665,7 @@ function shift(step: 1 | -1) {
 async function steer() {
   if (!trainer.active || !running || !fresh()) return
   try {
-    if (trainer.mode === 'erg') await trainer.setPower(ergTarget)
+    if (trainer.mode === 'erg') await trainer.setPower(command())
     else await trainer.setGrade(gearGrade(sample(course, ride.distance), ride.speed, kg, gear))
   } catch (e) {
     pause()
@@ -1246,10 +1253,10 @@ function sensors() {
   text(
     'clickStatus',
     clicker.connected
-      ? t('Connected. + shifts up, − or B shifts down.')
+      ? t('Connected. + is harder, − or B is easier.')
       : clicker.device && !sensorBusy
         ? t('Asleep. Press a button to reconnect.')
-        : t('Shifts gears in slope control. Press a button to wake it.'),
+        : t('Changes gears or the ERG target. Press a button to wake it.'),
   )
   text('meterPair', t(meter.connected ? 'Disconnect' : 'Pair'))
   text('clickPair', t(clicker.device && !sensorBusy ? 'Disconnect' : 'Pair'))
@@ -1276,6 +1283,7 @@ function bindSensors() {
   on('meterPair', () => {
     // Never swap the power source in the middle of a moving ride.
     if (running) pause()
+    match.reset()
     return action(() =>
       meter.connected ? meter.disconnect() : meter.pair(trainer.device, heart.device),
     )
@@ -1393,7 +1401,10 @@ async function control(mode: Control) {
 function telemetry() {
   if (!trainer.last) return t('Waiting for the first power reading…')
   if (!live(trainer)) return t('Power signal stalled. Pedal or reconnect.')
-  return Math.round(trainer.power) + ' W · ' + Math.round(trainer.cadence) + ' rpm'
+  const reading = Math.round(trainer.power) + ' W · ' + Math.round(trainer.cadence) + ' rpm'
+  return trainer.mode === 'erg' && trainer.target
+    ? reading + ' · ' + t('ERG set to {0} W', trainer.target)
+    : reading
 }
 function devices() {
   if (!trainer.connected) {
@@ -1479,7 +1490,7 @@ function devices() {
  ${trainer.canSlope ? '<button class="outline" id="sim">' + (trainer.mode === 'slope' ? 'Disable slope control' : 'Enable slope control') + '</button>' : ''}
  ${
    trainer.canErg
-     ? `<p>ERG mode holds your target power by adjusting resistance to your cadence. The route still sets your speed. Pausing turns it off.</p>
+     ? `<p>ERG mode holds your target power by adjusting resistance to your cadence. The gradient does not affect resistance or speed. With a power meter paired, the trainer is corrected to match it. Pausing turns it off.</p>
  <div class="line"><label for="ergTarget">Target power (W)</label><input type="number" id="ergTarget" min="50" max="600" step="5" value="${ergTarget}" ${session ? 'disabled' : ''}></div>
  <div class="line"><label for="ergCadence">Target cadence (rpm)</label><input type="number" id="ergCadence" min="40" max="130" placeholder="Off" value="${ergCadence || ''}" ${session ? 'disabled' : ''}></div>
  <button class="outline" id="erg">${trainer.mode === 'erg' ? 'Disable ERG mode' : 'Enable ERG mode'}</button>
@@ -2042,7 +2053,7 @@ setInterval(() => {
     return
   }
   if (solo) return
-  ride.tick(elapsed, input(), rpm(), kg, bpm(), extra())
+  ride.tick(elapsed, input(), rpm(), kg, bpm(), extra(), trainer.mode === 'erg')
   group.advance(course, ride.time, ride.distance, kg)
   if (ride.distance >= course.length) void finish()
 }, 50)
