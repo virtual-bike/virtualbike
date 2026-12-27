@@ -383,3 +383,22 @@ test('an unfinished ride survives a reload and still exports a FIT file', async 
   await page.click('#fit')
   expect((await download).suggestedFilename()).toMatch(/^virtualbike-.+\.fit$/)
 })
+
+test('FTP sets power zones and the live graph', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('#effort')).toBeHidden()
+  await page.click('#settings')
+  await page.fill('#ftp', '20')
+  await page.click('#apply')
+  await expect(page.locator('#error')).toContainText('Enter an FTP')
+  await page.fill('#ftp', '200')
+  await expect(page.locator('#zoneTable span').nth(3)).toContainText('179–208 W')
+  await page.click('#apply')
+  await page.click('#toggle')
+  // The simulator rides at 180 W, which is 90% of FTP.
+  await expect(page.locator('#zone')).toHaveText('Zone 4', { timeout: 15000 })
+  await page.click('#toggle')
+  await page.reload()
+  await page.click('#settings')
+  await expect(page.locator('#ftp')).toHaveValue('200')
+})

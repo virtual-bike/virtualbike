@@ -1850,3 +1850,53 @@ main:not(.ready) #startHint,
 .workout-chart .spin {
   fill: var(--acid);
 }
+#effort {
+  left: 0;
+  right: 350px;
+  bottom: 122px;
+  height: 52px;
+  pointer-events: none;
+}
+#effort canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+#effort b {
+  position: absolute;
+  left: 2px;
+  bottom: calc(100% + 3px);
+  font-size: 12px;
+  text-shadow:
+    0 1px 4px #061012,
+    0 0 2px #061012;
+}
+#zoneTable {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  font-size: 13px;
+}
+#zoneTable span {
+  border-top: 5px solid var(--zone);
+  padding-top: 5px;
+}
+#zoneTable small {
+  display: block;
+  font-size: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  #effort {
+    right: calc(100% - 165px);
+    bottom: 128px;
+    height: 38px;
+  }
+  #effort b {
+    max-width: 165px;
+  }
+  #zoneTable {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

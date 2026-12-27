@@ -45,6 +45,21 @@ The trainer holds the target using its own power measurement. With a power meter
 
 The large number is your current power. The prompt shows a three-second average next to the target.
 
+## Power zones
+
+Enter your FTP under **Settings**. The graph above the route bar shows the last ten minutes, with power filled in the color of its zone and heart rate as a red line. It uses [Zwift's zones and colors](https://zwiftinsider.com/power-zone-colors):
+
+| Zone | Share of FTP | Color |
+| --- | --- | --- |
+| 1 | Below 60% | Gray |
+| 2 | 60–75% | Blue |
+| 3 | 76–89% | Green |
+| 4 | 90–104% | Yellow |
+| 5 | 105–118% | Orange |
+| 6 | Above 118% | Red |
+
+Colors follow a three-second average. The TV display does not show the graph yet.
+
 ## Custom workouts
 
 Select **More → Workouts → New workout** to build a session from timed segments. Each segment has:

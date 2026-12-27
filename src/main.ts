@@ -63,6 +63,7 @@ import { Trainer, type Control } from './trainer.ts'
 import { Clicker, PowerMeter } from './sensors.ts'
 import { HeartMonitor } from './heart.ts'
 import { RidePhotos, download, gallery } from './photos.ts'
+import { effort, powerZone, zones, zoneWatts } from './zones.ts'
 import { Coach, PowerMatch, cue, drawCues, type Cue } from './coach.ts'
 import {
   checkWorkout,
@@ -221,7 +222,9 @@ let course: Course = alpine(),
   running = false,
   watts = 180,
   zoom = 1,
-  kg = Number(localStorage.getItem('kg')) || 75
+  kg = Number(localStorage.getItem('kg')) || 75,
+  // Zero until the rider sets it. Zones need a real value.
+  ftp = Number(localStorage.getItem('ftp')) || 0
 let group = new RideGroup(course)
 group.count = localStorage.getItem('traffic') === 'off' ? 0 : 3
 const savedPace = Number(localStorage.getItem('pace'))
@@ -500,6 +503,19 @@ function position() {
   return ride.id ? ride.distance : at
 }
 let lastRevision = 0
+let drawn = ''
+function zoneGraph() {
+  const { points } = ride
+  $('effort').hidden = points.length < 2
+  const key = ride.id + points.length + ':' + ftp
+  if (points.length < 2 || key === drawn) return
+  drawn = key
+  effort($('effort').querySelector('canvas')!, points, ftp)
+  const recent = points.slice(-3)
+  const now = powerZone(recent.reduce((n, p) => n + p.watts, 0) / recent.length, ftp || 1)
+  text('zone', ftp ? t('Zone {0}', now + 1) : t('Set your FTP in Settings to see zones'))
+  $('zone').style.color = ftp ? zones[now].color : ''
+}
 function hud() {
   const s = position()
   const gap = (i: number) => {
@@ -533,6 +549,7 @@ function hud() {
   text('remaining', !ride.id && !at ? t('Click to preview') : t('{0} left', km(course.length - s)))
   text('grade', grade)
   profile($('profile'), course, s)
+  zoneGraph()
   map($('map'), course, s, zoom, scene.geography.values(), group.riders)
   tv.update()
 }
@@ -1560,6 +1577,8 @@ function settings() {
     <option lang="en" value="en" translate="no">English</option>
     <option lang="zh-CN" value="zh-CN" translate="no">简体中文</option></select></div>
     <div class="line"><label for="weight">Rider weight (kg)</label><input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
+    <div class="line"><label for="ftp">FTP (W)</label><input id="ftp" type="number" min="50" max="600" placeholder="Not set" value="${ftp || ''}"></div>
+    <div id="zoneTable" hidden></div>
  <div class="line"><label for="quality">Graphics</label><select id="quality">
  <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
  </select></div>
@@ -1582,6 +1601,20 @@ function settings() {
     refresh()
     text('error', '')
   }
+  const ftpField = $<HTMLInputElement>('ftp')
+  const ftpValid = () => ftpField.valueAsNumber >= 50 && ftpField.valueAsNumber <= 600
+  ftpField.oninput = () => {
+    const table = $('zoneTable')
+    table.hidden = !ftpValid()
+    if (table.hidden) return
+    table.innerHTML = zoneWatts(ftpField.valueAsNumber)
+      .map(
+        ([from, to], i) =>
+          `<span style="--zone:${zones[i].color}">Z${i + 1}<small>${to === Infinity ? from + '+' : from + '–' + to} W</small></span>`,
+      )
+      .join('')
+  }
+  ftpField.dispatchEvent(new Event('input'))
   const quality = $<HTMLSelectElement>('quality')
   bindHeart()
   quality.value = scene.budget.quality
@@ -1590,12 +1623,17 @@ function settings() {
   on('apply', () => {
     const value = $<HTMLInputElement>('weight').valueAsNumber
     if (!(value >= 30 && value <= 220)) throw Error('Enter a weight from 30 to 220 kg.')
+    if ((ftpField.value || !ftpField.validity.valid) && !ftpValid())
+      throw Error('Enter an FTP from 50 to 600 W, or leave it empty.')
     kg = value
+    ftp = Math.round(ftpField.valueAsNumber) || 0
+    localStorage.setItem('ftp', String(ftp))
     autoPhotos = $<HTMLInputElement>('autoPhotos').checked
     localStorage.setItem('autoPhotos', autoPhotos ? 'on' : 'off')
     localStorage.setItem('kg', String(kg))
     scene.quality(qualitySetting(quality.value))
     scene.setLook(readLook(look.value))
+    hud()
     localStorage.setItem('quality', scene.budget.quality)
     modal.close()
   })
