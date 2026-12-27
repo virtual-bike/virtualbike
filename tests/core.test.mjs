@@ -254,3 +254,33 @@ test('ERG speed ignores the gradient but still records it', () => {
   assert.ok(ride(true).speed > ride(false).speed + 3)
   assert.ok(ride(true).points.some((p) => p.grade > 2))
 })
+
+test('ride time counts only while the bike moves', () => {
+  const ride = new Ride(alpine())
+  const ticks = (seconds, watts, flat = true) => {
+    for (let i = 0; i < seconds * 20; i++)
+      ride.tick(0.05, watts, 85, 75, undefined, undefined, flat)
+  }
+  ticks(60, 0)
+  assert.equal(ride.time, 0)
+  assert.equal(ride.distance, 0)
+  ticks(120, 200)
+  assert.ok(Math.abs(ride.time - 120) < 0.01)
+  assert.equal(ride.avg, 200)
+  // Five seconds of coasting, a short stop, then a long wait that costs nothing.
+  ticks(20, 0)
+  assert.equal(ride.speed, 0)
+  const stopped = ride.time
+  assert.ok(stopped > 125 && stopped < 134, `${stopped}`)
+  ticks(600, 0)
+  assert.equal(ride.time, stopped)
+  ticks(10, 200)
+  assert.ok(Math.abs(ride.time - stopped - 10) < 0.01)
+  assert.ok(ride.avg > 180)
+  // Rolling downhill is still riding.
+  ride.distance = ride.route.points.find((p) => p.grade < -4).s
+  ride.speed = 8
+  const before = ride.time
+  ticks(10, 0, false)
+  assert.ok(ride.speed > 5 && Math.abs(ride.time - before - 10) < 0.01)
+})

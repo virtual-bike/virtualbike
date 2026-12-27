@@ -70,6 +70,10 @@ async function hardware(page: Page) {
     }
     let turns = 0
     setInterval(() => {
+      if ((window as any).lab.still) {
+        bike.send(68, 0, 0, 0, 0, 0, 0, 0)
+        return watts.send(35, 0, 0, 0, 0, turns & 255, turns >> 8, 0, 0)
+      }
       bike.send(68, 0, 0, 0, 160, 0, 150, 0) // 80 rpm, 150 W
       turns++
       const tick = (turns * 683) & 0xffff // 90 rpm
@@ -252,4 +256,37 @@ test('a custom workout ramps, changes segment, survives a pause and finishes', a
   await expect(page.locator('#toggle')).toHaveText('Pause')
   await expect.poll(async () => (await commands(page)).at(-1)).toEqual([8, 1])
   expect(errors).toEqual([])
+})
+
+test('the timer starts with the first pedal stroke and waits at a standstill', async ({ page }) => {
+  await hardware(page)
+  const still = (on: boolean) => page.evaluate((v) => ((window as any).lab.still = v), on)
+  const time = () => page.locator('#time').innerText()
+  await still(true)
+  await page.click('#trainer')
+  await page.click('#pair')
+  await page.click('#meterPair')
+  await expect(page.locator('#meterStatus')).toContainText('0 W')
+  await page.click('#erg')
+  await page.click('#toggle')
+  await expect(page.locator('#coach')).toContainText('Start pedaling')
+  await page.waitForTimeout(2500)
+  expect(await time()).toBe('00:00')
+
+  await still(false)
+  await expect(page.locator('#time')).toHaveText('00:06', { timeout: 15000 })
+  await expect(page.locator('#coach')).toContainText('Power, 3 s average')
+
+  await still(true)
+  await expect(page.locator('#coach')).toContainText('Timer paused', { timeout: 20000 })
+  const stopped = await time()
+  await expect
+    .poll(async () => (await commands(page)).at(-1), { timeout: 8000 })
+    .toEqual([5, 50, 0])
+  expect(await time()).toBe(stopped)
+  // No Resume press. ERG and the timer continue by themselves.
+  await expect(page.locator('#toggle')).toHaveText('Pause')
+  await still(false)
+  await expect(page.locator('#time')).not.toHaveText(stopped)
+  await expect.poll(async () => (await commands(page)).at(-1)![1]).toBeGreaterThan(100)
 })

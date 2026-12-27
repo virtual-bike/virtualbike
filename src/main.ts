@@ -259,13 +259,20 @@ const clicker = new Clicker(
   () => toast('Zwift Click is asleep. Press one of its buttons to reconnect.'),
 )
 const measured = () => meter.connected || trainer.connected
+// A silent sensor means nobody is pedaling. Never replay its last reading.
 const rpm = () => {
+  if (measured() && !fresh()) return 0
   if (meter.connected && meter.cadence !== undefined) return meter.cadence
   if (trainer.connected) return trainer.cadence
   if (meter.connected) return 0
   return running && watts ? Math.round(clamp(68 + watts / 10, 60, 115)) : 0
 }
-const input = () => (meter.connected ? meter : trainer.connected ? trainer : { power: watts }).power
+const input = () => {
+  if (!measured()) return watts
+  return fresh() ? (meter.connected ? meter : trainer).power : 0
+}
+// Started, but standing still. The timer waits for the rider.
+const waiting = () => running && !solo && !ride.speed
 const extra = () => ({
   balance: meter.connected ? meter.balance : undefined,
   target: trainer.mode === 'erg' && trainer.target ? ergTarget : undefined,
@@ -327,12 +334,22 @@ function segmentCue(at: NonNullable<ReturnType<typeof workoutAt>>): Cue {
 }
 function guide() {
   const now = performance.now()
-  const riding = trainer.mode === 'erg' && running && fresh()
+  const riding = trainer.mode === 'erg' && running && fresh() && !waiting()
   const at = riding ? follow(now) : undefined
   guided = now
-  if (trainer.mode !== 'erg' || !running || !fresh()) {
+  // Finishing a workout above turns ERG off.
+  if (!riding || trainer.mode !== 'erg') {
     coach.restart(now)
-    cues = []
+    cues = waiting()
+      ? [
+          {
+            label: t('Timer paused'),
+            value: fmt(ride.time),
+            hint: t('Start pedaling'),
+            zone: 'info',
+          },
+        ]
+      : []
   } else {
     coach.record(now, input(), rpm())
     if (meter.connected && live(trainer)) match.record(now, meter.power, trainer.power)
@@ -652,7 +669,7 @@ function pause() {
 function toggle() {
   if (race.dialogOpen) return
   if (running) return pause()
-  if (measured() && !fresh())
+  if (solo && measured() && !fresh())
     return toast(
       meter.connected
         ? 'Pedal until the power meter reports power.'
@@ -694,10 +711,13 @@ function shift(step: 1 | -1) {
 }
 // Send the current resistance goal. A busy trainer picks it up a second later.
 async function steer() {
-  if (!trainer.active || !running || !fresh()) return
+  if (!trainer.active || !running) return
   try {
-    if (trainer.mode === 'erg') await trainer.setPower(command())
-    else await trainer.setGrade(gearGrade(sample(course, ride.distance), ride.speed, kg, gear))
+    // Ease off for a rider who stopped, then build back up as they set off.
+    if (trainer.mode === 'erg')
+      await trainer.setPower(waiting() || (!solo && ride.idle > 3) ? 50 : command())
+    else if (fresh())
+      await trainer.setGrade(gearGrade(sample(course, ride.distance), ride.speed, kg, gear))
   } catch (e) {
     pause()
     error(e)
@@ -1340,7 +1360,6 @@ async function resumeWorkout() {
 async function startWorkout(plan: Workout) {
   if (!trainer.canErg) throw Error('Connect a trainer with ERG mode first.')
   if (controlBusy || trainer.busy) throw Error('Wait for the trainer to finish pairing.')
-  if (!fresh()) throw Error('Start pedaling before enabling control.')
   session = { plan, time: 0, index: -1, bias: 0 }
   ergTarget = plan.segments[0].from
   modal.close()
@@ -2098,7 +2117,7 @@ setInterval(() => {
     elapsed = (now - lastTick) / 1000
   if (!solo) lastTick = now
   if (!running) return
-  if (elapsed > 4 || (measured() && !fresh())) {
+  if (elapsed > 4 || (solo && measured() && !fresh())) {
     const reason = signalLost()
     pause()
     toast(reason)
@@ -2107,6 +2126,7 @@ setInterval(() => {
   if (solo) return
   ride.tick(elapsed, input(), rpm(), kg, bpm(), extra(), trainer.mode === 'erg')
   group.advance(course, ride.time, ride.distance, kg)
+  if (waiting()) group.tickDuration = 0
   if (ride.distance >= course.length) void finish()
 }, 50)
 let nextFrame = 0

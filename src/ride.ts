@@ -68,6 +68,8 @@ export class Ride {
   speed = 0
   time = 0
   work = 0
+  // Seconds rolling without power.
+  idle = 0
   private peakPower = 0
   private peakSpeed = 0
   private latest?: Pick<RecordPoint, 'watts' | 'rpm' | 'bpm'> & { extra?: Extra }
@@ -102,7 +104,16 @@ export class Ride {
     while (dt > 0 && this.distance < this.route.length) {
       const step = Math.min(0.05, dt)
       const p = sample(this.route, this.distance)
+      // The clock follows the bike. It starts with the first pedal stroke and
+      // stops at a standstill, so waiting never lowers the averages.
+      if (!this.speed && !watts) break
+      this.idle = watts ? 0 : this.idle + step
       this.speed = roadSpeed(this.speed, flat ? { ...p, grade: 0 } : p, watts, kg, step)
+      // A rider who stops pedaling brakes, except downhill. Rolling to a halt on
+      // a flat road would take two minutes.
+      if (this.idle > 5 && (flat || p.grade > -1)) this.speed = Math.max(0, this.speed - 1.5 * step)
+      if (!this.speed) break
+      if (!this.time) this.start = Date.now()
       this.peakSpeed = Math.max(this.peakSpeed, this.speed)
       this.distance = Math.min(this.route.length, this.distance + this.speed * step)
       this.gain += Math.max(0, sample(this.route, this.distance).y - p.y)

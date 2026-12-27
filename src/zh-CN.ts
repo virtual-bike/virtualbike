@@ -152,6 +152,8 @@ export const zh: Readonly<Record<string, string>> = {
     'ERG 模式会随踏频调节阻力，保持目标功率。坡度不影响阻力和速度。配对功率计后，会修正骑行台目标，使功率计读数符合目标。暂停时自动关闭。',
   'Enable ERG mode': '开启 ERG 模式',
   'Average power': '平均功率',
+  'Timer paused': '计时已暂停',
+  'Start pedaling': '开始踩踏',
   'FTP (W)': 'FTP (W)',
   'Not set': '未设置',
   'Zone {0}': '{0} 区',

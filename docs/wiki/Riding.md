@@ -30,7 +30,9 @@ The interface starts in Simplified Chinese for Chinese browser locales and Engli
 | Finish | Finish and save the ride |
 | History | Sync Strava, import an activity, compare rides, download FIT or upload a virtual ride |
 
-The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is lost on reload. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
+The browser keeps completed activities in IndexedDB on the current origin. Save a FIT copy before clearing site data. An unfinished ride is saved there every ten seconds, so a reload does not lose it. Keep the ride tab in the foreground. Switching tabs pauses the ride and disables slope control.
+
+The timer runs only while you move. Press **Start ride** before getting on, and it starts with your first pedal stroke. When you stop pedaling, the bike brakes after five seconds, except downhill, and the timer waits at a standstill. Pedal to continue. In ERG mode, resistance eases while you are stopped. Races use one shared clock that does not stop.
 
 ## Ride with others
 
