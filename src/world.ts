@@ -22,6 +22,9 @@ export type Course = {
   theme?: string
   environment?: Environment
   origin?: [number, number]
+  // Where a published geographic world sits. Unlike `origin`, this never
+  // requests online scenery.
+  place?: { lon: number; lat: number; turn: number }
   scenerySeed?: number
 }
 export type Choice = { name: string; routes: { name: string; load: () => Course }[] }
@@ -47,6 +50,31 @@ export function sample(c: Course, s: number): Sample {
     v = p[b],
     t = (s - u.s) / (v.s - u.s)
   return { ...u, s, x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t, z: u.z + (v.z - u.z) * t }
+}
+// Longitude and latitude of a road position. Fictional worlds have none, so
+// they share an empty stretch of the South Pacific, as Zwift's Watopia does.
+const fictional: [number, number] = [-120, -15]
+const radians = Math.PI / 180
+export function locate(c: Course, { x, z }: { x: number; z: number }): [number, number] {
+  let lon, lat
+  if (c.place) {
+    // Rotate grid north to true north, then use WGS84 metres per degree.
+    const { place } = c,
+      sin = Math.sin(place.turn),
+      cos = Math.cos(place.turn)
+    const east = x * cos - z * sin,
+      north = -x * sin - z * cos
+    const phi = place.lat * radians
+    lat = place.lat + north / (111132.95 - 559.85 * Math.cos(2 * phi))
+    lat -= (east ** 2 * Math.tan(phi)) / (2 * 6378137 * 111195)
+    lon = place.lon + east / (111412.88 * Math.cos(lat * radians) - 93.5 * Math.cos(3 * phi))
+  } else {
+    // The inverse of geo() below.
+    const [lon0, lat0] = c.origin ?? fictional
+    lat = lat0 - z / 111195
+    lon = lon0 + x / (111195 * Math.cos(lat0 * radians))
+  }
+  return [((((lon + 180) % 360) + 360) % 360) - 180, clamp(lat, -90, 90)]
 }
 export function direction(c: Course, s: number, r = 5) {
   const a = sample(c, s - r),
@@ -231,6 +259,14 @@ export function manifest(w: any, roads: any, source: Source): Choice {
       ),
     'Invalid scenery tiles.',
   )
+  const { longitudeDeg: lon, latitudeDeg: lat, verticalDatum } = w.origin ?? {}
+  // Seattle builds use the UTM zone 10 grid, which leans away from true north.
+  // The other builds are centred on their origin and need no rotation.
+  const turn = verticalDatum === 'NAVD88' ? (lon + 123) * radians * Math.sin(lat * radians) : 0
+  const place =
+    Number.isFinite(lon) && Math.abs(lon) <= 180 && Number.isFinite(lat) && Math.abs(lat) < 85
+      ? { lon, lat, turn }
+      : undefined
   const ids = new Set()
   return {
     name: w.name,
@@ -280,7 +316,7 @@ export function manifest(w: any, roads: any, source: Source): Choice {
               prev = m
             }
           }
-          return { ...course(route.name, w.name, list), tiles, source, environment }
+          return { ...course(route.name, w.name, list), tiles, source, environment, place }
         },
       }
     }),

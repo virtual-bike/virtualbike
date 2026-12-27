@@ -46,7 +46,9 @@ For a stable release, update the version in `package.json` and `package-lock.jso
 | [Geographic mode](../../src/atlas.ts) and [worker](../../src/atlas.worker.ts) | Project GPS tracks and stream local elevation, land cover, roads, water and buildings |
 | [Geography](../../src/geography.ts) and [terrain renderer](../../src/northwest.ts) | Validate and mesh terrain separately from road grades and trainer physics |
 | [World](../../src/world.ts) and [loaders](../../src/load.ts) | Validate and traverse road networks, project tracks, load local archives and pinned datasets |
-| [Ride](../../src/ride.ts) | Model power, drag, rolling resistance, gravity and inertia, and encode FIT |
+| [Ride](../../src/ride.ts) | Model power, drag, rolling resistance, gravity and inertia, and virtual gears |
+| [FIT export](../../src/fit.ts) | Encode rides with GPS, elevation, sensor readings and totals |
+| [Sensors](../../src/sensors.ts) | Pair power meters and Zwift Click remotes independently of the trainer |
 | [Trainer](../../src/trainer.ts) | Decode FTMS packets and serialize control procedures over either Bluetooth transport |
 | [Scene](../../src/scene.ts), [landscape](../../src/landscape.ts) and [rider](../../src/rider.ts) | Render with Three.js, stream road segments and scenery, and solve rider joints against the pedals and bars |
 | [Race client](../../src/race.ts), [rooms](../../server/races.mjs) and [shared server](../../server/race-server.mjs) | Run multiplayer races, enforce host permissions and calculate standings. See the [WebSocket API](Racing.md#api-and-limits). |

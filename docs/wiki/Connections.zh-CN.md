@@ -24,4 +24,4 @@
 
 令牌只保存在本地服务的内存中，断开连接或重启后清除。可在 **设置 → 连接 Strava → 断开连接** 中结束会话，已导入的记录仍保留在本地。
 
-要[上传](https://developers.strava.com/docs/uploads/)虚拟骑行，请在骑行总结里点击 **上传至 Strava**。首次上传按提示授予 `activity:write` 权限，回到 VirtualBike 后再次点击按钮确认。每次上传都需要手动操作。FIT 文件不包含 GPS 坐标。模拟骑行的功率与踏频来自模拟器。
+要[上传](https://developers.strava.com/docs/uploads/)虚拟骑行，请在骑行总结里点击 **上传至 Strava**。首次上传按提示授予 `activity:write` 权限，回到 VirtualBike 后再次点击按钮确认。每次上传都需要手动操作。[FIT 文件](Activities.zh-CN.md#fit-文件)包含路线的 GPS 坐标。模拟骑行的功率与踏频来自模拟器。

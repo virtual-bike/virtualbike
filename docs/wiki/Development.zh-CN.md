@@ -46,7 +46,9 @@ npm run preview
 | [地理生成](../../src/atlas.ts)与[后台线程](../../src/atlas.worker.ts) | 投影 GPS 轨迹，按需读取高程、土地覆盖、街道、水域和建筑 |
 | [地理数据](../../src/geography.ts)与[地形渲染](../../src/northwest.ts) | 校验地形并生成网格，与道路坡度和骑行物理分离 |
 | [地图](../../src/world.ts)与[加载器](../../src/load.ts) | 校验和遍历路网、投影轨迹、读取本地压缩包及锁定版本的数据集 |
-| [骑行](../../src/ride.ts) | 模拟功率、风阻、滚阻、重力和惯性，编码 FIT |
+| [骑行](../../src/ride.ts) | 模拟功率、风阻、滚阻、重力和惯性，以及虚拟变速 |
+| [FIT 导出](../../src/fit.ts) | 编码 GPS、海拔、传感器读数和汇总数据 |
+| [其他设备](../../src/sensors.ts) | 独立于骑行台连接功率计和 Zwift Click 遥控器 |
 | [骑行台](../../src/trainer.ts) | 解码 FTMS 数据包，通过两种蓝牙连接方式依次发送控制指令 |
 | [场景](../../src/scene.ts)、[景观](../../src/landscape.ts)与[骑手](../../src/rider.ts) | 使用 Three.js 渲染，按需载入道路和景观，依据踏板和车把位置计算骑手关节姿态 |
 | [比赛客户端](../../src/race.ts)、[房间](../../server/races.mjs)与[比赛服务器](../../server/race-server.mjs) | 处理多人比赛、校验房主权限并计算排名，详见 [WebSocket API](Racing.md#api-and-limits) |

@@ -49,7 +49,15 @@ import { api, hub, localWorld, ridge, installed, library } from './load.ts'
 import { listRides, saveRide, deleteRide, getRide, type RideSummary } from './history.ts'
 import { RideGroup, paceIndex, replayIndex } from './group.ts'
 import { fromStrava, importFile, type StravaRide } from './activities.ts'
-import { Ride, encodeFit, gearGrade, gears, neutralGear, type Activity as Session } from './ride.ts'
+import { encodeFit } from './fit.ts'
+import {
+  Ride,
+  gearGrade,
+  gears,
+  neutralGear,
+  type Activity as Session,
+  type Balance,
+} from './ride.ts'
 import { Trainer, type Control } from './trainer.ts'
 import { Clicker, PowerMeter } from './sensors.ts'
 import { HeartMonitor } from './heart.ts'
@@ -239,6 +247,10 @@ const rpm = () => {
   return running && watts ? Math.round(clamp(68 + watts / 10, 60, 115)) : 0
 }
 const input = () => (meter.connected ? meter : trainer.connected ? trainer : { power: watts }).power
+const extra = () => ({
+  balance: meter.connected ? meter.balance : undefined,
+  target: trainer.target || undefined,
+})
 let gear = neutralGear
 const savedTarget = Number(localStorage.getItem('ergTarget'))
 let ergTarget = savedTarget >= 50 && savedTarget <= 600 ? savedTarget : 150
@@ -527,7 +539,7 @@ function toggle() {
   if (!ride.id) seek(0)
   running = true
   if (!ride.id) {
-    ride.tick(0, input(), rpm(), kg, bpm())
+    ride.tick(0, input(), rpm(), kg, bpm(), extra())
     hud()
   }
   lastTick = performance.now()
@@ -1124,13 +1136,21 @@ const sensorControls = `
       <button class="outline" id="clickPair" aria-label="Zwift Click v2"></button>
     </div>
   </section>`
+// Name the sides only when the meter does.
+const split = (b?: Balance) =>
+  !b
+    ? ''
+    : b.right
+      ? ` · L ${Math.round(100 - b.percent)} / R ${Math.round(b.percent)}`
+      : ` · ${Math.round(b.percent)} / ${Math.round(100 - b.percent)}`
 let sensorBusy = false
 function sensors() {
   if (!$('sensors')) return
   const reading = live(meter)
     ? Math.round(meter.power) +
       ' W' +
-      (meter.cadence === undefined ? '' : ' · ' + Math.round(meter.cadence) + ' rpm')
+      (meter.cadence === undefined ? '' : ' · ' + Math.round(meter.cadence) + ' rpm') +
+      split(meter.balance)
     : t('Waiting for signal')
   text(
     'meterStatus',
@@ -1586,7 +1606,7 @@ function details(a: Session) {
         <button class="outline" id="fit"><i data-lucide="download"></i>Download FIT</button>
         ${uploaded ? '<a class="outline" id="stravaActivity" target="_blank" rel="noopener noreferrer" href="https://www.strava.com/activities/' + a.stravaId + '">Open on Strava ↗</a>' : '<button class="outline" id="upload">Upload to Strava</button>'}
       </div>
-      <small id="uploadStatus" role="status">${uploaded ? t('Saved to Strava.') + ' ' : ''}${t('FIT includes available heart rate and excludes photos and GPS coordinates.')}</small>`
+      <small id="uploadStatus" role="status">${uploaded ? t('Saved to Strava.') + ' ' : ''}${t('FIT includes GPS, elevation and sensor readings. Photos are excluded.')}</small>`
     }
     </div>
     ${a.photos?.length ? '<section id="photos" aria-label="Ride photos"></section>' : ''}
@@ -1784,7 +1804,7 @@ const race = raceClient({
     if (starting) running = !document.hidden && (!measured() || fresh())
     const time = state.elapsed!
     lastTick = performance.now()
-    ride.syncRace(me, time, bpm())
+    ride.syncRace(me, time, bpm(), extra())
     group.syncRace(course, time, me, state.riders)
     if (starting) {
       buttons()
@@ -1846,7 +1866,7 @@ setInterval(() => {
     return
   }
   if (solo) return
-  ride.tick(elapsed, input(), rpm(), kg, bpm())
+  ride.tick(elapsed, input(), rpm(), kg, bpm(), extra())
   group.advance(course, ride.time, ride.distance, kg)
   if (ride.distance >= course.length) void finish()
 }, 50)

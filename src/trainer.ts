@@ -1,6 +1,7 @@
 import { clamp } from './world.ts'
 import { localStream } from './localBle.ts'
 import { Pulse } from './heart.ts'
+import type { Balance } from './ride.ts'
 
 export function decodeBike(d: DataView) {
   const flags = d.getUint16(0, true)
@@ -42,7 +43,12 @@ export class CyclingPower {
         }
       } else if (now - prev.seen >= 3000) cadence = 0
     }
-    return { power, cadence }
+    // Sent in half percents. Flag 2 marks the share as the left pedal's.
+    const share = flags & 1 && d.byteLength > 4 ? d.getUint8(4) / 2 : 255
+    if (share > 100) return { power, cadence }
+    const left = !!(flags & 2)
+    const balance: Balance = { percent: left ? 100 - share : share, right: left }
+    return { power, cadence, balance }
   }
 }
 

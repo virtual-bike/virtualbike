@@ -1,4 +1,5 @@
 import { CyclingPower } from './trainer.ts'
+import type { Balance } from './ride.ts'
 
 // Accessories that pair next to the trainer. Each owns its Bluetooth link, so
 // losing one never drops the trainer or its resistance control.
@@ -53,6 +54,7 @@ export class PowerMeter extends Accessory {
   power = 0
   // Undefined until the meter reports crank revolutions.
   cadence?: number
+  balance?: Balance
   last = 0
   private cps = new CyclingPower()
   private lost: () => void
@@ -81,16 +83,18 @@ export class PowerMeter extends Accessory {
   }
   read(packet: DataView, now: number) {
     if (packet.byteLength < 4) return
-    const { power, cadence } = this.cps.read(packet, now)
+    const { power, cadence, balance } = this.cps.read(packet, now)
     if (power < -500 || power > 4000) return
     this.power = Math.max(0, power)
     this.last = now
+    // Coasting has no meaningful split.
+    this.balance = power > 0 ? balance : undefined
     if (cadence != null && cadence < 260) this.cadence = cadence
   }
   private reset() {
     this.cps = new CyclingPower()
     this.power = this.last = 0
-    this.cadence = undefined
+    this.cadence = this.balance = undefined
   }
   protected dropped() {
     this.disconnect()

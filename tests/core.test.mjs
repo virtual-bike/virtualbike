@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { alpine, geo, manifest, pathOK, sample } from '../src/world.ts'
-import { Ride, encodeFit, crc } from '../src/ride.ts'
+import { Ride } from '../src/ride.ts'
+import { encodeFit, crc } from '../src/fit.ts'
 import { Trainer, CyclingPower, simulation, decodeBike } from '../src/trainer.ts'
 const read = (name) => JSON.parse(fs.readFileSync('examples/worlds/ridge/' + name + '.json'))
 const world = () => manifest(read('world'), read('roads'), async () => new Uint8Array())

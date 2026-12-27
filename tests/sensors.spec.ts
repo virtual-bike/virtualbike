@@ -73,7 +73,7 @@ async function hardware(page: Page) {
       bike.send(68, 0, 0, 0, 160, 0, 150, 0) // 80 rpm, 150 W
       turns++
       const tick = (turns * 683) & 0xffff // 90 rpm
-      watts.send(32, 0, 205, 0, turns & 255, turns >> 8, tick & 255, tick >> 8)
+      watts.send(35, 0, 205, 0, 96, turns & 255, turns >> 8, tick & 255, tick >> 8)
     }, 200)
     Object.assign(window, { lab: { commands, greetings, keys, devices } })
     Object.defineProperty(navigator, 'bluetooth', {
@@ -106,7 +106,7 @@ test('pedals replace trainer readings, ERG holds a target, and Click shifts only
   await page.click('#pair')
   await expect(page.locator('#live')).toHaveText('150 W · 80 rpm')
   await page.click('#meterPair')
-  await expect(page.locator('#meterStatus')).toHaveText('ASSIOMA · 205 W · 90 rpm')
+  await expect(page.locator('#meterStatus')).toHaveText('ASSIOMA · 205 W · 90 rpm · L 48 / R 52')
   await page.click('#clickPair')
   await expect(page.locator('#clickStatus')).toContainText('Connected')
   expect(await page.evaluate(() => (window as any).lab.greetings)).toEqual([

@@ -8,7 +8,8 @@ import {
   paceIndex,
   replayIndex,
 } from '../src/group.ts'
-import { Ride, encodeFit } from '../src/ride.ts'
+import { Ride } from '../src/ride.ts'
+import { encodeFit } from '../src/fit.ts'
 import { alpine, geo } from '../src/world.ts'
 import { fromStrava, importFile, activityFromReadings } from '../src/activities.ts'
 
@@ -46,13 +47,14 @@ test('recorded time interpolates distance, including stopped segments and end of
   group.reset(c)
   assert.equal(group.riders[replayIndex].distance, 0)
 })
-test('an exported indoor FIT round trips without GPS and a broken CRC is rejected', async () => {
+test('an exported FIT round trips with its GPS track and a broken CRC is rejected', async () => {
   const ride = new Ride(alpine())
   ride.tick(15, 190, 84, 73)
   const data = encodeFit(ride.finish())
   const file = () => new File([data], 'My ride.fit')
   const a = await importFile(file())
-  assert.equal(a.track, undefined)
+  assert.equal(a.track.length, 16)
+  assert.deepEqual(a.track[0].slice(0, 2).map(Math.round), [-120, -15])
   assert.equal(a.name, 'My ride')
   assert.equal(a.avg, 190)
   assert.equal(a.points[0].rpm, 84)

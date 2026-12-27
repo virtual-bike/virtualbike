@@ -22,6 +22,23 @@ Click **Heart rate** on the left while riding, or open **Settings → Heart rate
 
 The dedicated sensor takes priority. If it stops reporting for five seconds, VirtualBike uses fresh trainer readings when available. Losing the monitor leaves the ride running. Missing samples stay blank in the record. Measured heart rate is saved locally and included in FIT downloads and Strava uploads.
 
+## FIT files
+
+**Download FIT** and **Upload to Strava** use the same file. It is marked as a virtual cycling activity.
+
+| Data | Contents |
+| --- | --- |
+| Every second | GPS position, elevation, grade, distance, speed, power, cadence and heart rate |
+| With power pedals | Left/right balance, if the pedals send it over Bluetooth |
+| In ERG mode | Target power |
+| Totals | Time, distance, ascent, descent, calories, work, normalized power, and average and maximum values |
+
+GPS follows the real road on imported routes and geographic maps, so an upload shows where the route is. Fictional routes such as Lake Aurora use an empty area of the South Pacific. Rides saved before GPS support export without positions.
+
+Strava documents that it [may replace elevation](https://developers.strava.com/docs/uploads/) from devices it does not recognize, using GPS positions and its own map. Compare the ascent after your first upload. The original elevation stays in the FIT file.
+
+Pedal position, power phase, torque effectiveness and pedal smoothness are not recorded. Favero sends these over ANT+ or to its own app, not over standard Bluetooth.
+
 ## Import an activity
 
 Open **History → Sync Strava** after [configuring Strava](Connections.md). Authorize access in the new tab. Select one activity or sync all new rides on the current page. Pages cover 30 activities before filtering to recorded rides. Use **Older** for earlier pages. Repeated syncs skip Strava IDs already in History.

@@ -351,7 +351,7 @@ export function localApi(port = 5173) {
         for (const [k, v] of Object.entries({
           data_type: 'fit',
           sport_type: 'VirtualRide',
-          trainer: '1',
+          // Leave `trainer` unset. Strava hides the map of indoor-flagged rides.
           external_id: external,
           name: 'VirtualBike · ' + (q.get('name') || 'Ride').slice(0, 100),
         }))

@@ -416,8 +416,8 @@ export const zh: Readonly<Record<string, string>> = {
   'Open on Strava ↗': '在 Strava 中查看 ↗',
   'Upload to Strava': '上传至 Strava',
   'Saved to Strava.': '已保存至 Strava。',
-  'FIT includes available heart rate and excludes photos and GPS coordinates.':
-    'FIT 文件包含测得的心率，不含照片和 GPS 坐标。',
+  'FIT includes GPS, elevation and sensor readings. Photos are excluded.':
+    'FIT 文件包含 GPS、海拔和传感器读数，不含照片。',
   'Race on current route': '在当前路线上挑战这次记录',
   'Compare distance at equal elapsed time on {0}. The blue rider follows the recording until it ends.':
     '在 {0} 上比较相同时间内的骑行距离。蓝衣骑手按历史记录骑行，直到记录结束。',
