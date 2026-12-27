@@ -11,7 +11,7 @@ VirtualBike contributors release the original project artwork and Pine Ridge dat
 | trees/ | [Roadside tree models, bark and canopy layers](trees.md) | CC0 |
 | racer.glb | [VirtualBike road rider](../tools/rider/README.md) derived from [MakeHuman HM08](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md) and [tevy Cyclist v1, LOD0](https://tevy.dev/models/cyclist) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | road-bicycle.glb | [tevy Road Bicycle v1, LOD0](https://tevy.dev/models/road-bicycle) | CC0 |
-| asphalt_01.jpg | [Poly Haven Asphalt 01](https://polyhaven.com/a/asphalt_01), 1K diffuse | [CC0](https://polyhaven.com/license) |
+| asphalt_01.jpg, asphalt_01_nor_gl.jpg, asphalt_01_arm.jpg | [Poly Haven Asphalt 01](https://polyhaven.com/a/asphalt_01), 1K diffuse, OpenGL normal and ambient occlusion / roughness / metallic | [CC0](https://polyhaven.com/license) |
 | rocky_terrain_03.jpg | [Poly Haven Rocky Terrain 03](https://polyhaven.com/a/rocky_terrain_03), 1K diffuse | CC0 |
 | mossy_rock.jpg | [Poly Haven Mossy Rock](https://polyhaven.com/a/mossy_rock), 1K diffuse | CC0 |
 

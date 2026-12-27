@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { scannedPavement, scannedMaterial, weathering, roughness } from './pavement.ts'
 import { skyFunctions } from './background.ts'
 import { buildings } from './buildings.ts'
 import { landform } from './landform.ts'
@@ -189,12 +190,14 @@ export function roadSurface(
     profile: number[] = [],
     indices: number[] = []
   if (!(step > 0)) throw Error('Expected a positive surface step.')
+  let hasAsphalt = false
   const origin = Math.floor(start / 120) * 120
   for (let s = start; ; s = Math.min(end, s + step)) {
     const { pos, w, gravel } = section(c, s)
     const i = positions.length / 3
     positions.push(...pos(-w).toArray(), ...pos(w).toArray())
     uv.push(-w, s - origin, w, s - origin)
+    if (!gravel) hasAsphalt = true
     profile.push(w, +gravel, w, +gravel)
     if (i) indices.push(i - 2, i - 1, i + 1, i + 1, i, i - 2)
     if (s >= end) break
@@ -204,15 +207,19 @@ export function roadSurface(
   geometry.setAttribute('profile', new T.Float32BufferAttribute(profile, 2))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
-  const material = new T.MeshPhongMaterial({
-    specular: 0x46495b,
-    shininess: 18,
-    map: asphalt,
-    side: T.DoubleSide,
-  })
+  const scanned = scannedPavement && hasAsphalt
+  const material = scanned
+    ? scannedMaterial(asphalt)
+    : new T.MeshPhongMaterial({
+        specular: 0x46495b,
+        shininess: 18,
+        map: asphalt,
+        side: T.DoubleSide,
+      })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.weather = { value: weather }
     shader.uniforms.aggregate = { value: earth }
+    shader.uniforms.stationOrigin = { value: origin }
     shader.vertexShader =
       'attribute vec2 profile; varying vec2 roadProfile;\n' +
       shader.vertexShader.replace(
@@ -220,7 +227,7 @@ export function roadSurface(
         '#include <uv_vertex>\nroadProfile=profile;',
       )
     shader.fragmentShader =
-      'uniform vec4 weather; uniform sampler2D aggregate; varying vec2 roadProfile;\n' +
+      'uniform float stationOrigin; uniform vec4 weather; uniform sampler2D aggregate; varying vec2 roadProfile;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -242,6 +249,7 @@ export function roadSurface(
  vec3 gravel=vec3(1.25,.89,.56)*(.14+.95*grit+.3*grain-.036*polish);
  vec3 base=mix(tar,gravel,max(roadProfile.y,dust*.83));
 
+ ${scanned ? weathering : ''}
  base*=1.-weather.z*.43;
  // Fade paint once the projected line is smaller than a pixel.
  float aa=max(.005,fwidth(p.x));
@@ -249,6 +257,7 @@ export function roadSurface(
  float dash=1.-smoothstep(1.96,2.04,abs(mod(p.y+2.,10.)-5.));
  float middle=(1.-smoothstep(.062-aa,.062+aa,x))*dash*step(3.,w);
  float wear=clamp(.31+grain+grit*.76,.0,.91)*(1.-roadProfile.y)*(1.-smoothstep(.05,.22,aa));
+ ${scanned ? 'wear*=clamp(.93+grain*1.8+grit-.76*dirt-.57*crack-.45*repair,0.,1.);' : ''}
  base=mix(base,vec3(.97,.96,.86),stripe*wear*step(1.75,w));
  diffuseColor.rgb=mix(base,vec3(1.,.64,.12),middle*wear);
  `,
@@ -274,8 +283,14 @@ export function roadSurface(
       `,
         )
         .replace(
+          '#include <roughnessmap_fragment>',
+          scanned ? roughness : '#include <roughnessmap_fragment>',
+        )
+        .replace(
           '#include <normal_fragment_maps>',
-          `
+          scanned
+            ? '#include <normal_fragment_maps>'
+            : `
        vec3 grainN=vec3(dFdx(grain),dFdy(grain),0.);
        normal=normalize(normal-.88*grainN);
       `,

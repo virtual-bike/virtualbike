@@ -1,5 +1,6 @@
 import { createBackdrop, backgroundShader, type Backdrop } from './background.ts'
 import { buildings } from './buildings.ts'
+import { scannedPavement } from './pavement.ts'
 import { Surface } from './surface.ts'
 import * as T from 'three'
 import { clamp, type Course } from './world.ts'
@@ -390,6 +391,7 @@ export function geoRoad(
   const group = new T.Group(),
     shoulder = new Surface(),
     deck = new Surface(),
+    litter = new Surface(),
     grove = createGrove()
   const stone = new T.Color('#fff1c7'),
     verge = new T.Color('#aeca85'),
@@ -403,20 +405,53 @@ export function geoRoad(
         continue
       }
       const at = (p: typeof a, d: number, h: number) => p.pos((p.w + d) * side, h)
+      // Seed from absolute metres so the scatter survives revisiting a chunk.
+      if (scannedPavement && !a.gravel) {
+        const rng = random(Math.imul(a.s, 73856093) + side * 65537)
+        const cluster = 0.5 + 0.5 * Math.sin(side * 1.73 + a.s * 0.49)
+        const n = Math.floor(4 + cluster ** 3 * 24 * rng())
+        for (let j = 0; j < n; j++) {
+          const angle = rng() * Math.PI * 2
+          const leaf = rng() < 0.35
+          const size = leaf ? 0.03 + 0.048 * rng() : 0.009 + 0.016 * rng()
+          const offset = -0.028 - rng() ** 3 * (0.27 + cluster * 0.48)
+          const t = 0.09 + 0.82 * rng()
+          const pos = (l: number, w: number, h: number) => {
+            const d = offset + size * (l * Math.cos(angle) - w * Math.sin(angle))
+            const f = t + size * (l * Math.sin(angle) + w * Math.cos(angle))
+            return at(a, d, h).lerp(at(b, d, h), f)
+          }
+          const tint = new T.Color(
+            leaf ? (rng() < 0.5 ? '#ba7828' : '#846531') : '#867760',
+          ).multiplyScalar(0.55 + rng() * 0.65)
+          litter.quad(
+            pos(-1, 0, 0.005),
+            pos(0, -0.46, 0.004),
+            pos(1, 0, 0.008),
+            pos(0.16, 0.48, 0.011),
+            tint,
+          )
+        }
+      }
+      // Interpolate the same shoulder profile on both sides of chunk seams.
+      const reach = ({ s, gravel }: Section) =>
+        scannedPavement && !gravel
+          ? 0.38 + 0.14 * Math.sin(s * 0.79 + side) + 0.085 * Math.sin(s * 2.45)
+          : 0.36
       shoulder.quad(
         at(a, 0, -0.004),
-        at(a, 0.36, -0.035),
-        at(b, 0.36, -0.035),
+        at(a, reach(a), -0.035),
+        at(b, reach(b), -0.035),
         at(b, 0, -0.004),
         stone,
         0.36,
         1,
       )
       const points = [
-        at(a, 0.36, -0.035),
+        at(a, reach(a), -0.035),
         at(a, 2.1, -0.21),
         at(b, 2.1, -0.21),
-        at(b, 0.36, -0.035),
+        at(b, reach(b), -0.035),
       ]
       for (const i of [0, 1, 3, 1, 2, 3]) {
         const v = points[i]
@@ -426,6 +461,11 @@ export function geoRoad(
     }
     if (s >= end) break
     a = b
+  }
+  if (litter.pos.length) {
+    const debris = litter.mesh()
+    debris.userData.range = 42
+    group.add(debris)
   }
   if (deck.pos.length) {
     const mesh = deck.mesh()

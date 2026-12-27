@@ -1,6 +1,6 @@
 {
   "name": "virtualbike",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Train on Ride with GPS and Strava routes or race friends in a 3D browser cycling game.",
   "license": "Apache-2.0",
   "repository": {
