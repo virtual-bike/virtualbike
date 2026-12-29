@@ -207,11 +207,11 @@ const flowers = flower(false),
   daisies = flower(true),
   ferns = thicket(true),
   shrubs = thicket(false)
-const models = [grassShape, flowers, daisies, flowers, ferns, grassShape, ferns, shrubs]
+export const plantModels = [grassShape, flowers, daisies, flowers, ferns, grassShape, ferns, shrubs]
 export class GroundCover {
   private batches = new Map<T.BufferGeometry, number[]>()
   add(p: T.Vector3, slot: number, h: number, w: number, a: number, light: number) {
-    const shape = models[slot]
+    const shape = plantModels[slot]
     let batch = this.batches.get(shape)
     if (!batch) {
       batch = []

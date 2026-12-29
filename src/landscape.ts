@@ -1,3 +1,5 @@
+import { section } from './road-section.ts'
+export { section } from './road-section.ts'
 import * as T from 'three'
 import { scannedPavement, scannedMaterial, weathering, roughness } from './pavement.ts'
 import { skyFunctions } from './background.ts'
@@ -160,21 +162,6 @@ function textured(b: Batch, map: T.Texture, size: number) {
   m.geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   return m
 }
-export function section(c: Course, s: number) {
-  const p = sample(c, s),
-    a = direction(c, p.s, 7),
-    dx = Math.cos(a),
-    dz = Math.sin(a),
-    extra = s - p.s
-  const pos = (offset: number, h = 0) =>
-    v(
-      p.x + offset * dx + extra * dz,
-      p.y + h + (extra * p.grade) / 100,
-      p.z + offset * dz - extra * dx,
-    )
-  return { pos, w: p.width / 2, s, gravel: p.gravel }
-}
-
 // Markings use the same triangles and depth as the surface. vMapUv is measured
 // in metres across and along the road. Keep the origin local on long courses.
 export function roadSurface(

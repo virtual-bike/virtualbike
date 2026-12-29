@@ -37,7 +37,13 @@
     "start": "node server/race-server.mjs",
     "server": "npm run build && npm start",
     "prepack": "npm run build && node tools/build-cli.mjs",
-    "test:package": "node tools/test-package.mjs"
+    "test:package": "node tools/test-package.mjs",
+    "native:setup": "node native/build.mjs --setup",
+    "native:build": "node native/build.mjs",
+    "native:package": "node native/build.mjs --package",
+    "native:run": ".local/VirtualBike/VirtualBike",
+    "native:check": "tsc -p native && node native/check.mjs",
+    "native:bench": "node native/benchmark.mjs"
   },
   "bundleDependencies": [
     "ws",

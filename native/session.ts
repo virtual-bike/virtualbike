@@ -1,0 +1,44 @@
+import { Ride } from '../src/ride.ts'
+import { clamp, type Course } from '../src/world.ts'
+
+export class Session {
+  ride: Ride
+  watts = 180
+  paused = false
+  firstPerson = false
+  angle = 0
+  constructor(course: Course, start = 0) {
+    this.ride = new Ride(course)
+    this.ride.distance = clamp(start, 0, course.length)
+  }
+  get finished() {
+    return this.ride.distance >= this.ride.route.length
+  }
+  key(code: string) {
+    if (code === 'Space') this.paused = !this.paused
+    if (code === 'KeyC') this.firstPerson = !this.firstPerson
+    if (code === 'ArrowUp' || code === 'ArrowDown')
+      this.watts = clamp(this.watts + (code === 'ArrowUp' ? 20 : -20), 0, 1200)
+    if (['KeyR', 'End', 'PageUp', 'PageDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      const { route, distance } = this.ride
+      this.ride = new Ride(route)
+      const positions: Record<string, number> = {
+        KeyR: 0,
+        End: route.length - 1000,
+        PageUp: distance + 1000,
+        PageDown: distance - 1000,
+        ArrowRight: distance + 100,
+        ArrowLeft: distance - 100,
+      }
+      this.ride.distance = clamp(positions[code], 0, route.length)
+      this.angle = 0
+    }
+  }
+  tick(seconds: number) {
+    if (this.paused || this.finished) return
+    const dt = clamp(seconds, 0, 0.2)
+    const cadence = this.watts ? clamp(60 + this.watts / 8, 60, 110) : 0
+    this.ride.tick(dt, this.watts, cadence, 75)
+    this.angle += (dt * cadence * Math.PI) / 30
+  }
+}

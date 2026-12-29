@@ -48,6 +48,8 @@ npm run dev
 
 打开 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。后续启动时，在项目根目录运行 `npm run dev` 即可。测试和构建步骤见[开发指南](docs/wiki/Development.zh-CN.md)。
 
+也可以试用 [ThreeRT Linux 原生客户端](native/README.zh-CN.md)，体验硬件光追和模拟功率离线骑行。
+
 ## 使用指南
 
 - [连接骑行台](docs/wiki/Trainers.zh-CN.md)

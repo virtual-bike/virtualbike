@@ -8,6 +8,7 @@ VirtualBike contributors release the original project artwork and Pine Ridge dat
 | northwest/shore.png, northwest/maple.png | Original illustrated lakeshore and tree artwork generated with OpenAI ImageGen for this project | CC BY 4.0 to the extent copyright applies |
 | northwest/leafy-grass.jpg | [Poly Haven Leafy Grass](https://polyhaven.com/a/leafy_grass), 1K diffuse | CC0 |
 | canopy.webp, understory.webp, fine_grained_wood.jpg, grass_ground.jpg | [Vegetation models, texture sources and processing](landscape-credits.md) | CC0 |
+| kloofendal_48d_partly_cloudy_puresky_2k.hdr | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven, 2K HDR | CC0 |
 | trees/ | [Roadside tree models, bark and canopy layers](trees.md) | CC0 |
 | racer.glb | [VirtualBike road rider](../tools/rider/README.md) derived from [MakeHuman HM08](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md) and [tevy Cyclist v1, LOD0](https://tevy.dev/models/cyclist) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | road-bicycle.glb | [tevy Road Bicycle v1, LOD0](https://tevy.dev/models/road-bicycle) | CC0 |
@@ -20,6 +21,10 @@ The athlete and kit are fitted offline. The game adds the procedural helmet, mir
 The UI uses Inter and Barlow Condensed under the SIL Open Font License and Lucide icons under the ISC and MIT licenses. Three.js provides the GLTF loader, Meshopt decoder, and Basis Universal transcoder. The rider and bicycle use the [meshoptimizer](https://github.com/zeux/meshoptimizer) simplifier under the MIT license. See the installed packages for license notices. No Ride with GPS track or private ride data is bundled.
 
 The optional Seattle builder documents [geographic data sources and reuse terms](../tools/geo/README.md#data-provenance-and-reuse). Generated maps have their own credits.
+
+## Lake Washington relief
+
+The [bundled elevation grid](../public/terrain/washington.png) was resampled from [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on 2026-12-27. US 3DEP, GMTED2010 and SRTM data courtesy of the U.S. Geological Survey. ETOPO1 data from NOAA. See the [regional source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The grid represents elevation. Vegetation colour, rock and snow are simulated.
 
 ## Geographic mode
 

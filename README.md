@@ -48,6 +48,8 @@ npm run dev
 
 Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/). On subsequent runs, start the server with `npm run dev` from the project root. See the [development guide](docs/wiki/Development.md) for tests and builds.
 
+Try the [Linux native client with ThreeRT](native/README.md) for offline riding with hardware ray tracing and simulated power.
+
 ## Guides
 
 - [Connect a trainer](docs/wiki/Trainers.md)

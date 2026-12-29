@@ -243,7 +243,7 @@ export function buildings(
   footprints: Terrain['buildings'],
   nearest: RoadIndex,
   heightAt: (x: number, z: number) => number,
-  grove: ReturnType<typeof createGrove>,
+  grove: Pick<ReturnType<typeof createGrove>, 'tree'>,
 ) {
   const s = new Surface()
   let shrubs = 0

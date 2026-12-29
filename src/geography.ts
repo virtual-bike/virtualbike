@@ -25,6 +25,8 @@ export type Background =
       baseM: number
       scaleM: number
       snowLineM?: number
+      rangeM?: number
+      inset?: { step: number; baseM: number; scaleM: number }
     }
 
 export type Environment = {
@@ -60,7 +62,16 @@ function validateBackground(b?: Background) {
         finite(b.scaleM) &&
         b.scaleM > 0 &&
         b.scaleM <= 100 &&
-        (b.snowLineM === undefined || finite(b.snowLineM)),
+        (b.snowLineM === undefined || finite(b.snowLineM)) &&
+        (b.rangeM === undefined || (finite(b.rangeM) && b.rangeM >= 1000 && b.rangeM <= 150000)) &&
+        (b.inset === undefined ||
+          (finite(b.inset?.step) &&
+            b.inset.step >= 1 &&
+            b.inset.step < b.step &&
+            finite(b.inset.baseM) &&
+            finite(b.inset.scaleM) &&
+            b.inset.scaleM > 0 &&
+            b.inset.scaleM <= 100)),
     )
 }
 
