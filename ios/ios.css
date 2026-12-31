@@ -1,0 +1,33 @@
+/* UIKit supplies safe area insets. WebKit draws the controls over either renderer. */
+html.metal,
+html.metal body {
+  background: transparent;
+}
+html.metal #scene {
+  visibility: hidden;
+}
+.ios button,
+.ios summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.ios input,
+.ios select {
+  font-size: 16px;
+}
+.ios .tool-list {
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ios #threeRT[data-state='starting']::after,
+.ios #threeRT[data-state='ready']::after {
+  content: '…';
+}
+/* There is no Node credential service in an iOS app. File import and HTTPS races remain available. */
+.ios :is(#sync, #upload, #strava, #lake, #dir, #full, #localHost),
+.ios
+  #trackSources
+  :is(label[for='rw'], .field:has(#rw), .route-source, .field:has(#stravaRoute), .private-routes) {
+  display: none;
+}

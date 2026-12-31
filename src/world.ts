@@ -19,6 +19,7 @@ export type Course = {
   gain: number
   tiles: Tile[]
   source?: Source
+  rideSplat?: { routeId: string; index: string }
   theme?: string
   environment?: Environment
   origin?: [number, number]
@@ -318,7 +319,11 @@ export function manifest(w: any, roads: any, source: Source): Choice {
               prev = m
             }
           }
-          return { ...course(route.name, w.name, list), tiles, source, environment, place }
+          const result = course(route.name, w.name, list)
+          // Optional scenery must never block loading the road or trainer profile.
+          if (pathOK(route.rideSplat) && route.rideSplat.endsWith('.json'))
+            result.rideSplat = { routeId: route.id, index: route.rideSplat }
+          return { ...result, tiles, source, environment, place }
         },
       }
     }),

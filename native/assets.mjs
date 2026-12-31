@@ -15,7 +15,14 @@ export async function prepareModels(sdk, destination) {
   const api = await basis({ wasmBinary: readFileSync(dir + 'basis_transcoder.wasm') })
   api.initializeBasis()
   await MeshoptDecoder.ready
-  for (const name of ['racer', 'road-bicycle', 'trees/aspen', 'trees/young-spruce']) {
+  for (const name of [
+    'racer',
+    'road-bicycle',
+    'trees/aspen',
+    'trees/young-spruce',
+    'trees/silver-birch',
+    'trees/norway-spruce',
+  ]) {
     const file = readFileSync('public/art/' + name + '.glb')
     const size = file.readUInt32LE(12)
     const doc = JSON.parse(file.subarray(20, 20 + size))
@@ -43,10 +50,17 @@ export async function prepareModels(sdk, destination) {
       if (image?.mimeType === 'image/ktx2') {
         const ktx = new api.KTX2File(data)
         try {
-          const width = ktx.getWidth(),
-            height = ktx.getHeight()
+          // Decode the authored 1K mip for large tree sheets, retaining leaf alpha.
+          const level =
+            name.startsWith('trees/') &&
+            ktx.getLevels() > 1 &&
+            Math.max(ktx.getWidth(), ktx.getHeight()) > 1024
+              ? 1
+              : 0
+          const width = ktx.getWidth() >> level,
+            height = ktx.getHeight() >> level
           const pixels = Buffer.alloc(width * height * 4)
-          if (!ktx.startTranscoding() || !ktx.transcodeImage(pixels, 0, 0, 0, 13, 0, -1, -1))
+          if (!ktx.startTranscoding() || !ktx.transcodeImage(pixels, level, 0, 0, 13, 0, -1, -1))
             throw Error('Cannot decode ' + name)
           data = PNG.sync.write({ width, height, data: pixels })
           image.mimeType = 'image/png'

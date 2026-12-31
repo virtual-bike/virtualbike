@@ -36,6 +36,8 @@ The entry point is `world.json`.
 | `environment` | Optional [geographic environment](#geographic-environments) with streamed JSON terrain tiles. |
 | `credits` | Source, author, license, and covered files for each asset. Review every entry before publishing. Keep assets with unresolved permissions local. |
 
+A route may also carry a [RideSplat index](ridesplat.md) for continuous Gaussian scenery. Use `"layer": "roadside"` for streamed RSP1 scenery or `"layer": "horizon"` for an experimental shared terrain page. Leave the layer unset for tools-only data.
+
 ## Coordinates and elevation
 
 Use a right-handed coordinate system in meters. Positions follow `[east, up, south]`, with north along negative Z and up along positive Y, consistent with glTF.
@@ -88,6 +90,12 @@ A builder can supply map features separately from the rideable road network. Add
 }
 ```
 
+Optional street details for geographic worlds
+
+- Set `environment.sidewalkM` to a width from 0.6 to 6 metres for raised sidewalks on both sides of the road. It applies throughout the world except on bridges.
+- A geographic **tile reference** may include `"facadeAtlas": "fronts.png"`. Supply a local PNG up to 4096 × 2048. For a quadrilateral building in that tile, add `"frontUV": [u0, v0, u1, v1]` to project a rectangle from the atlas onto the first edge of its ring. Coordinates run from 0 to 1 with the origin at the top left. The bottom edge goes from `[u0,v1]` at ring vertex 0 to `[u1,v1]` at vertex 1. Put the remaining two corners behind that face. Provide padding for mipmaps. The current renderer uses road elevation for these street-facing buildings and generates roofs and trim.
+- The normal procedural buildings remain available if the PNG is missing or `?facades=off` is selected. The [local experiment](../tools/splats/README.md#street-mesh) uses a terrain tile and atlas. Static GLB restrictions are unchanged.
+
 Each reference locates a tile by its center and horizontal bounding radius for streaming. Coordinates **inside** the tile are already in world meters. Do not add the tile center to them. Use distinct JSON paths for up to 10,000 tiles. The optional `roadNames` entries are ordered by increasing ride distance in meters from the start, including elevation change. Use these labels only when the distances apply to every route in that world.
 
 An optional `bridges` array marks deck intervals in the same distance units. Each interval includes `startM` and excludes `endM`. Supply up to 10,000 non-overlapping intervals in ascending order with `0 ≤ startM < endM`. The renderer replaces roadside planting with a curb and guardrail and preserves lower terrain under each deck. Set the road elevation to the deck height in `roads.json`. These spans affect scenery only and must apply to all routes in the world.
@@ -138,7 +146,8 @@ Set `environment.background` once for a geographic world. An individual entry in
 ```
 
 - **Panorama** uses a full 360° × 180° equirectangular sRGB PNG. The top is the zenith. The center faces north by default and `yawDeg` rotates it clockwise. Use a 2:1 image.
-- **Relief** uses an opaque 8-bit grayscale PNG as a regional elevation grid. The northwest pixel is at `[x, z]` in world meters. Samples advance east and rows advance south by `step` meters (1–1,000). Elevation equals `baseM + scaleM × red byte`, with `0 < scaleM ≤ 100`. Use the same vertical datum as the road. The renderer draws a distant terrain mesh around the rider. Optional `snowLineM` adds simulated snow to the regional slopes and the nearby ground. The road grade stays unchanged. See [Hurricane Ridge](https://huggingface.co/datasets/virtualbike/hurricane-ridge).
+- **Relief** uses an opaque PNG with 8-bit channels as a regional elevation grid. A grayscale image is sufficient for a single grid. The northwest pixel is at `[x, z]` in world meters. Samples advance east and rows advance south by `step` meters (1–1,000). Elevation equals `baseM + scaleM × red byte`, with `0 < scaleM ≤ 100`. Use the same vertical datum as the road. The renderer draws a distant terrain mesh around the rider. Optional `snowLineM` adds simulated snow to the regional slopes and the nearby ground. The road grade stays unchanged. See [Hurricane Ridge](https://huggingface.co/datasets/virtualbike/hurricane-ridge).
+- An optional `rangeM` sets the drawing radius from 1,000 to 150,000 m. The default is 41,115 m. For a finer grid centred on the same pixel, supply `inset` with `step`, `baseM` and `scaleM`. The green channel supplies its elevation bytes. Its step must be smaller than the regional step. Both grids share the pixel at column width/2, row height/2. The renderer blends the two at the edge of the inset.
 - Use relative `.png` paths inside the world, up to 4096 × 2048 pixels and 24 MiB per file. Include the images in the dataset and list their sources in `credits`. The offline packer follows both world and tile references. Old clients ignore these optional fields. A background does not disable a water plane. For dry terrain keep the plane below the ground.
 
 ## Publishing and loading on Hugging Face

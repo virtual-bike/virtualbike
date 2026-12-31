@@ -72,10 +72,16 @@ export const zh: Readonly<Record<string, string>> = {
   'Import route': '导入路线',
   '12.8 km · Alpine lakeside · Offline': '12.8 km · 高山湖畔 · 可离线骑行',
   '5.0 km · City, beach and cliffs · Offline': '5.0 km · 城区、沙滩和海崖 · 可离线骑行',
+  '77.4 km · Real terrain · Offline': '77.4 km · 实景地形 · 离线',
+  '30.9 km · Real terrain · Offline': '30.9 km · 实景地形 · 离线',
   '77.8 km · Real terrain · Online': '77.8 km · 实景地形 · 需联网',
   '30.9 km · 1,614 m climb · Online': '30.9 km · 爬升 1,614 m · 需联网',
   'Could not load Hurricane Ridge. Check your internet connection or choose an offline route.':
     'Hurricane Ridge 地图未能加载。请检查网络，或选择可离线骑行的路线。',
+  'Some roadside scenery is unavailable. The road is still rideable.':
+    '部分路边实景加载失败，仍可继续骑行。',
+  'RideSplat scenery unavailable. Using base scenery.': '实景加载失败，已使用基础场景。',
+  'Facade photos unavailable. Using generated buildings.': '建筑实拍照片加载失败，已使用程序生成的房屋。',
   'Could not load the terrain background.': '地形背景加载失败。',
   '3 short routes · Offline': '3 条短路线 · 可离线骑行',
   'Could not load Lake Washington. Check your internet connection or choose an offline route.':
@@ -353,6 +359,7 @@ export const zh: Readonly<Record<string, string>> = {
   'Recorded heart rate is included in FIT exports and Strava uploads.':
     '导出的 FIT 文件和上传至 Strava 的记录会包含测得的心率。',
   Graphics: '画质',
+  'ThreeRT resolution': 'ThreeRT 分辨率',
   Adaptive: '自适应',
   'Power saver': '节能',
   'High detail': '高画质',

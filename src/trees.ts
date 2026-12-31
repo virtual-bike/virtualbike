@@ -1,4 +1,6 @@
+import { photoreal } from './photoreal.ts'
 import * as T from 'three'
+import { crownMaterial, naturalFlora, leafLight } from './foliage.ts'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 const { sin, cos } = Math
 const crown = new T.TextureLoader().load('/art/trees/layers.webp')
@@ -6,6 +8,31 @@ crown.colorSpace = T.SRGBColorSpace
 const bark = new T.TextureLoader().load('/art/trees/bark.webp')
 bark.wrapS = bark.wrapT = T.RepeatWrapping
 bark.colorSpace = T.SRGBColorSpace
+
+// Hand off each shadow exactly once when switching geometry. Three normally
+// renders both levels into the shadow map regardless of their colour masks.
+function treeDepth(
+  m: T.MeshBasicMaterial | T.MeshLambertMaterial | T.MeshStandardMaterial,
+  near = false,
+) {
+  const depth = new T.MeshDepthMaterial({
+    depthPacking: T.RGBADepthPacking,
+    map: m.map,
+    alphaTest: m.alphaTest,
+    side: m.side,
+  })
+  depth.customProgramCacheKey = () => (near ? 'detail-depth' : 'crown-depth')
+  depth.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute float treeMix;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        if(treeMix${near ? '<' : '>='}.5) transformed=vec3(0.);`,
+      )
+  }
+  return depth
+}
 
 class ForestBatch {
   points: number[] = []
@@ -25,15 +52,18 @@ class ForestBatch {
     g.setIndex(this.faces)
     g.setAttribute('treeMix', new T.BufferAttribute(new Float32Array(this.points.length / 3), 1))
     if (!leaves) g.computeVertexNormals()
-    const m = leaves
-      ? new T.MeshBasicMaterial({
-          map: crown,
-          side: T.DoubleSide,
-          alphaTest: 0.34,
-          vertexColors: true,
-        })
-      : new T.MeshLambertMaterial({ map: bark, side: T.DoubleSide, vertexColors: true })
-    if (leaves)
+    const m =
+      leaves && naturalFlora
+        ? crownMaterial(g, crown, true)
+        : leaves
+          ? new T.MeshBasicMaterial({
+              map: crown,
+              side: T.DoubleSide,
+              alphaTest: 0.34,
+              vertexColors: true,
+            })
+          : new T.MeshLambertMaterial({ map: bark, side: T.DoubleSide, vertexColors: true })
+    if (leaves && !naturalFlora)
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <map_fragment>',
@@ -46,7 +76,8 @@ class ForestBatch {
       }
     blendMaterial(m)
     const mesh = new T.Mesh(g, m)
-    mesh.receiveShadow = !leaves
+    if (photoreal) mesh.customDepthMaterial = treeDepth(m)
+    mesh.receiveShadow = !leaves || naturalFlora
     mesh.castShadow = true
     return mesh
   }
@@ -103,7 +134,8 @@ export class RoadsideTrees {
       for (const x of [-1, 1])
         for (const y of [0, 1]) {
           const radius = x * 0.52,
-            depth = slot % 2 === 0 ? 0.15 : -0.15
+            // Join the four spruce slices at one tip instead of four spires.
+            depth = (slot % 2 === 0 ? 0.15 : -0.15) * (pine && y ? 0 : 1)
           const localX = slot < 2 ? radius : depth,
             localZ = slot < 2 ? depth : -radius
           const point = new T.Vector3(
@@ -167,6 +199,10 @@ export class RoadsideTrees {
     const color = tint.clone().multiplyScalar(pine ? 1.23 : 1)
     if (pine) color.multiply(new T.Color(1 + 0.19 * cos(angle * 11), 1, 1 + 0.32 * sin(angle * 3)))
     if (!pine && sin(angle * 24) > 0.906) color.multiply(new T.Color(2.9, 0.74, 0.31))
+    if (naturalFlora) {
+      const warmth = sin(17 * angle)
+      color.multiply(new T.Color(1.04 + 0.19 * warmth, 1.06 + 0.05 * warmth, 1.11 - 0.17 * warmth))
+    }
     this.layers(p, h, width, angle, color, pine, lean)
     this.stems.push({
       p: p.clone(),
@@ -247,7 +283,7 @@ function setBlend(stem: Stem) {
   })
 }
 const stands = new WeakMap<T.Object3D, Stem[]>()
-const limit = 8
+const limit = photoreal ? 18 : 8
 const capacity = limit + 3
 type Detail = { mesh: T.InstancedMesh; transform: T.Matrix4; leaves: boolean }
 function prepare(scene: T.Scene, model: T.Group) {
@@ -257,12 +293,20 @@ function prepare(scene: T.Scene, model: T.Group) {
   const parts: Detail[] = []
   model.traverse((node) => {
     if (!(node instanceof T.Mesh)) return
-    const mat = node.material as T.MeshStandardMaterial
+    const mat = (node.material as T.MeshStandardMaterial).clone()
     const leaves = !!mat.alphaTest
     mat.alphaTest = leaves ? 0.31 : 0
     mat.roughness = 0.86
     if (mat.map) mat.map.anisotropy = 4
-    mat.color.setScalar(leaves ? 1.65 : 1)
+    if (!photoreal) mat.color.setScalar(leaves ? 1.65 : 1)
+    else if (leaves) mat.color.multiplyScalar(1.35)
+    if (naturalFlora && leaves)
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_fragment_begin>',
+          leafLight,
+        )
+      }
     blendMaterial(mat, true)
     node.geometry.setAttribute(
       'treeMix',
@@ -270,7 +314,8 @@ function prepare(scene: T.Scene, model: T.Group) {
     )
     const mesh = new T.InstancedMesh(node.geometry, mat, capacity)
     mesh.name = node.name + '-near'
-    mesh.castShadow = false
+    mesh.castShadow = photoreal
+    if (photoreal) mesh.customDepthMaterial = treeDepth(mat, true)
     mesh.receiveShadow = true
     mesh.frustumCulled = false
     mesh.count = 0
@@ -284,11 +329,13 @@ export function nearTrees(scene: T.Scene, load: (path: string) => Promise<GLTF>)
   const models = new Map<boolean, Detail[]>()
   let changed = false
   void Promise.allSettled(
-    ['aspen', 'young-spruce'].map(async (name) => {
-      const model = await load('/art/trees/' + name + '.glb')
-      models.set(name === 'young-spruce', prepare(scene, model.scene))
-      changed = true
-    }),
+    (photoreal ? ['silver-birch', 'norway-spruce'] : ['aspen', 'young-spruce']).map(
+      async (name, index) => {
+        const model = await load('/art/trees/' + name + '.glb')
+        models.set(index === 1, prepare(scene, model.scene))
+        changed = true
+      },
+    ),
   )
   let selected = new Set<Stem>()
   const active = new Set<Stem>()
@@ -310,7 +357,7 @@ export function nearTrees(scene: T.Scene, load: (path: string) => Promise<GLTF>)
         if (!group) return
         for (const stem of group) {
           const dist = stem.p.distanceToSquared(p)
-          if (dist < 30 * 30 && models.has(stem.pine))
+          if (dist < (photoreal && !eco ? 46 * 46 : 30 * 30) && models.has(stem.pine))
             candidates.push({ stem, dist: dist * (selected.has(stem) ? 0.78 : 1) })
         }
       })

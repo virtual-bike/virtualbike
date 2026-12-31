@@ -107,3 +107,57 @@ test('native range loading rejects stale tiles and reuses plant and DEM buffers'
   scene.dispose()
   mat.dispose()
 })
+
+test('native lighting keeps sun, sky and reflections aligned and cycles cleanly', async () => {
+  const { daylight, presets } = await import('../native/lighting.ts')
+  const { Scene, DataTexture, Vector3 } = await import('three/webgpu')
+  const scene = new Scene()
+  const skies = presets.map(() => new DataTexture())
+  const light = daylight(scene, skies)
+  const start = new Vector3(-1200, 542, 5210)
+  const sun = scene.children.find((o) => o.isDirectionalLight)
+  const objects = scene.children.length
+  for (const [i, p] of presets.entries()) {
+    assert.equal(scene.environment, skies[i])
+    assert.equal(scene.background, skies[i])
+    assert.equal(scene.environmentRotation.y, scene.backgroundRotation.y)
+    light.follow(start)
+    assert.ok(sun.target.position.equals(start))
+    const v = sun.position.clone().sub(start).normalize()
+    const skyAzimuth = (p.u - 0.5) * Math.PI * 2 - scene.backgroundRotation.y
+    assert.ok(Math.abs(v.y - Math.cos(Math.PI * p.v)) < 1e-10)
+    assert.ok(Math.abs(Math.atan2(v.z, v.x) - skyAzimuth) < 1e-10)
+    assert.equal(light.next(), presets[(i + 1) % presets.length].name)
+  }
+  assert.equal(scene.children.length, objects)
+  assert.equal(scene.environment, skies[0])
+})
+test('native sidewalks stay on their own side and skip bridges', async () => {
+  const { sidewalks } = await import('../native/district.ts')
+  const c = alpine()
+  c.environment = { bridges: [{ startM: 100, endM: 107 }] }
+  const street = sidewalks(c, [{ station: 94, side: -1 }])
+  assert.ok(street(98, -1))
+  assert.ok(!street(98, 1))
+  assert.ok(!street(101, -1))
+  assert.ok(street(109, -1))
+  assert.ok(!street(177, -1))
+})
+test('ground shading is stable and darkens under tree crowns', async () => {
+  const { groundColors } = await import('../native/biome.ts')
+  const t = { x: 10, z: 10, cols: 5, rows: 5, step: 2, heights: new Array(25).fill(6), trees: [] }
+  const bare = groundColors(t)
+  t.trees.push([14, 14, 8, 'conifer'])
+  const canopy = groundColors(t)
+  assert.ok(canopy.getY(12) < bare.getY(12))
+  assert.equal(canopy.getY(0), bare.getY(0))
+  assert.deepEqual(groundColors(t).array, canopy.array)
+})
+
+test('entrance paths require terrain data across their full width', async () => {
+  const { insidePlot } = await import('../native/district.ts')
+  const tile = { x: -40, z: 70, rows: 3, cols: 5, step: 4 }
+  assert.ok(insidePlot(tile, { x: -26, z: 75 }, 0.6))
+  assert.ok(!insidePlot(tile, { x: -24.4, z: 75 }, 0.6))
+  assert.ok(!insidePlot(tile, { x: -31, z: 78.1 }, 0.6))
+})

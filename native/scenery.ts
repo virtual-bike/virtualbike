@@ -1,8 +1,11 @@
+import { shore, shorePoint } from './shore.ts'
 import { buildings } from '../src/buildings.ts'
 import * as T from 'three/webgpu'
 import { section } from '../src/road-section.ts'
-import { clamp, sample, type Course } from '../src/world.ts'
-import { plantModels, scatterVerge } from '../src/planting.ts'
+import { clamp, direction, sample, type Course } from '../src/world.ts'
+import { variation, groundColors, ripples } from './biome.ts'
+import { facades, sidewalks, pavement } from './district.ts'
+import { plantModels, scatterVerge, habitat } from '../src/planting.ts'
 import {
   bridgeAt,
   gradeTerrain,
@@ -52,11 +55,30 @@ export async function materials(url: (file: string) => string, trees: T.Group[])
     t.anisotropy = 8
     return t
   }
-  const [tar, normal, grass, canopy] = await Promise.all([
+  const [
+    tar,
+    normal,
+    grass,
+    canopy,
+    arm,
+    grassNormal,
+    wood,
+    brick,
+    brickNormal,
+    concrete,
+    concreteNormal,
+  ] = await Promise.all([
     texture('asphalt_01.jpg'),
     texture('asphalt_01_nor_gl.jpg', true),
-    texture('leafy-grass.jpg'),
+    texture('grass_ground.jpg'),
     texture('canopy.webp'),
+    texture('asphalt_01_arm.jpg', true),
+    texture('grass_ground_nor_gl.jpg', true),
+    texture('fine_grained_wood.jpg'),
+    texture('brick_wall_001_diffuse.jpg'),
+    texture('brick_wall_001_nor_gl.jpg', true),
+    texture('concrete_floor_02_diff.jpg'),
+    texture('concrete_floor_02_nor_gl.jpg', true),
   ])
   for (const model of trees) {
     model.updateMatrixWorld(true)
@@ -64,8 +86,8 @@ export async function materials(url: (file: string) => string, trees: T.Group[])
       if (!(node instanceof T.Mesh) || !node.material.alphaTest) return
       const mat = node.material as T.MeshStandardMaterial
       mat.alphaTest = 0.36
-      mat.color.multiplyScalar(1.55)
-      mat.emissive.setRGB(0.19, 0.26, 0.12)
+      mat.color.multiplyScalar(1.38)
+      mat.emissive.setRGB(0.2, 0.29, 0.13)
       mat.emissiveMap = mat.map
     })
   }
@@ -76,9 +98,27 @@ export async function materials(url: (file: string) => string, trees: T.Group[])
       map: tar,
       normalMap: normal,
       normalScale: new T.Vector2(0.55, 0.55),
-      roughness: 0.82,
+      roughness: 0.94,
+      roughnessMap: arm,
     }),
-    grass: standard({ map: grass, color: 0xd6ebbb }),
+    grass: standard({
+      map: grass,
+      vertexColors: true,
+      normalMap: grassNormal,
+      normalScale: new T.Vector2(0.5, 0.5),
+    }),
+    soil: standard({ map: grass, normalMap: grassNormal }),
+    concrete: standard({
+      side: T.DoubleSide,
+      vertexColors: true,
+      map: concrete,
+      normalMap: concreteNormal,
+      normalScale: new T.Vector2(0.45, 0.45),
+    }),
+    glass: standard({ side: T.DoubleSide, vertexColors: true, metalness: 0.52, roughness: 0.13 }),
+    trim: standard({ side: T.DoubleSide, vertexColors: true }),
+    brick: standard({ side: T.DoubleSide, vertexColors: true, map: brick, normalMap: brickNormal }),
+    timber: standard({ side: T.DoubleSide, vertexColors: true, map: wood }),
     leaf: standard({
       map: canopy,
       emissiveMap: canopy,
@@ -89,7 +129,13 @@ export async function materials(url: (file: string) => string, trees: T.Group[])
     plants: standard({ vertexColors: true, side: T.DoubleSide }),
     white: standard({ color: 0xe0e1d6 }),
     yellow: standard({ color: 0xeeb635 }),
-    water: standard({ color: 0x29627b, metalness: 0.25, roughness: 0.19 }),
+    water: standard({
+      color: 0x17455b,
+      normalMap: ripples(),
+      normalScale: new T.Vector2(0.24, 0.19),
+      metalness: 0.36,
+      roughness: 0.16,
+    }),
     house: standard({ vertexColors: true, side: T.DoubleSide, map: siding() }),
     mountain: new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide }),
   }
@@ -117,8 +163,16 @@ class Surface {
     return mesh
   }
 }
-function road(c: Course, start: number, end: number, m: Palette) {
+function road(
+  c: Course,
+  start: number,
+  end: number,
+  m: Palette,
+  urban: ReturnType<typeof sidewalks>,
+) {
   const group = new T.Group()
+  const shoreline = !c.environment && (c.theme === 'alpine' || c.theme === 'coast')
+  if (shoreline) group.add(shore(c, start, end, m.grass, m.water, m.mountain))
   const tar = new Surface(),
     white = new Surface(),
     yellow = new Surface(),
@@ -140,12 +194,13 @@ function road(c: Course, start: number, end: number, m: Palette) {
       if (s > start) white.index.push(i - 4, i - 3, i, i, i - 3, i + 1)
     }
     ribbon(yellow, -0.065, 0.065, 0.013, s % 10 < 4)
-    if (!c.environment) ribbon(verge, -125, 125, -0.16)
+    if (!c.environment && !shoreline) ribbon(verge, -125, 125, -0.16)
   }
   tar.add(group, m.road)
   white.add(group, m.white)
   yellow.add(group, m.yellow)
-  verge.add(group, m.grass)
+  verge.add(group, m.soil)
+  if (c.environment) pavement(group, c, start, end, urban, m)
   return group
 }
 function release(group: T.Group) {
@@ -157,7 +212,7 @@ function release(group: T.Group) {
     } else if (node instanceof T.Mesh) node.geometry.dispose()
   })
 }
-function ground(t: Terrain, m: Palette, nearest: RoadIndex, level: number) {
+function ground(c: Course, t: Terrain, m: Palette, nearest: RoadIndex, level: number) {
   const group = new T.Group(),
     floor = new Surface(),
     shrubs = new Surface(),
@@ -165,7 +220,11 @@ function ground(t: Terrain, m: Palette, nearest: RoadIndex, level: number) {
   for (let i = 0; i < t.heights.length; i++) {
     const x = t.x + (i % t.cols) * t.step,
       z = t.z + Math.floor(i / t.cols) * t.step
-    floor.point(new T.Vector3(x, t.heights[i], z), x / 5, z / 5)
+    floor.point(
+      new T.Vector3(x, t.heights[i], z),
+      (x + 0.33 * Math.sin(z * 0.21)) / 3.2,
+      (z + 0.55 * Math.cos(x * 0.14)) / 3.2,
+    )
     if (t.cover?.[i] === 8 && i % t.cols < t.cols - 1 && i + t.cols < t.heights.length) {
       const k = ponds.xyz.length / 3
       for (const j of [i, i + t.cols, i + t.cols + 1, i + 1]) {
@@ -184,12 +243,28 @@ function ground(t: Terrain, m: Palette, nearest: RoadIndex, level: number) {
     if (i % t.cols && i >= t.cols)
       floor.index.push(i - t.cols - 1, i - 1, i, i, i - t.cols, i - t.cols - 1)
   }
-  floor.add(group, m.grass)
+  floor.add(group, m.grass)!.geometry.setAttribute('color', groundColors(t))
+  const district = facades(c, nearest, t)
   ponds.add(group, m.water)
   if (t.buildings.length) {
-    const houses = buildings(t.buildings, nearest, (x, z) => elevation(t, x, z), {
-      tree: (p, h, w, a) => card(shrubs, p, h, w, a, 6),
-    })
+    // Allocate the shared builder's per-tile detail budget to the closest homes first.
+    const priority = t.buildings
+      .map((b) => {
+        let edge = Infinity
+        for (const [x, z] of b.ring) edge = Math.min(edge, nearest(x, z).edge)
+        return { b, edge }
+      })
+      .sort((a, b) => a.edge - b.edge)
+    const houses = buildings(
+      priority.map((item) => item.b),
+      nearest,
+      (x, z) => elevation(t, x, z),
+      {
+        tree: (p, h, w, a) => card(shrubs, p, h, w, a, 6),
+      },
+      district.wall,
+    )
+    district.build(group, m)
     houses.material.dispose()
     const uv = houses.geometry.getAttribute('uv')
     for (let i = 0; i < uv.count; i++) if (uv.getX(i) < 32) uv.setXY(i, 0, 0)
@@ -200,17 +275,28 @@ function ground(t: Terrain, m: Palette, nearest: RoadIndex, level: number) {
   }
   const trees: Tree[] = []
   for (const [x, z, h, kind] of t.trees) {
-    const edge = nearest(x, z).edge
+    const { edge, s } = nearest(x, z)
     const y = elevation(t, x, z)
     if (edge < 1.3 || y < level - 0.1) continue
-    const angle = Math.abs(Math.sin(x * 7 + z * 11)) * Math.PI
+    const angle = variation(x, z) * Math.PI
     const pine = kind === 'conifer' || (!kind && angle < 1)
-    const w = Math.min(h * (pine ? 0.48 : 0.86), Math.max(edge * 1.85, 5))
-    trees.push({ p: new T.Vector3(x, y - 0.19, z), h, w, angle, pine })
+    const w = Math.min(
+      h * (pine ? 0.53 : 0.89) * (0.83 + 0.42 * variation(z, x)),
+      Math.max(edge * 1.85, 5),
+    )
+    trees.push({ p: new T.Vector3(x, y - 0.19, z), h, w, angle, pine, edge, s })
   }
-  return { group, trees, t }
+  return { group, trees, t, fronts: district.fronts }
 }
-type Tree = { p: T.Vector3; h: number; w: number; angle: number; pine: boolean }
+type Tree = {
+  p: T.Vector3
+  h: number
+  w: number
+  angle: number
+  pine: boolean
+  edge: number
+  s: number
+}
 function card(s: Surface, p: T.Vector3, h: number, w: number, a: number, slot: number) {
   const u = (slot % 4) * 0.25 + 0.003,
     v = (slot >> 2) * 0.5 + 0.006
@@ -290,23 +376,59 @@ function vegetation(c: Course, m: Palette) {
     center: number,
     x: number,
     z: number,
+    urban: ReturnType<typeof sidewalks>,
   ) {
     for (const mesh of batches) mesh.count = 0
+    const shoreline = !c.environment && (c.theme === 'alpine' || c.theme === 'coast')
+    const loaded = Array.from(tiles)
+    const closest = loaded
+      .flatMap((t) => t.trees)
+      .filter((t) => t.h > 6 && variation(t.p.z, t.p.x) > 0.28)
+      .map((t) => ({ t, d: (t.p.x - x) ** 2 + (t.p.z - z) ** 2 }))
+      .filter((t) => t.d < 36 ** 2)
+      .sort((a, b) => a.d - b.d)
+    const detailed = new Set(closest.slice(0, 24).map(({ t }) => t.p))
     const plots: Terrain[] = []
-    for (const tile of tiles) {
+    for (const tile of loaded) {
       plots.push(tile.t)
-      for (const { p, h, w, angle, pine } of tile.trees) {
+      for (const { p, h, w, angle, pine, edge, s } of tile.trees) {
         const d = (p.x - x) ** 2 + (p.z - z) ** 2
         if (d > 235 ** 2) continue
+        if (edge < 1.95) {
+          const pt = sample(c, s),
+            a = direction(c, s)
+          if (urban(s, (p.x - pt.x) * Math.cos(a) + (p.z - pt.z) * Math.sin(a))) continue
+        }
         place
           .makeRotationY(angle)
           .scale(scale.set(w, h, w))
           .setPosition(p)
-        const parts = trees[pine ? 1 : 0]
+        const detail = trees.length >= 4 && detailed.has(p)
+        const parts = trees[(pine ? 1 : 0) + (detail ? 2 : 0)]
         if (d < 52 ** 2 && h > 3 && parts[0].mesh.count < parts[0].mesh.instanceMatrix.count) {
           for (const { mesh, transform } of parts)
             mesh.setMatrixAt(mesh.count++, model.multiplyMatrices(place, transform))
         } else sprite(h < 3 ? 6 : pine ? (angle < 1 ? 4 : 3) : angle < 1.8 ? 0 : 1)
+        if (d < 74 ** 2 && edge > 4 && h > 4 && variation(p.x + 17, p.z) < 0.62) {
+          for (let k = 0; k < 5; k++) {
+            const a = angle * 5 + k * 0.91
+            const r = Math.min(edge - 2.3, 1 + w * 0.36) * (0.54 + 0.45 * variation(p.x + k, p.z))
+            const u = p.x + Math.cos(a) * r,
+              v = p.z + Math.sin(a) * r
+            const base = elevation(tile.t, u, v)
+            if (base < (c.environment?.waterLevelM ?? -Infinity)) continue
+            const size = 0.26 + 0.85 * variation(p.x, p.z + k)
+            place
+              .makeRotationY(a)
+              .scale(scale.set(size * 1.65, size, size * 1.65))
+              .setPosition(u, base - 0.08, v)
+            const bush = plants.get(plantModels[7])!
+            if (d < 25 ** 2 && bush.count < bush.instanceMatrix.count) {
+              bush.setColorAt(bush.count, color.setRGB(0.82, 1, 0.7))
+              bush.setMatrixAt(bush.count++, place)
+            } else sprite(6)
+          }
+        }
       }
     }
     for (const side of [-1, 1]) {
@@ -316,8 +438,18 @@ function vegetation(c: Course, m: Palette) {
           b = section(c, s + 1)
         const point = (distance: number, d: number) =>
           a.pos(side * (a.w + d)).lerp(b.pos(side * (b.w + d)), distance - s)
-        scatterVerge(s, s + 1, side, 3.6, (station, d, slot, h, w, angle, light) => {
-          const p = point(station, d)
+        const paved = urban(s, side)
+        function plant(
+          station: number,
+          d: number,
+          slot: number,
+          h: number,
+          w: number,
+          angle: number,
+          light: number,
+        ) {
+          if (paved && d < 1.75 + w * 0.45) return
+          const p = shoreline ? shorePoint(c, station, side * d) : point(station, d)
           const tile = plots.find(
             (t) =>
               p.x >= t.x &&
@@ -325,7 +457,7 @@ function vegetation(c: Course, m: Palette) {
               p.x <= t.x + (t.cols - 1) * t.step &&
               p.z <= t.z + (t.rows - 1) * t.step,
           )
-          p.y = tile ? elevation(tile, p.x, p.z) : p.y - 0.16
+          p.y = tile ? elevation(tile, p.x, p.z) : p.y - (shoreline ? 0.025 : 0.16)
           if (p.y < (c.environment?.waterLevelM ?? -Infinity)) return
           const mesh = plants.get(plantModels[slot])!
           if (mesh.count === mesh.instanceMatrix.count) return
@@ -335,13 +467,56 @@ function vegetation(c: Course, m: Palette) {
             .setPosition(p)
           mesh.setColorAt(mesh.count, color.setRGB(light * 0.92, light * 0.91, light * 0.83))
           mesh.setMatrixAt(mesh.count++, place)
-        })
-        if (!c.environment && s % 8 === 0) {
+        }
+        scatterVerge(s, s + 1, side, 5, plant)
+        if (s < center + 51) {
+          const density = habitat(s, side, 4, 72)
+          for (let j = 0; j < 12 + 13 * density; j++) {
+            const u = variation(s + side * 0.27, j),
+              v = variation(j, s + side * 0.33)
+            const d = (paved ? 1.88 : 0.17) + v * 1.9,
+              h = 0.11 + u * 0.17 * density
+            plant(s + u, d, 0, h, h * 1.85, v * Math.PI, 0.83 + 0.49 * u)
+          }
+        }
+        if (!c.environment && !shoreline && s % 8 === 0) {
           place
             .makeRotationY(s)
             .scale(scale.set(5, 9 + 3 * Math.sin(s), 5))
             .setPosition(point(s, 8 + Math.abs(Math.cos(s)) * 8))
           sprite(3)
+        }
+      }
+    }
+    if (shoreline) {
+      let near = 0
+      for (let s = center - 34; s <= center + 228; s += 3) {
+        for (let row = 0; row < 12; row++) {
+          const u = variation(s, row + 0.19),
+            v = variation(row + 0.7, s)
+          const d = 2.9 + row * 4.7 + 3.25 * v
+          const stand =
+            0.49 + 0.23 * Math.cos(s * 0.08 + d * 0.23) + 0.13 * Math.sin(s * 0.207 - d * 0.13)
+          if (u > stand || (d < 8 && Math.cos(s * 0.045) > 0.12)) continue
+          const p = shorePoint(c, s + u * 4.7, d)
+          const pine = variation(s + 5, row) > (c.theme === 'coast' ? 0.69 : 0.34)
+          const h = 4 + v * 8 + Math.min(5, d * 0.12),
+            w = h * (pine ? 0.49 : 0.73)
+          p.y -= 0.27
+          place
+            .makeRotationY(u * 12)
+            .scale(scale.set(w, h, w))
+            .setPosition(p)
+          const dist = (p.x - x) ** 2 + (p.z - z) ** 2
+          if (dist > 58 ** 2 || trees.length < 2) {
+            sprite(pine ? 3 : 1)
+            continue
+          }
+          const detailed = trees.length >= 4 && dist < 32 ** 2 && near++ < 20
+          for (const { mesh, transform } of trees[(pine ? 1 : 0) + (detailed ? 2 : 0)]) {
+            if (mesh.count < mesh.instanceMatrix.count)
+              mesh.setMatrixAt(mesh.count++, model.multiplyMatrices(place, transform))
+          }
         }
       }
     }
@@ -374,14 +549,14 @@ function horizon(b: Relief, dem: Uint8Array, m: Palette) {
   // of the near-field acceleration structure and update its buffers in place.
   mesh.userData.threeRTTraced = false
   mesh.frustumCulled = false
-  const haze = new T.Color(0xb5cada)
+  const haze = new T.Color(0xa1bbd6)
   const directions = Array.from({ length: n + 1 }, (_, i) => {
     const angle = (i / n) * 2 * Math.PI
     return { dx: Math.sin(angle), dz: Math.cos(angle) }
   })
   const rings = Array.from({ length: n + 1 }, (_, j) => {
     const distance = 105 * Math.pow((b.rangeM ?? 46000) / 105, j / n)
-    const fade = clamp(0.06 + Math.log(distance / 150) * 0.14, 0, 0.92)
+    const fade = clamp(0.04 + Math.log(distance / 150) * 0.094, 0, 0.78)
     const [snow, rocks, forest] = [0xe7eff5, 0x626963, 0x284e40].map((hex) =>
       new T.Color(hex).lerp(haze, fade),
     )
@@ -410,9 +585,22 @@ function horizon(b: Relief, dem: Uint8Array, m: Palette) {
         const value = valid ? dem[2 * (Math.floor(v) * width + Math.floor(u)) + (local ? 1 : 0)] : 0
         const h = source.baseM + value * source.scaleM
         const y = center.y + (h - center.y) * scale - sink
-        const tint = h > (b.snowLineM ?? 1e5) ? snow : h > 1260 ? rocks : forest
+        const offset = 2 * (Math.floor(v) * width + Math.floor(u)) + (local ? 1 : 0)
+        const inner = u >= 1 && u < width - 1 && v >= 1 && v < height - 1
+        const gradient = source.scaleM / (2 * source.step)
+        const gx = inner ? (dem[offset + 2] - dem[offset - 2]) * gradient : 0
+        const gz = inner ? (dem[offset + 2 * width] - dem[offset - 2 * width]) * gradient : 0
+        const slope = Math.sqrt(gx * gx + gz * gz)
+        const light = clamp((0.74 + 0.17 * gx + 0.64 * gz) / Math.sqrt(1 + slope * slope), 0.16, 1)
+        const tint =
+          h > (b.snowLineM ?? 1e5) + slope * 155 ? snow : h > 1260 || slope > 0.56 ? rocks : forest
         position.setXYZ(k, center.x + dx * distance * scale, y, center.z + dz * distance * scale)
-        colors.setXYZ(k++, tint.r, tint.g, tint.b)
+        colors.setXYZ(
+          k++,
+          tint.r * (0.29 + 0.87 * light),
+          tint.g * (0.39 + 0.73 * light),
+          tint.b * (0.59 + 0.48 * light),
+        )
       }
     }
     position.needsUpdate = colors.needsUpdate = true
@@ -440,6 +628,7 @@ export function scenery(
   group.add(grove.group)
   let origin = -1000,
     roadAt = -1000
+  let urban = sidewalks(c, [])
   let water: T.Mesh | undefined
   if (env && !env.mappedWater) {
     water = new T.Mesh(new T.PlaneGeometry(12000, 12000), m.water)
@@ -465,7 +654,7 @@ export function scenery(
       // Spread decoding, mesh construction and the road update across draws.
       if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       if (serial !== rev) return
-      const obj = ground(tile, m, nearest, env!.waterLevelM)
+      const obj = ground(c, tile, m, nearest, env!.waterLevelM)
       tiles.set(t.path, obj)
       group.add(obj.group)
       if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -479,15 +668,24 @@ export function scenery(
     if (!track || Math.abs(center - roadAt) > 96) {
       if (track) release(track)
       roadAt = center
-      track = road(c, center - 160, Math.min(center + 530, Math.ceil(c.length) + 35), m)
+      urban = sidewalks(
+        c,
+        Array.from(tiles.values()).flatMap((tile) => tile.fronts),
+      )
+      track = road(c, center - 160, Math.min(center + 530, Math.ceil(c.length) + 35), m, urban)
       group.add(track)
     }
-    grove.update(tiles.values(), center, p.x, p.z)
+    grove.update(tiles.values(), center, p.x, p.z, urban)
     if (back && Math.abs(center - origin) > 128) {
       origin = center
       back.move(new T.Vector3(p.x, p.y, p.z))
     }
-    if (water && env) water.position.set(p.x, env.waterLevelM, p.z)
+    if (water && env)
+      water.position.set(
+        Math.round(p.x / 1000) * 1000,
+        env.waterLevelM,
+        Math.round(p.z / 1000) * 1000,
+      )
   }
   return {
     group,

@@ -1,10 +1,8 @@
+import { createLocalServer } from './local.mjs'
 import { spawn } from 'node:child_process'
-import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
 import { raceVersion } from '../src/race-config.ts'
-import { localApi } from './api.mjs'
-import { attachRaces } from './races.mjs'
-import { listen, startRaceServer, staticHandler } from './race-server.mjs'
+import { listen, startRaceServer } from './race-server.mjs'
 
 const help = `Usage: virtualbike [server] [options]
 
@@ -52,13 +50,6 @@ export function run(args) {
   if (!/^\d+$/.test(value) || port < 1 || port > 65535) throw Error('Use a port from 1 to 65535.')
   if (shared) return startRaceServer(port)
 
-  const serve = staticHandler()
-  const api = localApi(port)
-  const server = createServer((req, res) => {
-    if (!['localhost:' + port, '127.0.0.1:' + port].includes(req.headers.host))
-      return res.writeHead(403).end()
-    api(req, res, () => serve(req, res))
-  })
-  attachRaces(server, { local: true })
+  const server = createLocalServer(port)
   listen(server, '127.0.0.1', port, values['no-open'] ? undefined : openBrowser)
 }

@@ -1,5 +1,7 @@
 # VirtualBike for Linux · ThreeRT preview
 
+For trainer support, workouts, races and history, use [VirtualBike Desktop](../desktop/README.md). This guide covers the standalone renderer.
+
 [简体中文](README.zh-CN.md)
 
 ## Ride
@@ -16,10 +18,13 @@ The x86-64 build needs a compatible Linux runtime, Vulkan graphics driver, deskt
 | Page Down / Page Up | Seek 1 km back or forward |
 | End / R | Jump to the last kilometre / restart |
 | 1–3 / N | Select by order in routes.json / next route |
+| L | Cycle daylight, low sun and overcast skies |
 | F6 / F7 | Toggle ray tracing / change ray resolution |
 | Esc | Quit |
 
 The ride starts automatically at 180 W and 75 kg. Seeking resets ride statistics. The HUD reports the main view's actual rendering mode. Terrain and trees stream around the bike. The browser and native clients share the route parser, terrain grading, ride physics, road sections, rider animation, building geometry and roadside planting. The native client uses [ThreeRT Hybrid](https://github.com/meshy-dev/ThreeRT/blob/5a0fa8e94d2bc350d9e447fed499ad8b5a880c72/webgpu/HYBRID.md) with its own materials, camera and GPU overlay. WebGL shader customizations, photo facades, tunnel meshes, RideSplat, trainer control, online racing and ride saving are outside this preview.
+
+The default internal render scale is 1. For slower GPUs try `./VirtualBike --render-scale 0.67`. Detailed trees share a limit of 24 within 36 m of the centre of each streamed segment. Windows, garden fences, sidewalks and paths are inferred from the surrounding footprints. They are visual approximations. The lighting presets use three HDR photographs and simulate lighting independently of location or time of day.
 
 ## Build from the source checkout
 

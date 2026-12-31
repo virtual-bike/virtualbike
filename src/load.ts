@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate'
+import { washingtonRelief } from './washington.ts'
 import { manifest, pathOK, type Source } from './world.ts'
 const MB = 1024 * 1024
 async function bytes(response: Response, limit = 24 * MB) {
@@ -28,7 +29,16 @@ const json = (data: Uint8Array) => JSON.parse(new TextDecoder().decode(data))
 export async function openWorld(read: Source) {
   const w = json(await read('world.json'))
   if (!pathOK(w.roads)) throw Error('Invalid roads path.')
-  return manifest(w, json(await read(w.roads)), read)
+  const roads = json(await read(w.roads))
+  const relief = washingtonRelief(w)
+  if (relief) {
+    w.environment.background = relief
+    w.environment.attribution += ' · Mapzen Terrain Tiles'
+    return manifest(w, roads, (path) =>
+      path === relief.path ? bytesFetch('/terrain/washington.png') : read(path),
+    )
+  }
+  return manifest(w, roads, read)
 }
 export const ridge = () => openWorld((p) => bytesFetch('/examples/worlds/ridge/' + p))
 async function bytesFetch(url: string) {
@@ -65,7 +75,7 @@ export async function localWorld(files: File[]) {
           throw Error('World exceeds archive limits.')
         if (f.name.endsWith('/')) return false
         if (!pathOK(f.name)) throw Error('Unsafe archive path.')
-        return /\.(json|glb|png)$/.test(f.name)
+        return /\.(json|glb|png|rsp)$/.test(f.name)
       },
     })
     return openWorld(async (p) => {

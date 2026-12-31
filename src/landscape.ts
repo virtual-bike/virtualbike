@@ -1,10 +1,12 @@
 import { section } from './road-section.ts'
 export { section } from './road-section.ts'
+import { photoreal, skyLight } from './photoreal.ts'
 import * as T from 'three'
 import { scannedPavement, scannedMaterial, weathering, roughness } from './pavement.ts'
 import { skyFunctions } from './background.ts'
 import { buildings } from './buildings.ts'
 import { landform } from './landform.ts'
+import { crownMaterial, naturalFlora } from './foliage.ts'
 import { RoadsideTrees } from './trees.ts'
 import { habitat, scatterVerge, GroundCover } from './planting.ts'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -54,6 +56,7 @@ const asphalt = texture('asphalt_01.jpg'),
   stone = texture('mossy_rock.jpg'),
   canopy = texture('canopy.webp'),
   wood = texture('fine_grained_wood.jpg')
+export { earth, stone }
 canopy.anisotropy = 1
 canopy.wrapS = canopy.wrapT = T.ClampToEdgeWrapping
 const panorama = texture('aurora.png')
@@ -71,12 +74,30 @@ vec3 horizonColor(vec3 d) {
  if(landMode!=0){
    vec3 sky=daylight(d);
    if(landMode==1){
-     vec2 p=cameraPosition.xz+d.xz*cameraPosition.y/max(.0001,-d.y);
-     float wave=noise2d(p*vec2(.68,2.7))-.5;
-     wave+=.48*noise2d(p*vec2(.27,1.4));
-     vec3 water=mix(vec3(.012,.32,.37),vec3(.022,.16,.31),smoothstep(0.,130.,length(p-cameraPosition.xz)));
-     water+=wave*.094*smoothstep(.01,.12,-d.y);
-     return mix(water,sky,smoothstep(-.024,.002,d.y));
+     // Hazy headlands with narrow inlets, reflected in the water below.
+     float ridge=.064*noise2d(d.xz*5.4)+.023*noise2d(d.xz*17.)+.008*noise2d(d.xz*63.);
+     ridge+=.0035*(noise2d(d.xz*265.)-.5);
+     float land=ridge-.012;
+     float point=ridge*.72-.026+.015*sin(32.*u);
+     vec3 distant=mix(vec3(.19,.28,.31),sky,.49);
+     float reflectedHeight=abs(d.y);
+     if(d.y<0.) {
+       vec2 reflection=vec2(u*140.,d.y*1440.);
+       reflectedHeight+=min(.038,-d.y*.86)*(noise2d(reflection)+.58*noise2d(reflection*3.7)-.79);
+     }
+     vec3 shore=mix(distant,sky,smoothstep(land-.001,land+.001,reflectedHeight));
+     shore=mix(shore,vec3(.088,.163,.186)+.045*noise2d(vec2(u*482.,reflectedHeight*175.))+.5*reflectedHeight,1.-smoothstep(point-.001,point+.001,reflectedHeight));
+     if (d.y>=0.) return shore;
+     vec2 p=cameraPosition.xz+d.xz*max(1.,cameraPosition.y)/max(.0001,-d.y);
+     vec2 along=vec2(dot(p,vec2(.83,.56)),dot(p,vec2(-.56,.83)));
+     float chop=noise2d(along*vec2(.52,2.8))-.5;
+     float swell=noise2d(along*vec2(.088,.64))-.5;
+     float ripples=(chop+.53*swell)*smoothstep(.008,.13,-d.y);
+     vec3 water=mix(vec3(.018,.208,.232),vec3(.028,.115,.158),smoothstep(0.,110.,length(p-cameraPosition.xz)));
+     water+=vec3(.07,.135,.16)*ripples;
+     float glaze=pow(1.+d.y,8.);
+     water+=.041*(noise2d(vec2(u*280.,d.y*1850.))-.5)*smoothstep(.0,.045,-d.y);
+     return mix(water,shore,.07+.44*glaze)+.58*smoothstep(.45,.65,ripples);
    }
    float hills=.025+.02*sin(18.85*u)+.014*sin(31.416*u)+.005*sin(107.*u);
    return mix(vec3(.16,.27,.25),sky,smoothstep(hills-.005,hills+.003,d.y));
@@ -89,13 +110,14 @@ vec3 horizonColor(vec3 d) {
    uv.y+=swell*.0019*(1.-smoothstep(.12,.30,t));
  }
  vec3 c=textureLod(panorama,uv,0.).rgb;
+ ${photoreal ? 'if(skyReady) return mix(c,skyRadiance(d),smoothstep(.25,.43,d.y));' : ''}
  return mix(c,vec3(.037,.22,.465),smoothstep(.87,1.03,t));
 }`
 export function horizon() {
   const sky = new T.Mesh(
     new T.SphereGeometry(2200, 64, 32),
     new T.ShaderMaterial({
-      uniforms: { panorama: { value: panorama }, landMode: { value: 0 } },
+      uniforms: { ...skyLight, panorama: { value: panorama }, landMode: { value: 0 } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 ray; void main(){
@@ -129,7 +151,7 @@ export function atmosphere(
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer)
     shader.uniforms.panorama = { value: image }
-    Object.assign(shader.uniforms, backdrop)
+    Object.assign(shader.uniforms, skyLight, backdrop)
     shader.vertexShader =
       'varying vec3 ray;\n' +
       shader.vertexShader.replace(
@@ -145,7 +167,7 @@ export function atmosphere(
         `
  float rangeM=length(ray);
  float nearHaze=smoothstep(6.,145.,rangeM);
- outgoingLight=mix(outgoingLight,vec3(.355,.462,.55),.37*nearHaze);
+ outgoingLight=mix(outgoingLight,vec3(.355,.462,.55),${photoreal ? '.20' : '.37'}*nearHaze);
  if(rangeM>100.) {
    ${backdrop?.backgroundMode ? 'if(backgroundMode==2) { fadeToRelief(rangeM); } else' : ''}
    outgoingLight=mix(outgoingLight,horizonColor(ray/rangeM),smoothstep(100.,265.,rangeM));
@@ -348,6 +370,11 @@ class PlantCards {
     geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uvs, 2))
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     geometry.setIndex(this.indices)
+    if (naturalFlora) {
+      const trees = new T.Mesh(geometry, crownMaterial(geometry, map, false))
+      trees.castShadow = trees.receiveShadow = true
+      return trees
+    }
     const mesh = new T.Mesh(
       geometry,
       new T.MeshBasicMaterial({
@@ -411,9 +438,29 @@ export function createGrove() {
       reach: number,
       point: (d: number, t: number) => T.Vector3,
     ) {
+      if (photoreal) {
+        // A low strip of fine grass fills the gaps beneath the taller plants.
+        // The seed follows absolute metres even across a chunk boundary.
+        for (let cell = Math.floor(start); cell < end; cell++) {
+          const randomBlade = random(Math.imul(cell, 83791) + side * 701)
+          const lush = habitat(cell, side, 3.7, 49)
+          for (let j = 0; j < 22 + 30 * lush; j++) {
+            const s = cell + randomBlade()
+            const d = .47 + randomBlade() * (Math.min(2.1, reach) - .52)
+            const h = (.07 + .18 * randomBlade()) * (.51 + lush) * Math.min(1, d)
+            const angle = randomBlade() * Math.PI
+            const light = .58 + randomBlade() * .56
+            if (s >= start && s < end && d < reach - .04)
+              plants.add(point(d, (s-start)/(end-start)), 0, h, h * 1.98, angle, light)
+          }
+        }
+      }
       scatterVerge(start, end, side, reach, (s, d, slot, h, w, angle, light) => {
         plants.add(point(d, (s - start) / (end - start)), slot, h, w, angle, light)
       })
+    },
+    understory(p: T.Vector3, h: number, angle: number, light: number) {
+      plants.add(p, h > 0.36 ? 4 : 0, h, h * 1.85, angle, light)
     },
     tuft(p: T.Vector3, h: number, w: number, angle: number, tint: T.Color) {
       const slot = pick(herbs, angle)
@@ -500,7 +547,14 @@ function meadow(b: Batch) {
  vec3 dirt=texture2D(rock,vMapUv*2.).rgb;
  vec3 grass=texture2D(map,vMapUv).rgb;
  float mixAmount=smoothstep(.06,.25,texture2D(map,vMapUv*.25).r);
- diffuseColor.rgb=mix(grass,dirt,.2+.42*mixAmount);
+ // Break up the four metre repeat with a rotated, larger grass layer.
+ vec3 turf=texture2D(map,mat2(.44,-.37,.37,.44)*vMapUv).rgb;
+ float patchiness=noise2d(vMapUv*.63);
+ float stones=smoothstep(.53,.93,patchiness+.24*mixAmount);
+ vec3 field=mix(grass,turf,.22+.44*patchiness);
+ vec3 dry=mix(vec3(.88,1.08,.85),vec3(1.32,1.09,.82),patchiness);
+ diffuseColor.rgb=mix(field*dry,dirt,.08+.55*stones)*mix(vec3(1.),diffuseColor.rgb,.48);
+
  `,
       )
   }
@@ -599,6 +653,7 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
     ground = new Batch(),
     sand = new Batch(),
     pavement = new Batch(),
+    slabs: number[] = [],
     surf = new Batch(),
     rocks = new Outcrops(),
     grove = createGrove(),
@@ -616,7 +671,9 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
     if (!shoreRoute && d < 0) return bank * (0.05 + 0.1 * Math.sin(s * 0.018))
     if (d < 0) return -Math.max(0, -d - 2) * 0.81
     const steepness = type === 'cliff' ? 0.65 : type === 'forest' ? 0.35 : 0.07
-    return bank * steepness * (1 + 0.5 * Math.sin(s * 0.063) + 0.36 * Math.sin(s * 0.017))
+    const ripple = Math.sin(d*.64+s*.22)*.13 + Math.cos(s*.047+d*.231)*.48 + Math.sin(s*.125-d*.37)*.22
+    return bank * steepness * (1 + 0.5 * Math.sin(s * 0.063) + 0.36 * Math.sin(s * 0.017)) +
+      ripple * Math.min(1,bank*.22)
   }
   const first = landform(c, start),
     next = landform(c, end)
@@ -669,9 +726,10 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
           cb = tint(right, s),
           cc = tint(right, cur.s),
           cd = tint(left, cur.s)
-        if (paved)
+        if (paved) {
+          slabs.push(a,s,b,s,b,cur.s,b,cur.s,a,cur.s,a,s)
           pavement.quad(A, B, C, D, color(a < 0.37 ? '#e9e3d9' : a < 2.7 ? '#b6b8b7' : '#97958c'))
-        else if (beach && (waterfront || a < 9))
+        } else if (beach && (waterfront || (seaside && a < 5)))
           sand.quad(A, B, C, D, color(a >= 16 ? '#ad895a' : '#efcf94'))
         else {
           ground.tri(A, B, C, ca, cb, cc)
@@ -698,6 +756,18 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
         continue
       }
       if (beach && waterfront) {
+        if (!seaside) {
+          // Rocky bank and low reeds preserve the view across the lake.
+          const bank = random(Math.imul(s,76157)+197)
+          if (reach > 2 && bank()<.63) {
+            for(let j=0;j<3;j++){
+              const d=.85+bank()*1.5
+              const q=base(last,d).lerp(base(cur,d),bank())
+              if(j===0 || bank()<.6) rocks.add(q,.12+bank()**2*.52,bank)
+              else grove.understory(q,.25+bank()*.44,bank()*Math.PI,.78)
+            }
+          }
+        }
         if (seaside) {
           const point = (p: typeof last, d: number) => p.pos(-p.w - d, -p.pos(0).y + 0.035)
           surf.quad(
@@ -742,6 +812,36 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
             true,
           )
       }
+      // Irregular belts of spruce and broadleaf trees frame open sections.
+      // Leave intermittent windows down the shore and across the meadows.
+      if (side > 0 && (beach || open) && !seaside) {
+        const seedling = random(Math.imul(s,53197)+250353+seed)
+        for (let j=0;j<3;j++) {
+          const d = j===0 ? 3.9+seedling()*7.4 : 11+seedling()*22
+          const along = s+seedling()*2
+          const clump = habitat(along+d*.43,side,18,27)
+          const chance = (j===0?.17:.65)*(.32+1.18*clump)
+          if (seedling()>chance || d+3.5>=reach) continue
+          const q=base(last,d).lerp(base(cur,d),(along-s)/2)
+          if(stems.some(t=>t.distanceToSquared(q)<9)) continue
+          stems.push(q)
+          if(stems.length>18) stems.shift()
+          const pine=seedling()>.28
+          const h=(pine?8:6)+seedling()*(pine?10:5)
+          const w=Math.min(d*1.15,h*(pine?.28+.19*seedling():.62+.23*seedling()))
+          q.y-=.21
+          grove.tree(q,h,w,seedling()*Math.PI,color(pine?'#d1ded4':'#e9dfb8').multiplyScalar(.87+.56*seedling()),pine?'pine':'leaf',d<14)
+          if(d>=10 && seedling()<.74){
+            const b=base(cur,d-1.75)
+            grove.tree(b,1.35+seedling()*1.1,2.5,seedling()*Math.PI,color('#b9caa3'),'shrub')
+          }
+          if (d<10) {
+            const b = base(last,d*.66)
+            grove.tree(b,1.6,2.3,seedling()*Math.PI,color('#d5e0b4'),'shrub',true)
+            rocks.add(base(cur,d*.72),.25+.56*seedling(),seedling)
+          }
+        }
+      }
       // Sample the whole hillside. Nearby seeds share a habitat, but have
       // different ages and crown widths. Shoreline gaps preserve lake views.
       const woods = random(Math.imul(Math.floor(s), 79639) + side * 257193 + seed)
@@ -782,12 +882,38 @@ export function scenery(c: Course, start: number, end: number, weather: T.Vector
         `
         float grain=texture2D(map,vMapUv*1.8).r;
         float dunes=texture2D(map,vMapUv*.18).r;
-        diffuseColor.rgb*=.61+.66*grain+.45*dunes;`,
+        vec3 pebble=texture2D(map, vMapUv*.94).rgb;
+        diffuseColor.rgb*=.33+.68*grain+.43*dunes;
+        diffuseColor.rgb=mix(diffuseColor.rgb,pebble,.24+.38*noise2d(vMapUv*.95));`,
       )
     }
     scene.add(dunes)
   }
-  if (pavement.pos.length) scene.add(pavement.build())
+  if (pavement.pos.length) {
+    const walk = pavement.build()
+    walk.geometry.setAttribute('uv',new T.Float32BufferAttribute(slabs,2))
+    walk.material.map=earth
+    walk.material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        vec2 metres=vMapUv;
+        vec2 panel=metres/vec2(1.16,1.68);
+        panel.x-=.37/1.16;
+        if(metres.x<.37) panel=metres/vec2(.37,.84);
+        vec2 edge=abs(fract(panel+.5)-.5);
+        vec2 aa=max(fwidth(panel),vec2(.001));
+        vec2 line=1.-smoothstep(.003-aa*.44,.009+aa*.44,edge);
+        float seam=max(line.x,line.y)*(1.-smoothstep(.028,.12,aa.y));
+        float grit=texture2D(map,metres*.45).r;
+        float stain=texture2D(map,metres*.097).g;
+        float slab=hash2(floor(panel));
+        float curb=1.-smoothstep(.33,.52,metres.x);
+        float wear=1.-smoothstep(0.,.12,abs(metres.x-.39));
+        diffuseColor.rgb*=(.44+.7*grit+.43*stain+.14*slab)*(1.-.55*seam-.29*wear);
+        diffuseColor.rgb*=mix(vec3(.92,.905,.88),vec3(.8,.79,.76),curb);
+      `)
+    }
+    scene.add(walk)
+  }
   if (surf.pos.length) scene.add(surf.build())
   const stones = rocks.mesh()
   stones.userData.range = 160

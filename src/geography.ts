@@ -11,7 +11,7 @@ export type Terrain = {
   cover?: Uint8Array
   water: Pair[][]
   streets: Pair[][]
-  buildings: { ring: Pair[]; height: number }[]
+  buildings: { ring: Pair[]; height: number; frontUV?: [number, number, number, number] }[]
   trees: [number, number, number, string?][]
 }
 export type Background =
@@ -34,7 +34,8 @@ export type Environment = {
   waterLevelM: number
   mappedWater?: boolean
   background?: Background
-  tiles: (Tile & { background?: Background })[]
+  sidewalkM?: number
+  tiles: (Tile & { background?: Background; facadeAtlas?: string })[]
   attribution: string
   bridges?: { startM: number; endM: number }[]
   roadNames?: { startM: number; name: string }[]
@@ -96,6 +97,10 @@ export function parseEnvironment(value: unknown): Environment | undefined {
     env?.kind === 'geographic' && finite(env.waterLevelM) && typeof env.attribution === 'string',
   )
   validateBackground(env.background)
+  valid(
+    env.sidewalkM === undefined ||
+      (finite(env.sidewalkM) && env.sidewalkM >= 0.6 && env.sidewalkM <= 6),
+  )
   valid(env.mappedWater === undefined || typeof env.mappedWater === 'boolean')
   valid(Array.isArray(env.tiles) && env.tiles.length > 0 && env.tiles.length <= 10000)
   if (env.bridges !== undefined)
@@ -136,6 +141,7 @@ export function parseEnvironment(value: unknown): Environment | undefined {
         t.radiusM < 5000,
     )
     validateBackground(t.background)
+    valid(t.facadeAtlas === undefined || (pathOK(t.facadeAtlas) && t.facadeAtlas.endsWith('.png')))
     names.add(t.path)
   }
   return env
@@ -186,7 +192,14 @@ export function parseTerrain(value: unknown): Terrain {
           b.height > 0 &&
           b.height < 1000 &&
           path(b.ring, 3) &&
-          b.ring.length <= 1024,
+          b.ring.length <= 1024 &&
+          (b.frontUV === undefined ||
+            (b.ring.length === 4 &&
+              Array.isArray(b.frontUV) &&
+              b.frontUV.length === 4 &&
+              b.frontUV.every((v) => finite(v) && v >= 0 && v <= 1) &&
+              b.frontUV[0] < b.frontUV[2] &&
+              b.frontUV[1] < b.frontUV[3])),
       ),
   )
   return t

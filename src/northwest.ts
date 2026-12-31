@@ -1,5 +1,7 @@
+import { sunGLSL, photoreal } from './photoreal.ts'
 import { createBackdrop, backgroundShader, type Backdrop } from './background.ts'
-import { buildings } from './buildings.ts'
+import { buildings, type Facade } from './buildings.ts'
+import { frontages } from './frontages.ts'
 import { scannedPavement } from './pavement.ts'
 import { Surface } from './surface.ts'
 import * as T from 'three'
@@ -12,7 +14,8 @@ import {
   type Terrain,
   type RoadIndex,
 } from './geography.ts'
-import { roadSurface, createGrove, section, atmosphere } from './landscape.ts'
+import { forestFloor, naturalFlora } from './foliage.ts'
+import { roadSurface, createGrove, section, atmosphere, earth, stone as rock } from './landscape.ts'
 
 const textures = new Map<string, T.Texture>()
 function texture(name: string) {
@@ -38,7 +41,8 @@ const skyShader = `uniform sampler2D panorama;
   c=mix(c,vec3(.033,.142,.32),smoothstep(.86,1.05,t));
   float glow=distance(d,normalize(vec3(.93,.37,.25)));
   c+=vec3(1.,.68,.32)*(.22*exp(-glow*5.)+1.8*exp(-glow*44.)+1.-smoothstep(.017,.023,glow));
-return c;
+  ${photoreal ? 'if(skyReady) return mix(c,skyRadiance(d),smoothstep(.025,.093,d.y));' : ''}
+  return c;
  }`
 
 function blended(group: T.Group, backdrop: Backdrop) {
@@ -90,14 +94,18 @@ export function waterfront() {
   float wave=ripple(surface.xz)*.014*mix(1.,.08,smoothstep(12.,95.,dist));
   vec3 n=normalize(vec3(wave,1.,ripple(surface.zx*.84)*.013*mix(1.,.09,smoothstep(12.,95.,dist))));
   vec3 r=reflect(d,n);
-  vec3 sun=normalize(vec3(.93,.37,.25));
+  vec3 sun=normalize(vec3(${photoreal ? sunGLSL : '.93,.37,.25'}));
   float gleam=pow(max(0.,dot(sun,r)),280.);
   vec2 uv=vec2(atan(r.x,-r.z)/3.14159+.5,.156+max(.0,r.y)*.75);
   vec3 refl=backgroundMode==0 ? textureLod(panorama,uv,1.).rgb : customSky(r);
+  ${photoreal ? 'if(skyReady && backgroundMode==0) refl=mix(refl,skyRadiance(r),smoothstep(.025,.093,r.y));' : ''}
   vec3 base=vec3(.012,.185,.227)+vec3(wave*.28);
   vec3 c=mix(base,refl*vec3(.58,.81,.97),.19+.45*pow(1.-max(0.,-d.y),4.));
+  ${photoreal ? 'c=mix(vec3(.014,.071,.082)+wave*.18,refl*.72,.09+.55*pow(1.-max(0.,-d.y),4.));' : ''}
   c+=vec3(2.,1.4,.75)*gleam;
   c=mix(c,vec3(.32,.51,.60),smoothstep(100.,820.,dist)*.68);
+  // Match the linear-RGB distant water in the relief and splat horizons before the plane ends.
+  if(backgroundMode==2) c=mix(c,vec3(.226,.393,.49),smoothstep(180.,540.,dist));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
  }`,
@@ -112,6 +120,7 @@ export function waterfront() {
     update(p: T.Vector3, y: number, seconds: number) {
       sky.position.copy(p)
       water.position.set(p.x, y, p.z)
+      background.relief.material.uniforms.waterLevel.value = Math.max(0, y)
       uniforms.time.value = seconds
     },
   }
@@ -228,7 +237,7 @@ function terrain(t: Terrain, waterLevel: number) {
     `,
       )
   }
-  return mesh
+  return forestFloor(mesh, earth, rock, occlusion)
 }
 
 function streets(t: Terrain, nearest: RoadIndex) {
@@ -266,6 +275,8 @@ export function buildTerrain(
   env: Environment,
   backdrop: Backdrop,
   water?: T.ShaderMaterial,
+  facade?: (wall: Facade) => void,
+  photo?: ImageBitmap,
 ) {
   const level = env.waterLevelM
   const t = gradeTerrain(raw, nearest, env)
@@ -274,15 +285,63 @@ export function buildTerrain(
     maples = new Surface()
   const rng = random(t.x * 313 + t.z * 127)
   group.add(terrain(t, level))
-  if (t.buildings.length)
-    group.add(buildings(t.buildings, nearest, (x, z) => elevation(t, x, z), grove))
+  if (photo) group.add(frontages(t.buildings, nearest, photo, grove))
+  const ordinary = photo ? t.buildings.filter((b) => !b.frontUV) : t.buildings
+  if (ordinary.length)
+    group.add(buildings(ordinary, nearest, (x, z) => elevation(t, x, z), grove, facade))
   if (t.streets.length) group.add(streets(t, nearest))
   const flora = random(t.x * 31 + t.z * 13 + 902)
+  const understory = random(t.x * 307 + t.z * 151 + 33)
+  let bladesLeft = 1600
   let remaining = 1400
   for (const [x, z, h, kind] of t.trees) {
     const y = elevation(t, x, z),
       edge = nearest(x, z).edge
     if (y < level - 0.1 || edge < 1.3 || (edge > 35 && rng() < 0.42)) continue
+    if (naturalFlora && edge < 16 && h > 4 && bladesLeft > 0) {
+      // Colonies of low blades and ferns around the outer edge of the crown.
+      // Draw from a separate stream so enabling them never moves a tree.
+      const bearing = understory() * 2 * Math.PI
+      const radius = clamp(h * 0.24, 1.6, 5)
+      for (let j = 0; j < 13 && bladesLeft > 0; j++) {
+        const angle = bearing + (understory() - 0.5) * 1.7
+        const r = radius * (0.46 + understory() * 0.93)
+        const u = x + Math.cos(angle) * r,
+          v = z + Math.sin(angle) * r
+        const col = (u - t.x) / t.step,
+          row = (v - t.z) / t.step
+        if (col < 0 || row < 0 || col >= t.cols - 1 || row >= t.rows - 1) continue
+        const i = Math.floor(row) * t.cols + Math.floor(col)
+        const cover = t.cover?.[i]
+        if (
+          (cover && (cover < 2 || cover > 4)) ||
+          nearest(u, v).edge < Math.max(2.15, env.sidewalkM ?? 0)
+        )
+          continue
+        // Match the bed's diagonal exactly. Bilinear elevation can leave short
+        // blades floating several centimetres above a steep triangle.
+        const f = col % 1,
+          g = row % 1,
+          heights = t.heights
+        const y =
+          heights[i] * (1 - Math.max(f, g)) +
+          heights[i + t.cols + 1] * Math.min(f, g) +
+          (f > g ? heights[i + 1] : heights[i + t.cols]) * Math.abs(f - g)
+        if (
+          y < level + 0.1 ||
+          (env.background?.kind === 'relief' && y >= (env.background.snowLineM ?? Infinity))
+        )
+          continue
+        const height = 0.12 + 0.29 * understory() ** 2
+        grove.understory(
+          new T.Vector3(u, y - 0.01, v),
+          height,
+          understory() * Math.PI,
+          0.57 + 0.62 * understory(),
+        )
+        bladesLeft--
+      }
+    }
     // Break up bare lawns with colonies rooted in the actual terrain.
     // Keep their seeds independent from the measured tree canopy.
     if (edge < 24 && h > 5 && remaining > 0 && flora() < 0.77) {
@@ -391,6 +450,7 @@ export function geoRoad(
   const group = new T.Group(),
     shoulder = new Surface(),
     deck = new Surface(),
+    sidewalk = new Surface(),
     litter = new Surface(),
     grove = createGrove()
   const stone = new T.Color('#fff1c7'),
@@ -433,6 +493,42 @@ export function geoRoad(
           )
         }
       }
+      const walk = c.environment?.sidewalkM
+      if (walk) {
+        const top = 0.115
+        const curb = new T.Color('#a29989'),
+          slab = new T.Color('#b3aa9c')
+        const strip = (d: number, h: number, f: number, k: number, tint: T.Color) =>
+          sidewalk.quad(
+            at(a, d, h),
+            at(b, d, h),
+            at(b, f, k),
+            at(a, f, k),
+            tint,
+            0.5,
+            0.5 * Math.abs(f - d),
+          )
+        strip(0, -0.015, 0.01, top, curb)
+        strip(0.01, top, 0.165, top, slab)
+        strip(0.165, top, 0.18, top - 0.008, curb)
+        strip(
+          0.18,
+          top - 0.008,
+          walk,
+          top,
+          slab.multiplyScalar(0.88 + Math.sin(a.s * 37.1) ** 2 * 0.12),
+        )
+        strip(walk, top, walk, -0.35, curb)
+        const joint = new T.Color('#706b62')
+        sidewalk.quad(
+          at(a, 0.18, top - 0.003),
+          at(a, walk, top + 0.005),
+          at(a, walk, top + 0.005).lerp(at(b, walk, top + 0.002), 0.012),
+          at(a, 0.18, top - 0.003).lerp(at(b, 0.18, top - 0.006), 0.012),
+          joint,
+        )
+        continue
+      }
       // Interpolate the same shoulder profile on both sides of chunk seams.
       const reach = ({ s, gravel }: Section) =>
         scannedPavement && !gravel
@@ -467,16 +563,22 @@ export function geoRoad(
     debris.userData.range = 42
     group.add(debris)
   }
+  if (sidewalk.pos.length) {
+    const walk = sidewalk.mesh(texture('asphalt_01.jpg'))
+    walk.material.color.setScalar(4.8)
+    group.add(walk)
+  }
   if (deck.pos.length) {
     const mesh = deck.mesh()
     mesh.castShadow = true
     group.add(mesh)
   }
-  group.add(
-    roadSurface(c, start, end, 1, weather),
-    shoulder.mesh(texture('grass_ground.jpg')),
-    grass.mesh(texture('northwest/leafy-grass.jpg')),
-    grove.build(),
-  )
+  group.add(roadSurface(c, start, end, 1, weather))
+  if (shoulder.pos.length)
+    group.add(
+      shoulder.mesh(texture('grass_ground.jpg')),
+      forestFloor(grass.mesh(texture('northwest/leafy-grass.jpg')), earth, rock),
+      grove.build(),
+    )
   return blended(group, backdrop)
 }

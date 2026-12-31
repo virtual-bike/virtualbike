@@ -1,3 +1,4 @@
+import type { Frame } from '../src/display.ts'
 import { Ride } from '../src/ride.ts'
 import { clamp, type Course } from '../src/world.ts'
 
@@ -33,6 +34,18 @@ export class Session {
       this.ride.distance = clamp(positions[code], 0, route.length)
       this.angle = 0
     }
+  }
+  frame?: Frame
+  // In display mode all distances (including scrubbing and race corrections)
+  // come from the controller. The native window only animates the crank.
+  follow(frame: Frame, seconds: number) {
+    this.frame = frame
+    this.ride.distance = clamp(frame.distance, 0, this.ride.route.length)
+    this.ride.speed = frame.speed
+    this.watts = frame.watts
+    this.paused = !frame.running
+    this.firstPerson = frame.camera === 1
+    if (frame.running) this.angle += (clamp(seconds, 0, 0.2) * frame.rpm * Math.PI) / 30
   }
   tick(seconds: number) {
     if (this.paused || this.finished) return

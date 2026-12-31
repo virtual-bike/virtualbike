@@ -53,7 +53,9 @@ export function hud() {
       [(distance / 1000).toFixed(2), 'KM'],
     ]
     const state = session.finished
-      ? 'FINISH   R  RESTART'
+      ? session.frame
+        ? 'FINISH'
+        : 'FINISH   R  RESTART'
       : session.paused
         ? 'PAUSED   SPACE  RESUME'
         : mode
@@ -76,7 +78,7 @@ export function hud() {
       text(value, 50 + 151 * i, 59, 36, i === 1 ? '#c2ff47' : '#ffffff')
       text(label, 51 + 151 * i, 78, 13, '#bbced3')
     }
-    if (session.paused) {
+    if (session.paused && !session.frame) {
       text('N  ROUTE     C  CAMERA', 683, 43, 14)
       text('F6  RT          R  RESTART', 683, 68, 14)
     } else {

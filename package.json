@@ -1,6 +1,6 @@
 {
   "name": "virtualbike",
-  "version": "0.4.1",
+  "version": "0.5.0-rc.1",
   "description": "Train on Ride with GPS and Strava routes or race friends in a 3D browser cycling game.",
   "license": "Apache-2.0",
   "repository": {
@@ -43,7 +43,16 @@
     "native:package": "node native/build.mjs --package",
     "native:run": ".local/VirtualBike/VirtualBike",
     "native:check": "tsc -p native && node native/check.mjs",
-    "native:bench": "node native/benchmark.mjs"
+    "native:bench": "node native/benchmark.mjs",
+    "desktop:setup": "npm ci --prefix desktop --ignore-scripts --no-audit --no-fund",
+    "desktop:package": "npm run build && node tools/build-cli.mjs && node desktop/build.mjs",
+    "desktop": "node desktop/run.mjs",
+    "desktop:run": "node desktop/run.mjs",
+    "desktop:check": "node desktop/check.mjs",
+    "ios:build": "npm run build && node tools/build-cli.mjs && node ios/build.mjs",
+    "ios:setup-metal": "node native/build.mjs --setup --ios",
+    "ios:metal": "npm run ios:build -- --metal",
+    "ios:check": "node ios/check.mjs"
   },
   "bundleDependencies": [
     "ws",

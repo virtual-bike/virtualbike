@@ -81,6 +81,15 @@ try {
     ])
     assert.ok(log.includes('VirtualBike ready ' + catalog[i].id))
   }
+  const loop = catalog.findIndex((item) => item.id === 'lake-washington-loop')
+  const lowSun = capture('low-sun', [
+    ...(loop >= 0 ? ['Digit' + (loop + 1)] : []),
+    'ArrowRight',
+    'KeyL',
+  ])
+  assert.ok(lowSun.includes('Lighting LOW SUN'))
+  const cloud = capture('overcast', ['KeyL', 'KeyL'])
+  assert.ok(cloud.includes('Lighting OVERCAST'))
   capture('raster', ['ArrowRight', 'KeyC'], 'raster')
 } finally {
   rmSync(temp, { recursive: true, force: true })

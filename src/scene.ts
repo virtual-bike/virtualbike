@@ -1,3 +1,7 @@
+import { desktopPresentation, type NativeFrame } from './presentation.ts'
+import { photoreal, daylightDirection, lightFromSky } from './photoreal.ts'
+import type { Facade } from './buildings.ts'
+import { readPng } from './background.ts'
 import { liveTerrain } from './atlas.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -22,6 +26,7 @@ function dispose(root: T.Object3D) {
   root.traverse((o) => {
     if (o instanceof T.Mesh) {
       o.geometry.dispose()
+      o.customDepthMaterial?.dispose()
       if (o instanceof T.InstancedMesh) o.dispose()
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         for (const item of Object.values(m))
@@ -62,6 +67,10 @@ export function createScene(
   canvas: HTMLCanvasElement,
   warn: (s: string) => void,
   initialWeather = readWeather(localStorage.getItem('weather')),
+  preview?: {
+    facade: (wall: Facade) => void
+    beforeDraw: (scene: T.Scene, camera: T.PerspectiveCamera) => void
+  },
 ) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -71,6 +80,7 @@ export function createScene(
   const weather = weatherState(initialWeather)
   const rain = precipitation()
   const pipeline = optics(renderer, weather.values)
+  let nativeFrame: NativeFrame | undefined
   const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
   const sunDir = new T.Vector3()
   renderer.shadowMap.enabled = true
@@ -86,6 +96,9 @@ export function createScene(
     models.push(model)
     return model
   }
+  if (photoreal) models.push(lightFromSky(scene, renderer).catch(() => {
+    warn('HDR sky unavailable. Using the standard sky.')
+  }))
   const updateTrees = nearTrees(scene, load)
   const sky = horizon(),
     bike = cyclist(load, warn)
@@ -94,9 +107,12 @@ export function createScene(
     dirty = true
   })
   for (const rider of bike.companions) scene.add(rider.root)
-  const sun = new T.DirectionalLight(0xffe1b2, 5.25)
+  const sun = new T.DirectionalLight(photoreal ? 0xfff6e7 : 0xffe1b2, 5.25)
   sun.castShadow = true
-  sun.shadow.mapSize.setScalar(budget.shadowSize)
+  function shadowSize() {
+    return photoreal && budget.quality !== 'eco' ? 4096 : budget.shadowSize
+  }
+  sun.shadow.mapSize.setScalar(shadowSize())
   Object.assign(sun.shadow.camera, {
     left: -22,
     right: 22,
@@ -109,6 +125,10 @@ export function createScene(
   sun.shadow.normalBias = 0.012
   sun.shadow.bias = -0.00012
   const hemi = new T.HemisphereLight(0xcce5ff, 0xb9aeaa, 1.31)
+  if (photoreal) {
+    hemi.color.set(0xc0d9ff)
+    hemi.groundColor.set(0xad9984)
+  }
   scene.add(sky, bike.root, hemi, sun, sun.target, rain.drops)
   scene.fog = new T.FogExp2(0xe4d8bb, 0.0049)
   const chunk = new Map<number, T.Group>(),
@@ -135,10 +155,23 @@ export function createScene(
     camera.aspect = w / h
     camera.fov = w < h ? 72 : 57
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(budget.pixelRatio(w, h, window.devicePixelRatio))
+    const dpr = photoreal && budget.quality !== 'eco'
+      ? Math.max(1.4, window.devicePixelRatio)
+      : window.devicePixelRatio
+    // WebGL's adaptive budget applies to its own scene. Keep the native
+    // presentation sharp up to the display's physical pixel density.
+    const ratio = nativeFrame
+      ? Math.min(window.devicePixelRatio, nativeFrame.width / w, nativeFrame.height / h)
+      : budget.pixelRatio(w, h, dpr)
+    renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
-    pipeline.resize(canvas.width, canvas.height, budget.quality === 'eco')
+    if (nativeFrame) nativeFrame.draw()
+    else pipeline.resize(canvas.width, canvas.height, budget.quality === 'eco')
   }
+  desktopPresentation(canvas, renderer, weather.values, () => pipeline.look, (frame) => {
+    nativeFrame = frame
+    resize()
+  })
   resize()
   new ResizeObserver(resize).observe(canvas)
   // Generated meshes already use world coordinates. Skip those beyond
@@ -162,7 +195,65 @@ export function createScene(
   let atlas: ReturnType<typeof liveTerrain> | undefined
   let partial = false
   let mapRevision = 0
+  let horizonLayer:
+    ReturnType<typeof import('./splats/reconstruction.ts').reconstruction> | undefined
+  let roadsideLayer: ReturnType<typeof import('./splats/roadside.ts').roadside> | undefined
+  let splatGeneration = 0
+  async function loadSplats(c: Course, generation: number) {
+    try {
+      const { openRideSplat } = await import('./ridesplat.ts')
+      const index = await openRideSplat(c)
+      if (generation !== splatGeneration || !index) return
+      if (index.layer === 'roadside') {
+        // Use the inland sky for a corridor without its own backdrop.
+        if (!c.environment?.background && !c.environment?.tiles.some((t) => t.background)) {
+          coast!.reset(true)
+          dirty = true
+        }
+        if (new URLSearchParams(location.search).get('roadside') === 'off') return
+        const { roadside } = await import('./splats/roadside.ts')
+        if (generation !== splatGeneration) return
+        roadsideLayer = roadside(
+          index,
+          scene,
+          canvas,
+          () => {
+            dirty = true
+          },
+          warn,
+        )
+        dirty = true
+        return
+      }
+      if (
+        index.layer !== 'horizon' ||
+        new URLSearchParams(location.search).get('horizon') === 'off'
+      )
+        return
+      const [page, { reconstruction }] = await Promise.all([
+        index.read(0),
+        import('./splats/reconstruction.ts'),
+      ])
+      if (generation !== splatGeneration) return
+      const layer = reconstruction(page.points, true)
+      layer.mesh.position.fromArray(page.positionM)
+      layer.mesh.quaternion.fromArray(page.rotation)
+      layer.mesh.name = 'RideSplat horizon'
+      horizonLayer = layer
+      scene.add(layer.mesh)
+      const b = c.environment?.background
+      coast!.useHorizon(b?.kind === 'relief' ? b.snowLineM : undefined)
+      dirty = true
+    } catch {
+      if (generation === splatGeneration) warn('RideSplat scenery unavailable. Using base scenery.')
+    }
+  }
   function reset(c: Course) {
+    splatGeneration++
+    roadsideLayer?.dispose()
+    roadsideLayer = undefined
+    horizonLayer?.dispose()
+    horizonLayer = undefined
     const index = c.environment ? roadIndex(c) : undefined
     const next = c.origin && c.environment ? liveTerrain(c) : undefined
     atlas?.stop()
@@ -180,7 +271,7 @@ export function createScene(
       scene.add(coast.sky, coast.water, coast.relief)
     }
     if (coast) {
-      coast.reset(!!atlas)
+      coast.reset(!!atlas || !!c.environment?.tiles.some((t) => t.facadeAtlas))
       coast.sky.visible = !!c.environment
       coast.water.visible = !!c.environment && !c.environment.mappedWater
     }
@@ -192,6 +283,7 @@ export function createScene(
     dirty = true
     course = c
     heading = direction(c, 0, 13)
+    if (c.environment && c.rideSplat) void loadSplats(c, splatGeneration)
   }
   async function stream(c: Course, tile: Tile) {
     pending.add(tile)
@@ -208,12 +300,27 @@ export function createScene(
           partial = true
           warn('Some map data is unavailable. Missing scenery is estimated.')
         }
+        const atlasPath = c.environment?.tiles.find((t) => t === tile)?.facadeAtlas
+        let photo: ImageBitmap | undefined
+        if (atlasPath && !atlas && new URLSearchParams(location.search).get('facades') !== 'off') {
+          try {
+            photo = await readPng(atlasPath, c.source!)
+          } catch {
+            if (c === course) warn('Facade photos unavailable. Using generated buildings.')
+          }
+          if (c !== course || !tiles.has(tile)) {
+            photo?.close()
+            return
+          }
+        }
         obj = buildTerrain(
           raw,
           nearest!,
           c.environment!,
           coast!.backdrop,
           c.environment?.mappedWater && raw.cover ? coast!.water.material : undefined,
+          preview?.facade,
+          photo,
         )
         geography.set(tile, raw)
         mapRevision++
@@ -257,6 +364,7 @@ export function createScene(
     dirty = false
     if (Math.abs(lastDistance - s) > 8) heading = direction(course, s, 13)
     lastDistance = s
+    roadsideLayer?.seek(s)
     const p = sample(course, s),
       base = new T.Vector3(p.x, p.y, p.z)
     const i = Math.floor(s / 120)
@@ -279,10 +387,11 @@ export function createScene(
     if (refreshVisibility) {
       if (course.environment && course.source) {
         const background = backgroundAt(course.environment, p.x, p.z)
-        coast!.select(background, course.source, (ok) => {
-          dirty = true
-          if (!ok) warn('Could not load the terrain background.')
-        })
+        if (!horizonLayer)
+          coast!.select(background, course.source, (ok) => {
+            dirty = true
+            if (!ok) warn('Could not load the terrain background.')
+          })
       }
       const queue: { tile: Tile; d: number }[] = []
       const candidates = atlas ? atlas.around(p.x, p.z) : visibleTiles
@@ -371,16 +480,25 @@ export function createScene(
     sky.position.copy(base)
     if (course.environment)
       coast!.update(base, course.environment.waterLevelM, performance.now() / 1000)
-    if (course.environment) sunDir.set(60, 24, 16)
+    if (photoreal) sunDir.copy(daylightDirection).multiplyScalar(70)
+    else if (course.environment) sunDir.set(60, 24, 16)
     else sunDir.set(-54, 24, -39)
     sun.position.copy(base).add(sunDir)
     sun.target.position.copy(base)
     weather.advance(dt)
     const cloud = weather.values.x
-    sun.intensity = 5.25 * (1 - 0.95 * cloud)
-    hemi.intensity = 1.31 + 1.38 * cloud
+    sun.intensity = (photoreal ? 3.95 : 5.25) * (1 - 0.95 * cloud)
+    hemi.intensity = photoreal ? 1.57 + 1.1 * cloud : 1.31 + 1.38 * cloud
+    if (photoreal) scene.environmentIntensity = 0.13 * (1 - 0.8 * cloud)
     rain.update(weather.values.w, dt, budget.quality === 'eco', forward, speed)
-    pipeline.draw(scene, camera, sunDir)
+    preview?.beforeDraw(scene, camera)
+    // Keep camera and photo capture up to date while Metal presents below WebKit.
+    if (!nativeFrame && !document.documentElement.classList.contains('metal')) drawWithSplats(camera)
+  }
+  function drawWithSplats(view: T.PerspectiveCamera) {
+    horizonLayer?.update(view, canvas, false)
+    roadsideLayer?.draw(view)
+    pipeline.draw(scene, view, sunDir)
   }
   // Render and snapshot within the same task. WebGL discards the back buffer
   // after presentation. Never enable preserveDrawingBuffer for ordinary frames.
@@ -409,7 +527,8 @@ export function createScene(
           bike.root.visible = true
           if (side) bike.update(0, 0, lastDistance, true)
         }
-        pipeline.draw(scene, shot, sunDir)
+        if (nativeFrame && shot === camera) nativeFrame.draw()
+        else drawWithSplats(shot)
         canvas.toBlob(
           (image) => (image ? resolve(image) : reject(Error('Photo unavailable.'))),
           'image/jpeg',
@@ -419,7 +538,8 @@ export function createScene(
         if (shot !== camera) {
           bike.root.visible = visible
           if (view === 'side') bike.update(0, 0, lastDistance, mode === 3)
-          pipeline.draw(scene, camera, sunDir)
+          if (nativeFrame) nativeFrame.draw()
+          else drawWithSplats(camera)
         }
       }
     })
@@ -448,11 +568,11 @@ export function createScene(
       budget.set(setting)
       sun.shadow.map?.dispose()
       sun.shadow.map = null
-      sun.shadow.mapSize.setScalar(budget.shadowSize)
+      sun.shadow.mapSize.setScalar(shadowSize())
       resize()
     },
     adapt(dt: number) {
-      if (budget.observe(dt)) resize()
+      if (!nativeFrame && budget.observe(dt)) resize()
     },
     geography,
     get partial() {

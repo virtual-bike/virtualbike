@@ -48,6 +48,10 @@ npm run dev
 
 Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/). On subsequent runs, start the server with `npm run dev` from the project root. See the [development guide](docs/wiki/Development.md) for tests and builds.
 
+The [Linux and macOS desktop app](desktop/README.md) shares the web ride screen, trainer connections, workouts, races and ride history. Local builds use ThreeRT in the main window by default.
+
+The [iPhone and iPad preview](ios/README.md) includes a CoreBluetooth bridge and an optional ThreeRT Metal build.
+
 Try the [Linux native client with ThreeRT](native/README.md) for offline riding with hardware ray tracing and simulated power.
 
 ## Guides
@@ -57,4 +61,4 @@ Try the [Linux native client with ThreeRT](native/README.md) for offline riding 
 - [Ride with a pacer or race a past activity](docs/wiki/Riding.md#ride-with-others)
 - [Save photos, download FIT or upload to Strava](docs/wiki/Activities.md)
 
-[Wiki](docs/wiki/Home.md) · [Build a world](docs/world-format.md) · [Code license](LICENSE) · [Art license](LICENSE-ART) · [Credits](docs/credits.md)
+[Wiki](docs/wiki/Home.md) · [Build a world](docs/world-format.md) · [RideSplat format](docs/ridesplat.md) · [Code license](LICENSE) · [Art license](LICENSE-ART) · [Credits](docs/credits.md)

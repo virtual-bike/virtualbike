@@ -70,6 +70,8 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 
 选择 **换路线 → 精选路线 → Lake Washington Loop**。[公开版地图](https://huggingface.co/datasets/virtualbike/lake-washington-loop)沿 [OpenStreetMap 自行车环线](https://www.openstreetmap.org/relation/6736531)顺时针骑行，全长 77.80 km，爬升约 656 m，无需登录或在本地构建。
 
+在 70.3 km 处可以隔湖眺望对岸。远处的山丘和山脉由区域数字高程模型（DEM）绘制，林地颜色和积雪由程序模拟。骑行坡度仍来自原路线测绘数据。
+
 [可选的西雅图测绘数据源](../../tools/geo/README.md)可以根据 Ride with GPS 路线 42329875 生成两张本地地图。构建后在 **换路线 → 导入地图** 中选择标有“本地 3D 地形”的条目，或使用下方链接。
 
 | 地图 | 骑行内容 |

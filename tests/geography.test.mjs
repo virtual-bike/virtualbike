@@ -168,3 +168,48 @@ test('backgrounds follow the closest terrain tile and inherit the world setting'
     )
   }
 })
+
+test('Washington surveys share one DEM with registered UTM origins and unchanged roads', async () => {
+  const { openWorld } = await import('../src/load.ts')
+  const example = read('world')
+  const route = async (longitudeDeg, latitudeDeg, background, id = 'lake-washington-loop') => {
+    const manifest = {
+      ...example,
+      id,
+      environment: { ...environment, background },
+      origin: { longitudeDeg, latitudeDeg, verticalDatum: 'NAVD88', heightM: 0 },
+    }
+    const choice = await openWorld(async (path) =>
+      new TextEncoder().encode(JSON.stringify(path === 'world.json' ? manifest : read('roads'))),
+    )
+    return choice.routes[0].load()
+  }
+  const main = await route(-122.28447753001758, 47.62235559570322)
+  const old = await route(-122.30205746680723, 47.639433805753995)
+  const short = await route(-122.27437471560182, 47.56953751804902, undefined, 'lake-washington')
+  const dem = main.environment.background
+  const png = readFileSync('public/' + dem.path)
+  assert.equal(png.readUInt32BE(16), 2048)
+  assert.equal(png.readUInt32BE(20), 2048)
+  assert.equal(png[25], 2)
+  assert.equal(dem.inset.step, 20)
+  assert.equal(dem.x + 1024 * dem.step, 0)
+  assert.equal(old.environment.background.x - dem.x, 1338)
+  assert.equal(old.environment.background.z - dem.z, 1886)
+  assert.equal(short.environment.background.x - dem.x, -814)
+  assert.equal(short.environment.background.z - dem.z, -5863)
+  const custom = { kind: 'panorama', path: 'local.png' }
+  const override = await route(-122.28447753001758, 47.62235559570322, custom)
+  assert.deepEqual(override.environment.background, custom)
+  assert.deepEqual(override.points, main.points)
+  assert.equal((await route(-122.3, 47.7)).environment.background, undefined)
+  for (const fields of [
+    { rangeM: 0 },
+    { rangeM: 1e7 },
+    { inset: null },
+    { inset: { ...dem.inset, step: 108 } },
+    { inset: { ...dem.inset, scaleM: 0 } },
+  ]) {
+    assert.throws(() => parseEnvironment({ ...environment, background: { ...dem, ...fields } }))
+  }
+})

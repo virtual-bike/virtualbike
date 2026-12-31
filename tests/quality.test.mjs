@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FrameBudget, qualitySetting } from '../src/quality.ts'
+import { desktopResolution, FrameBudget, qualitySetting } from '../src/quality.ts'
 
 test('DPR and quality caps apply to the scene independently of the interface', () => {
   const budget = new FrameBudget(qualitySetting('bad'))
@@ -31,4 +31,18 @@ test('adaptive rendering tolerates hitches, then lowers detail and recovers slow
   assert.ok(budget.scale > 0.65 && budget.scale < 0.8)
   budget.set('eco')
   assert.equal(budget.scale, 1)
+})
+
+test('ThreeRT defaults to Full HD and restricts saved resolution to known frame sizes', () => {
+  for (const invalid of [null, '', '0', '-1080', '8192', '1440foo', {}, '2160x3840']) {
+    assert.deepEqual(desktopResolution(invalid), { width: 1920, height: 1080 })
+  }
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [2560, 1440],
+    [3840, 2160],
+  ]) {
+    assert.deepEqual(desktopResolution(String(height)), { width, height })
+  }
 })

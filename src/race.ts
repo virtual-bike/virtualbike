@@ -163,7 +163,8 @@ export function raceClient(hooks: Hooks) {
       (invited
         ? location.origin
         : localStorage.getItem('raceServer') || import.meta.env.VITE_RACE_SERVER) || location.origin
-    el<HTMLDetailsElement>('raceOptions').open = false
+    if (window.bikeIOS && server.value === location.origin) server.value = ''
+    el<HTMLDetailsElement>('raceOptions').open = !!window.bikeIOS && !server.value
     el('raceVersion').textContent = 'VirtualBike v' + raceVersion
     device()
     mode(!!invited, !!invited)

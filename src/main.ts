@@ -1,3 +1,4 @@
+import { connectDisplay, savedResolution } from './display.ts'
 import { raceClient } from './race.ts'
 import './style.css'
 import { withScenery } from './atlas.ts'
@@ -42,7 +43,7 @@ import {
   Zap,
 } from 'lucide'
 import { alpine, clamp, coast, geo, parseGPX, sample, type Choice, type Course } from './world.ts'
-import { qualitySetting } from './quality.ts'
+import { desktopResolutions, qualitySetting } from './quality.ts'
 import { conditions, forecasts, readWeather, type Weather } from './weather.ts'
 import { looks, readLook } from './film.ts'
 import { createScene } from './scene.ts'
@@ -620,8 +621,9 @@ function setCourse(c: Course, reuse = false) {
   }
   group.reset(c, at)
   updateSceneryLabel()
-  $('tileCredit').hidden = !c.environment?.attribution.includes('OpenFreeMap')
+  $('vectorCredit').hidden = !c.environment?.attribution.includes('OpenFreeMap')
   $('mapzenCredit').hidden = !c.environment?.attribution.includes('Mapzen')
+  $('tileCredit').hidden = $('vectorCredit').hidden && $('mapzenCredit').hidden
   $('mapCredit').hidden = !c.environment?.attribution.includes('OpenStreetMap')
   $('tileCredit').title = c.environment?.attribution ?? ''
   preview.max = String(Math.ceil(course.length))
@@ -746,8 +748,12 @@ on('full', () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen(),
 )
+const display = connectDisplay($<HTMLButtonElement>('threeRT'), () =>
+  toast(language === 'zh-CN' ? 'ThreeRT 不可用，已切回 WebGL' : 'ThreeRT unavailable. Switched to WebGL.'),
+)
+let cameraMode = 0
 on('camera', () =>
-  toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][scene.camera()]),
+  toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][(cameraMode = scene.camera())]),
 )
 const tv = tvDisplay(
   $<HTMLCanvasElement>('scene'),
@@ -863,6 +869,10 @@ async function castDirectly() {
 
 function television(previous = '') {
   if (tv.mirrored) return tv.close()
+  if (window.bikeIOS) {
+    tv.open(false,false)
+    return
+  }
   const discover =
     /^Mac/.test(navigator.platform) && ['127.0.0.1', 'localhost'].includes(location.hostname)
   const chrome =
@@ -1010,6 +1020,9 @@ window.addEventListener('keydown', (e) => {
     toast(t('{0} filter', t(scene.look)))
   }
 })
+if (window.bikeIOS) window.addEventListener('bikePause', () => {
+  if (running || trainer.active) pause()
+})
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (running || trainer.active)) pause()
 })
@@ -1029,15 +1042,17 @@ function choose(w: Choice) {
   )
   w.routes.forEach((r, i) => on('r' + i, () => setCourse(r.load())))
 }
-async function load(task: () => Promise<Choice | Course>) {
+async function load(task: () => Promise<Choice | Course>, previewM = 0) {
   const section = $('panel').querySelector('.scenery-options button[aria-pressed="true"]')?.id
   panel('Loading route', '<p>Reading the road network and elevation…</p>')
   const id = popup
   try {
     const result = await task()
     if (!modal.open || id !== popup) return
-    if ('routes' in result) choose(result)
-    else setCourse(result)
+    if ('routes' in result) {
+      choose(result)
+      if (result.routes.length === 1 && Number.isFinite(previewM) && previewM > 0) seek(previewM)
+    } else setCourse(result)
   } catch (e) {
     if (modal.open && id === popup) {
       routes()
@@ -1104,6 +1119,7 @@ function routes() {
     })
     return
   }
+  const offline = (id: string) => window.desktopWorlds?.includes(id)
   panel(
     'Routes',
     `<div class="scenery-options" role="group" aria-label="Routes">
@@ -1112,8 +1128,8 @@ function routes() {
     <div id="readyRoutes">` +
       entry('alpine', 'mountain', 'Lake Aurora', '12.8 km · Alpine lakeside · Offline') +
       entry('coast', 'route', 'Harbor Coast', '5.0 km · City, beach and cliffs · Offline') +
-      entry('washington', 'route', 'Lake Washington Loop', '77.8 km · Real terrain · Online') +
-      entry('hurricane', 'mountain', 'Hurricane Ridge', '30.9 km · 1,614 m climb · Online') +
+      entry('washington', 'route', 'Lake Washington Loop', offline('lake-washington-loop') ? '77.4 km · Real terrain · Offline' : '77.8 km · Real terrain · Online') +
+      entry('hurricane', 'mountain', 'Hurricane Ridge', offline('hurricane-ridge') ? '30.9 km · Real terrain · Offline' : '30.9 km · 1,614 m climb · Online') +
       entry('ridge', 'map', 'Pine Ridge', '3 short routes · Offline') +
       `</div>
     <div id="trackSources" hidden>
@@ -1169,10 +1185,11 @@ function routes() {
   $('reuseTrack').hidden = !course.origin
   on('reuseTrack', () => setCourse(withScenery(course, geographic), true))
   $('readyRoutes').before($('error'))
-  function onlineRide(id: string, repo: string, error: string) {
+  function featuredRide(id: string, repo: string, error: string) {
     on(id, () =>
       load(async () => {
         try {
+          if (offline(repo)) return await installed(repo)
           return await hub('virtualbike/' + repo)
         } catch {
           throw Error(error)
@@ -1180,12 +1197,12 @@ function routes() {
       }),
     )
   }
-  onlineRide(
+  featuredRide(
     'washington',
     'lake-washington-loop',
     'Could not load Lake Washington. Check your internet connection or choose an offline route.',
   )
-  onlineRide(
+  featuredRide(
     'hurricane',
     'hurricane-ridge',
     'Could not load Hurricane Ridge. Check your internet connection or choose an offline route.',
@@ -1601,6 +1618,10 @@ function settings() {
  <div class="line"><label for="quality">Graphics</label><select id="quality">
  <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
  </select></div>
+ ${window.rideDisplay?.resolution ? `<div class="line"><label for="threeRTResolution">ThreeRT resolution</label>
+ <select id="threeRTResolution" translate="no">
+ ${desktopResolutions.map(({width,height})=>`<option value="${height}">${width} × ${height}</option>`).join('')}
+ </select></div>` : ''}
  <div class="line"><label for="look">Camera filter</label><select id="look">
  ${looks.map((name) => `<option value="${name}">${name}</option>`).join('')}
  </select></div>
@@ -1637,6 +1658,8 @@ function settings() {
   const quality = $<HTMLSelectElement>('quality')
   bindHeart()
   quality.value = scene.budget.quality
+  const resolution = document.querySelector<HTMLSelectElement>('#threeRTResolution')
+  if (resolution) resolution.value = savedResolution()
   const look = $<HTMLSelectElement>('look')
   look.value = scene.look
   on('apply', () => {
@@ -1654,6 +1677,10 @@ function settings() {
     scene.setLook(readLook(look.value))
     hud()
     localStorage.setItem('quality', scene.budget.quality)
+    if (resolution && resolution.value !== savedResolution()) {
+      localStorage.setItem('threeRTResolution', resolution.value)
+      window.rideDisplay?.resolution?.(resolution.value)
+    }
     modal.close()
   })
   on('strava', connectStrava)
@@ -2108,7 +2135,8 @@ status()
 setCourse(course)
 const requested = new URLSearchParams(location.search).get('world')
 if (/^#race=[A-Z2-9]{6}$/i.test(location.hash)) openRace()
-else if (requested) void load(() => installed(requested))
+else if (requested)
+  void load(() => installed(requested), Number(new URLSearchParams(location.search).get('previewM')))
 let last = performance.now(),
   lastTick = last
 // Use a monotonic clock and fixed substeps even when the renderer drops frames.
@@ -2146,6 +2174,10 @@ function frame(now: number) {
       : 1
   const s = group.previousPlayer + (position() - group.previousPlayer) * blend
   scene.update(s, dt, running ? rpm() : 0, group, blend)
+  display?.(
+    now, course, group, blend, s, ride.speed, input(), running ? rpm() : 0,
+    running, cameraMode, weather.value,
+  )
   if (running && now - kept > 10000) void keep()
   if (running && autoPhotos) photos.automatic(ride.time, s, course.length)
 }

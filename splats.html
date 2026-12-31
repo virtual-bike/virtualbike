@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>华盛顿湖 · VirtualBike</title>
+    <link rel="stylesheet" href="/src/splats/demo.css" />
+  </head>
+  <body>
+    <canvas aria-label="华盛顿湖畔骑行预览"></canvas>
+    <header>
+      <div>
+        <small>VIRTUALBIKE &nbsp; / &nbsp; 渲染实验</small>
+        <h1>Lake Washington</h1>
+      </div>
+      <div class="group" id="modes" role="group" aria-label="渲染方式">
+        <button data-scale="0" title="A">原版</button>
+        <button data-scale="1" aria-pressed="true" title="B">高斯混合</button>
+        <button data-scale=".25" title="缩小高斯点，查看分布">点云</button>
+      </div>
+    </header>
+    <output id="status">正在加载湖畔路线…</output>
+    <footer>
+      <div class="row">
+        <div id="views" class="group" role="group" aria-label="镜头方向">
+          <button data-angle="-86">湖景</button>
+          <button data-angle="0">沿路</button>
+          <button data-angle="62" aria-pressed="true">住宅</button>
+        </div>
+        <span id="stats"></span>
+      </div>
+      <div class="row">
+        <button id="play" title="空格键" aria-label="播放">
+          <svg viewBox="0 0 24 24"><path d="M6 3L21 12 6 21Z" /></svg>
+        </button>
+        <input
+          id="distance"
+          type="range"
+          min="1600"
+          max="2100"
+          step="0.1"
+          value="1680"
+          aria-label="路线位置（米）"
+        />
+        <output id="km">1.680 km</output>
+      </div>
+      <div class="row credits">
+        <span>程序化高斯点 · 对岸为模拟景观</span>
+        <span id="credits"></span>
+      </div>
+    </footer>
+    <script type="module" src="/src/splats/demo.ts"></script>
+  </body>
+</html>

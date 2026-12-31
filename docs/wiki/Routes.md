@@ -64,6 +64,8 @@ Select **Change route → Ride now → Hurricane Ridge** for the [public 3D asce
 
 Choose **Change route → Ride now → Lake Washington Loop**. The [public world](https://huggingface.co/datasets/virtualbike/lake-washington-loop) follows the [OpenStreetMap cycling loop](https://www.openstreetmap.org/relation/6736531) clockwise for 77.80 km with about 656 m of climbing. No account or local build is required.
 
+At 70.3 km, look across the water toward the opposite shore. A regional elevation grid supplies the distant hills and mountain ranges. Forest colour and snow are simulated. Road grades still come from the route survey.
+
 The [optional Seattle survey provider](../../tools/geo/README.md) creates two local worlds from Ride with GPS route 42329875. After building, choose the entry marked **Local 3D terrain** under **Change route → Import world** or open one of these links.
 
 | World | Ride |

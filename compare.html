@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VirtualBike · Visual Lab</title>
+    <link rel="icon" href="/mark.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101819;
+        color: #f2f6f2;
+        font:
+          15px system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1640px;
+        margin: auto;
+        padding: clamp(12px, 2.6vw, 36px);
+      }
+      header,
+      nav,
+      footer,
+      section {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header,
+      footer {
+        justify-content: space-between;
+      }
+      b {
+        font-size: 20px;
+        letter-spacing: -0.5px;
+        font-style: italic;
+      }
+      b span {
+        color: #cbff59;
+      }
+      small {
+        letter-spacing: 1px;
+        font-weight: 500;
+        font-size: 12px;
+        color: #aab9b5;
+        margin-left: 11px;
+      }
+      button,
+      a {
+        font: inherit;
+        color: inherit;
+        padding: 9px 15px;
+        border: 1px solid #ffffff32;
+        border-radius: 9px;
+        background: #1d2929;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover,
+      a:hover {
+        border-color: #cbff59;
+      }
+      button[aria-pressed='true'],
+      #ride {
+        background: #cbff59;
+        color: #152609;
+        font-weight: 650;
+      }
+      figure {
+        position: relative;
+        isolation: isolate;
+        margin: 20px 0;
+        overflow: hidden;
+        border-radius: 14px;
+        height: min(68vh, 56vw);
+        min-height: 260px;
+        background: #253635;
+        --split: 50%;
+      }
+      iframe,
+      input,
+      figure:before {
+        border: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        pointer-events: none;
+      }
+      figure:before {
+        content: 'Loading…';
+        display: grid;
+        place-items: center;
+      }
+      #after {
+        clip-path: inset(0 0 0 var(--split));
+      }
+      label {
+        position: absolute;
+        top: 18px;
+        left: 16px;
+        border-radius: 6px;
+        background: #0a1416da;
+        padding: 7px 13px;
+      }
+      #right {
+        left: auto;
+        right: 16px;
+      }
+      i {
+        position: absolute;
+        border-left: 2px solid white;
+        inset: 0 auto 0 var(--split);
+        box-shadow: 0 0 5px #16272855;
+      }
+      i:after {
+        content: '‹  ›';
+        white-space: pre;
+        display: grid;
+        place-items: center;
+        color: #182327;
+        background: #fff;
+        font: 700 22px system-ui;
+        width: 44px;
+        height: 44px;
+        position: absolute;
+        left: -23px;
+        top: calc(50% - 22px);
+        border-radius: 50%;
+        box-shadow: 0 2px 16px #0004;
+      }
+      input {
+        pointer-events: auto;
+        cursor: ew-resize;
+        opacity: 0;
+        touch-action: pan-y;
+      }
+      figure:focus-within {
+        outline: 2px solid #cbff59;
+      }
+      p {
+        font-size: 13px;
+        color: #aab9b5;
+      }
+      @media (max-width: 670px) {
+        nav {
+          width: 100%;
+          gap: 5px;
+        }
+        button,
+        a {
+          font-size: 13px;
+          padding: 8px;
+        }
+        figure {
+          height: 55vh;
+          margin: 14px 0;
+        }
+        label {
+          font-size: 12px;
+        }
+        small {
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <b>Virtual<span>Bike</span><small>VISUAL LAB</small></b>
+        <nav>
+          <button>A · 湖边路面</button><button>B · 房屋立面</button><button>Splat / Mesh</button
+          ><button>树木与草地</button><button>Photoreal</button>
+        </nav>
+      </header>
+      <figure>
+        <iframe id="before" title="原版" tabindex="-1" inert></iframe>
+        <iframe id="after" title="新版" tabindex="-1" inert></iframe>
+        <label id="left" for="split"></label><label id="right" for="split"></label>
+        <i></i>
+        <input type="range" id="split" min="0" max="100" value="50" aria-label="左右拖动对比" />
+      </figure>
+      <footer>
+        <section id="stops"></section>
+        <section><a id="original">试骑左图</a><a id="ride">试骑右图 →</a></section>
+      </footer>
+      <p id="note"></p>
+    </main>
+    <script type="module">
+      const en = !navigator.language.startsWith('zh')
+      const t = (zh, english) => (en ? english : zh)
+      const get = (id) => document.getElementById(id)
+      const modes = [...document.querySelectorAll('nav button')]
+      const frames = [get('before'), get('after')]
+      if (en) {
+        document.documentElement.lang = 'en'
+        modes[0].textContent = 'A · Pavement'
+        modes[1].textContent = 'B · Facades'
+        modes[3].textContent = 'Trees & grass'
+        get('original').textContent = 'Ride left'
+        get('ride').textContent = 'Ride right →'
+        get('split').ariaLabel = 'Drag to compare'
+        frames[0].title = 'Before'
+        frames[1].title = 'After'
+      }
+      // Only embed the local rider. Hide the HUD so it cannot obscure the comparison.
+      frames.forEach(
+        (frame) =>
+          (frame.onload = () => {
+            const css = frame.contentDocument.createElement('style')
+            css.textContent = 'body > :not(#scene):not(#toast){visibility:hidden!important}'
+            frame.contentDocument.head.append(css)
+          }),
+      )
+      get('split').oninput = (e) =>
+        document.querySelector('figure').style.setProperty('--split', e.target.value + '%')
+      function change(mode, station) {
+        const plants = mode >= 3
+        const ridge = plants && station >= 9600
+        const world = ridge ? 'hurricane-ridge' : 'lake-washington'
+        const names = [
+          [t('原版路面', 'Original'), t('扫描材质', 'Scanned asphalt')],
+          [t('程序房屋', 'Procedural'), t('照片立面', 'Photographic')],
+          ['RideSplat', 'Mesh'],
+          [t('原版植被', 'Original'), t('树冠光照与林下地表', 'Canopy & forest floor')],
+          [t('上一版植被', 'Trees & grass'), 'Photoreal'],
+        ][mode]
+        const urls = [
+          ['lake-washington&pavement=off', 'lake-washington&pavement=scan'],
+          ['karlsruhe-mesh&pavement=scan&facades=off', 'karlsruhe-mesh&pavement=scan'],
+          ['karlsruhe-roadside', 'karlsruhe-mesh'],
+          [world + '&flora=off', world + '&flora=on'],
+          [world + '&flora=on', world + '&photoreal=on'],
+        ][mode]
+        frames.forEach((frame, i) => {
+          get(i ? 'right' : 'left').textContent = names[i]
+          const link = get(i ? 'ride' : 'original')
+          link.href = '/?world=' + urls[i] + '&previewM=' + station
+          frame.src = link.href
+        })
+        modes.forEach((btn, i) => btn.setAttribute('aria-pressed', String(mode === i)))
+        get('stops').replaceChildren(
+          ...(plants ? [450, 2830, 9600, 23400] : mode === 0 ? [450, 2830] : [54, 96, 115]).map(
+            (s) => {
+              const btn = document.createElement('button')
+              btn.textContent =
+                (plants ? (s >= 9600 ? t('山路 ', 'Ridge ') : t('湖畔 ', 'Lake ')) : '') + s + ' m'
+              btn.setAttribute('aria-pressed', String(s === station))
+              btn.onclick = () => change(mode, s)
+              return btn
+            },
+          ),
+        )
+        get('note').textContent =
+          t('左右拖动分隔线 · ', 'Drag the divider · ') +
+          (plants
+            ? (ridge ? 'Hurricane Ridge' : 'Lake Washington') +
+              (mode === 4
+                ? t(
+                    ' · 实拍 HDR 天空、高精度树木、接触阴影',
+                    ' · HDR sky, detailed trees and contact shading',
+                  )
+                : t(' · 两侧均使用新版路面', ' · Scanned asphalt on both sides'))
+            : mode === 0
+              ? 'Lake Washington Boulevard · Poly Haven Asphalt 01'
+              : 'Karlsruhe · KITTI 0039 · CC BY-NC-SA 3.0') +
+          (mode === 2
+            ? t(' · 两版的基础建筑和路肩也有差异。', ' · Base buildings and shoulders also differ.')
+            : '')
+        history.replaceState(null, '', '#' + ['road', 'mesh', 'splat', 'flora', 'photo'][mode])
+      }
+      modes.forEach((btn, i) => (btn.onclick = () => change(i, i === 0 || i >= 3 ? 450 : 54)))
+      modes[
+        Math.max(0, ['#road', '#mesh', '#splat', '#flora', '#photo'].indexOf(location.hash))
+      ].click()
+    </script>
+  </body>
+</html>

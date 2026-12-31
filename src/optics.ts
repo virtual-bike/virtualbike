@@ -1,3 +1,4 @@
+import { photoreal, groundOcclusion } from './photoreal.ts'
 import * as T from 'three'
 import { bakeLook, cubeSize, readLook, shaper, type Look } from './film.ts'
 
@@ -48,6 +49,7 @@ void main(){
  gl_FragColor=vec4(light*.125,ray*.095*strength*strength);
 }`
 const resolve = `
+${photoreal ? '#define PHOTO' : ''}
 uniform vec4 weather;
 uniform mat3 skyRay;
 uniform sampler2D clouds;
@@ -80,6 +82,7 @@ vec3 smoothEdge(vec3 center,float d){
  return mix(y<lo||y>hi?a:b,center,.17);
 }
 #ifndef ECONOMY
+${photoreal ? groundOcclusion : ''}
 float occlusion(float d,vec2 offset){
  // Opposite taps cancel planar slopes. Reject distant silhouettes.
  float a=d-meters(coord+offset),b=d-meters(coord-offset);
@@ -93,12 +96,16 @@ void main(){
  vec3 c=smoothEdge(texture2D(frame,coord).rgb,d);
  if(classic)c=min(c,vec3(1.));
  #ifndef ECONOMY
+ #ifdef PHOTO
+ if(d<44.) c*=groundVisibility(d);
+ #else
  if(d<36.){
    vec2 r=pixel*clamp(56./d,2.,12.);
    float shade=occlusion(d,r*vec2(.55,.0))+occlusion(d,r*vec2(.0,.45))
               +occlusion(d,r*vec2(-.72,.72))+occlusion(d,r*vec2(.56,.56));
    c*=1.-.136*shade*(1.-smoothstep(13.,36.,d));
  }
+ #endif
  vec4 glow=texture2D(lightBuffer,coord);
  if(classic){
    c+=glow.rgb*vec3(.21,.17,.123)+vec3(.53,.323,.146)*glow.a;
@@ -109,6 +116,9 @@ void main(){
    vec3 haze=glow.rgb*.32+.17*(
        texture2D(lightBuffer,coord+t).rgb+texture2D(lightBuffer,coord-t).rgb+
        texture2D(lightBuffer,coord+vec2(t.x,-t.y)).rgb+texture2D(lightBuffer,coord+vec2(-t.x,t.y)).rgb);
+   #ifdef PHOTO
+   c+=haze*.043+glow.a*vec3(.15,.143,.12);
+   #else
    c+=haze*(cinema?vec3(.215,.156,.103):vec3(.12,.112,.104));
    c+=vec3(.4,.263,.134)*glow.a;
    if(cinema){
@@ -119,6 +129,7 @@ void main(){
      float air=smoothstep(5.,53.,d)*(1.-smoothstep(58.,155.,d));
      c=mix(c,vec3(.28,.36,.46)+forward*vec3(.74,.36,.09),air*(.052+.138*forward));
    }
+   #endif
  }
  #endif
  vec2 uv=coord-.5;
@@ -141,6 +152,24 @@ void main(){
      c=mix(c,deck,distant*weather.x*mix(.12,1.,cover));
    }
  }
+ #ifdef PHOTO
+ if(cinema){
+   // Expose for the road. Keep a neutral white point and roll the bright sky
+   // toward white without the warm diffusion of the standard Cinema look.
+   c*=mix(.94,1.12,weather.x)*(1.-.25*dot(uv,uv));
+   float lum=luma(c);
+   vec3 exposed=c*(2.32*c+.25)/(c*(2.19*c+.74)+.355);
+   float neutral=lum*(2.32*lum+.25)/(lum*(2.19*lum+.74)+.355);
+   vec3 chroma=(c-lum)*neutral/max(.0001,lum);
+   vec3 photo=mix(exposed,vec3(neutral)+chroma*(1.-smoothstep(.58,1.,neutral)),.37);
+   float leaf=smoothstep(.01,.16,c.g-max(c.b,c.r));
+   photo=mix(vec3(neutral),photo,.88-.27*leaf);
+   photo+=vec3(.003,.005,.008)*(1.-smoothstep(.02,.28,neutral));
+   gl_FragColor=vec4(clamp(photo,0.,1.),1.);
+   #include <colorspace_fragment>
+   return;
+ }
+ #endif
  if(!classic){
    c*=cinema?1.05-.64*dot(uv,uv):1.02-.23*dot(uv,uv);
    vec3 shaped=sqrt(c/(c+${shaper}));

@@ -72,6 +72,10 @@ export async function photoZip(photos: RidePhoto[]) {
 }
 
 export function download(file: Blob, name: string) {
+  if (window.bikeIOS) {
+    void window.bikeIOS.share(file,name).catch(e=>window.alert(e.message))
+    return
+  }
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
   link.download = name

@@ -1,3 +1,13 @@
+// The offscreen host, socket reader and compositor must agree on frame size.
+export const desktopResolutions = [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+  { width: 3840, height: 2160 },
+] as const
+export const desktopResolution = (value: unknown) =>
+  desktopResolutions.find(({ height }) => String(height) === value) ?? desktopResolutions[1]
+
 export type Quality = 'auto' | 'eco' | 'high'
 export const qualitySetting = (s: string | null): Quality =>
   s === 'eco' || s === 'high' ? s : 'auto'

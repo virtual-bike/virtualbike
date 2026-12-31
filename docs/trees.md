@@ -28,3 +28,19 @@ The renderer selects up to eight trees within 30 meters of the rider, or four in
 | Aspen | `28eee34f667fefcfcedbc8952ee29d9d40845d1b01f3438501d07ddf1c6eaefc` |
 | Young Norway Spruce | `13b6e8804fca9fc62bac48634dc8978c49855c692ecefdf03f7d69ebc6739fe3` |
 | Norway Spruce | `63d364cdec9bbcef366c25ed0397d17f3cff57d3e62cf8aff2ce06fc987fbbf7` |
+
+## Photoreal preview
+
+Open [the local comparison](http://127.0.0.1:5173/compare.html#photo) with the development server running and the Lake Washington and Hurricane Ridge worlds installed. The left side uses the foliage preview. The right side adds `?photoreal=on`, which also works on a single ride. The preview position is for inspection. Starting a ride returns to the route start.
+
+The preview uses the original tevy v1 LOD0 [Silver Birch](https://tevy.dev/models/silver-birch) and [Norway Spruce](https://tevy.dev/models/norway-spruce) models and a shared [Kloofendal HDR sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky). These CC0 files total 14.84 MB and load only in this mode. They are reusable scenery assets. The sky and trees do not document the local species or weather at the selected station.
+
+Up to 18 detailed trees within 46 m share instanced draws, with three slots for fading. At the midpoint of the transition the detailed tree takes over shadow casting from its layered canopy. Power saver keeps the four-tree limit, skips screen-space contact shading and uses the standard resolution budget.
+
+## Photoreal 预览
+
+启动开发服务器并安装华盛顿湖和 Hurricane Ridge 地图后，打开[本地对比页](http://127.0.0.1:5173/compare.html#photo)。左侧是上一版植被，右侧是 Photoreal。单独骑行时也能通过 `?photoreal=on` 开启。预览位置只用于观察画面，开始骑行后会回到路线起点。
+
+实验版使用 tevy v1 LOD0 白桦、挪威云杉和 Kloofendal 实拍 HDR 天空。三份 CC0 素材共 14.84 MB，仅在此模式加载。各条路线共用素材，树种和天气是模拟效果。
+
+骑手周围 46 米内最多显示 18 棵高精度树木，另留三个过渡位置。切换到高精度模型的进度过半时，投影也切换到新模型。省电模式保留四棵高精度树木的上限，关闭屏幕空间接触阴影并使用原有分辨率预算。

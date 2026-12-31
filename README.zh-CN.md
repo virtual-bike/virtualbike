@@ -48,6 +48,10 @@ npm run dev
 
 打开 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。后续启动时，在项目根目录运行 `npm run dev` 即可。测试和构建步骤见[开发指南](docs/wiki/Development.zh-CN.md)。
 
+[Linux 和 macOS 桌面客户端](desktop/README.zh-CN.md)沿用网页端的骑行界面，支持连接骑行台、训练、联机比赛和保存记录，本机构建默认在主窗口使用 ThreeRT。
+
+[iPhone 和 iPad 预览版](ios/README.zh-CN.md)支持 CoreBluetooth 桥接和可选的 ThreeRT Metal 构建。
+
 也可以试用 [ThreeRT Linux 原生客户端](native/README.zh-CN.md)，体验硬件光追和模拟功率离线骑行。
 
 ## 使用指南
@@ -57,4 +61,4 @@ npm run dev
 - [跟随领骑员或挑战历史记录](docs/wiki/Riding.zh-CN.md#骑行伙伴)
 - [保存照片、下载 FIT 或上传至 Strava](docs/wiki/Activities.zh-CN.md)
 
-[Wiki](docs/wiki/Home.zh-CN.md) · [制作地图](docs/world-format.md) · [代码许可](LICENSE) · [美术许可](LICENSE-ART) · [素材来源](docs/credits.md)
+[Wiki](docs/wiki/Home.zh-CN.md) · [制作地图](docs/world-format.md) · [RideSplat 格式](docs/ridesplat.zh-CN.md) · [代码许可](LICENSE) · [美术许可](LICENSE-ART) · [素材来源](docs/credits.md)

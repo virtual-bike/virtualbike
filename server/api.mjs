@@ -14,10 +14,10 @@ function config(path) {
   }
 }
 // Single-rider loopback server. Never expose these values to Vite's client env.
-export function localApi(port = 5173) {
+export function localApi(port = 5173, bundledWorlds) {
   const ble = bridge()
   const cast = macCast()
-  const worlds = localWorlds()
+  const worlds = localWorlds(undefined, bundledWorlds)
   const home = config(homedir() + '/.env.local'),
     local = config('.env.local')
   const get = (k) => process.env[k] || local[k] || home[k]

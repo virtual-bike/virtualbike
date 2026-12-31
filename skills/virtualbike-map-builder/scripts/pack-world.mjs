@@ -40,6 +40,7 @@ async function pack(folder, archive) {
     await read(tile.path)
   const env = manifest.environment
   if (env) {
+    for (const tile of env.tiles) if (tile.facadeAtlas) await read(tile.facadeAtlas)
     for (const ref of [env, ...env.tiles]) if (ref.background) await read(ref.background.path)
   }
   if (env) execFileSync(process.execPath, ['tools/geo/check.mjs', root], { stdio: 'inherit' })

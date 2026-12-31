@@ -239,11 +239,25 @@ function balcony(s: Surface, at: Placement, x: number, base: number, w: number, 
   box(a + 0.11, a + w * 0.51, base + 0.4, base + 0.57, 1.04, color('#526d39'), 0.6)
 }
 
+export type Facade = {
+  at: Placement
+  base: number
+  story: number
+  levels: number
+  bay: number
+  bays: number
+  door: number
+  plan: Plan
+  paint: T.Color
+  ground: (x: number, z: number) => number
+}
+
 export function buildings(
   footprints: Terrain['buildings'],
   nearest: RoadIndex,
   heightAt: (x: number, z: number) => number,
   grove: Pick<ReturnType<typeof createGrove>, 'tree'>,
+  facade?: (wall: Facade) => void,
 ) {
   const s = new Surface()
   let shrubs = 0
@@ -359,6 +373,19 @@ export function buildings(
         }
       }
       if (!detail) continue
+      if (facade && side.facesRoad)
+        facade({
+          at,
+          base,
+          story,
+          levels,
+          bay,
+          bays,
+          door,
+          plan,
+          paint,
+          ground: heightAt,
+        })
       const box = joinery(s, at)
       box(0, 0.11, foundation, y, 0.06, trim)
       box(w - 0.11, w, foundation, y, 0.06, trim)

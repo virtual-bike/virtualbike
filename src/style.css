@@ -1055,6 +1055,9 @@ dialog:has(#photos) {
   padding: 4px;
   border-radius: 12px;
 }
+.mini:has(#tileCredit:not([hidden])) #street {
+  bottom: 42px;
+}
 .mini:has(#tileCredit:not([hidden])) .zoom {
   bottom: 46px;
 }
@@ -1081,6 +1084,21 @@ dialog:has(#photos) {
   width: 100%;
   margin: 14px 0;
 }
+.mini:has(#tileCredit:not([hidden]), #mapCredit:not([hidden]), #street:not([hidden])) #rendererMode {
+  inset: 35px 9px auto auto;
+}
+#rendererMode {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: #ebf3dd;
+  font-size: 11px;
+  letter-spacing: 0;
+  background: #10191bd9;
+  pointer-events: none;
+}
 #sceneryMode {
   position: absolute;
   top: 9px;
@@ -1095,6 +1113,9 @@ dialog:has(#photos) {
   font-size: 10px;
   line-height: 14px;
   color: var(--mute);
+}
+#vectorCredit:not([hidden]) + #mapzenCredit::before {
+  content: ' · ';
 }
 #tileCredit a {
   color: inherit;
@@ -1899,4 +1920,8 @@ main:not(.ready) #startHint,
   #zoneTable {
     grid-template-columns: repeat(3, 1fr);
   }
+}
+
+#threeRT[aria-pressed='true'] {
+  color: #c2ff47;
 }

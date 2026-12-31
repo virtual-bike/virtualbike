@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Karlsruhe · VirtualBike 3DGS</title>
+    <link rel="stylesheet" href="/src/splats/demo.css" />
+    <style>
+      body {
+        height: 100dvh;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        background: #10181a;
+      }
+      header,
+      footer {
+        position: static;
+        background: none;
+        padding: clamp(10px, 2.3vh, 26px) 4vw;
+      }
+      header {
+        flex-direction: row;
+        align-items: center;
+      }
+      main {
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        background: #080d0e;
+        overflow: hidden;
+      }
+      canvas {
+        height: 100%;
+        width: min(100vw, 300vh);
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      .row {
+        width: min(100%, 1000px);
+      }
+      .credits {
+        justify-content: center;
+        font-size: 11px;
+        gap: 4px 12px;
+        flex-wrap: wrap;
+      }
+      a {
+        color: inherit;
+      }
+      #status {
+        z-index: 2;
+      }
+      #km {
+        min-width: 7em;
+        text-align: right;
+      }
+      #center {
+        font-size: 12px;
+        color: var(--accent);
+        padding: 4px 0;
+      }
+      #stats {
+        color: #c8d2d3;
+      }
+      @media (max-width: 540px) {
+        header {
+          align-items: start;
+          flex-direction: column;
+        }
+        .credits {
+          font-size: 10px;
+        }
+        .row {
+          gap: 4px;
+        }
+        #center {
+          font-size: 10px;
+        }
+      }
+      @media (max-height: 500px) {
+        header,
+        footer {
+          padding: 5px 3vw;
+        }
+        #help {
+          display: none;
+        }
+        h1 {
+          font-size: 16px;
+        }
+        .credits {
+          font-size: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>VIRTUALBIKE &nbsp; / &nbsp; 实拍重建 &nbsp; 3DGS</small>
+        <h1>Karlsruhe · 住宅街</h1>
+      </div>
+      <div class="group" role="group" aria-label="显示模式">
+        <button data-mode="ride" aria-pressed="true">跟骑</button>
+        <button data-mode="clear">空镜</button>
+        <button data-mode="dots">点云</button>
+      </div>
+    </header>
+    <main>
+      <canvas aria-label="KITTI 街道实拍重建，左右拖动可横移镜头"></canvas>
+      <output id="status">正在载入本地高斯模型…</output>
+    </main>
+    <footer>
+      <div class="row" id="help">
+        <button id="center" title="点击回到中间">左右拖动画面 · 镜头居中</button>
+        <span id="stats"></span>
+      </div>
+      <div class="row">
+        <button id="play" aria-label="播放" title="空格键">
+          <svg viewBox="0 0 24 24"><path d="M6 3L21 12 6 21Z" /></svg>
+        </button>
+        <input
+          type="range"
+          min="0"
+          max="135"
+          step="0.1"
+          value="37"
+          id="distance"
+          aria-label="街道位置（米）"
+        />
+        <output id="km"></output>
+      </div>
+      <div class="row credits">
+        <a
+          href="https://www.cvlibs.net/datasets/kitti/raw_data.php"
+          target="_blank"
+          rel="noreferrer"
+          >KITTI 0039 · Geiger, Lenz, Stiller &amp; Urtasun</a
+        >
+        <a
+          href="https://creativecommons.org/licenses/by-nc-sa/3.0/"
+          target="_blank"
+          rel="noreferrer"
+          >街景改编 · CC BY-NC-SA 3.0</a
+        >
+      </div>
+    </footer>
+    <script type="module" src="/src/splats/street.ts"></script>
+  </body>
+</html>

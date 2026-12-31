@@ -60,6 +60,7 @@
       <div class="glass" id="coach" translate="no" hidden></div>
       <section class="mini glass">
         <span id="sceneryMode"></span>
+        <span id="rendererMode" translate="no" hidden></span>
         <canvas id="map" width="560" height="352" aria-label="Route map"></canvas>
         <span id="street" hidden></span><span class="north">N<i data-lucide="move-up"></i></span>
         <div class="zoom">
@@ -67,15 +68,16 @@
           ><button aria-label="Zoom out" id="zout"><i data-lucide="minus"></i></button>
         </div>
         <div id="tileCredit" hidden>
-          <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer"
-            >OpenFreeMap</a
-          >
-          ·
-          <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer"
-            >© OpenMapTiles</a
-          >
-          <span id="mapzenCredit"
-            >·
+          <span id="vectorCredit"
+            ><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer"
+              >OpenFreeMap</a
+            >
+            ·
+            <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer"
+              >© OpenMapTiles</a
+            >
+          </span>
+          <span id="mapzenCredit">
             <a
               href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
               target="_blank"
@@ -133,6 +135,7 @@
             <button id="tv" aria-keyshortcuts="T" title="TV display (T)" aria-haspopup="dialog">
               <i data-lucide="airplay"></i>TV display
             </button>
+            <button id="threeRT" hidden aria-pressed="false"><i data-lucide="airplay"></i>ThreeRT</button>
             <button id="full"><i data-lucide="maximize"></i>Fullscreen</button>
           </div>
         </details>

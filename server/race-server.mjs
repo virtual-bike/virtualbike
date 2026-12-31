@@ -16,6 +16,7 @@ const types = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
+  '.hdr': 'application/octet-stream',
   '.glb': 'model/gltf-binary',
 }
 
