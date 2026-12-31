@@ -15,6 +15,8 @@ Use **Connect trainer** or the heart-rate button and select the intended device.
 
 ## ThreeRT in the ride window
 
+![Lakeside bend on Lake Aurora in the Linux desktop app with the ThreeRT Hybrid RT badge showing 1440p](../docs/desktop-threert.jpg)
+
 Local builds start ThreeRT automatically. WebGL covers startup until the first native frame arrives. The map badge shows `ThreeRT · Hybrid RT` when hardware ray tracing is active and `ThreeRT · Raster` when ThreeRT uses rasterization. The app falls back to WebGL on a renderer failure. Use **More → ThreeRT** or Ctrl/Cmd + Shift + R to switch during a ride. Launch with `npm run desktop -- --webgl` to skip automatic startup. Fully quit an older running version before launching a new build.
 
 In **Settings → ThreeRT resolution**, choose 1280 × 720, 1920 × 1080 (default), 2560 × 1440 or 3840 × 2160. **Save settings** keeps the choice across launches. Opening settings pauses the ride. Changing resolution restarts only the renderer. The map badge reports the actual ThreeRT render size once the first new frame arrives. The window fits that image to the display density and aspect ratio. Adaptive resolution in **Graphics** applies only to the WebGL scene.

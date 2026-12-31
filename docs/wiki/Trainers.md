@@ -83,4 +83,4 @@ To shift with the remotes, close Zwift and Zwift Companion, press a button to wa
 
 Both remotes appear as "Zwift Click". The left one relays both, but [may stop sending buttons after about a minute](https://bikecontrol.app/blog/zwift-click-v2-with-other-trainer-apps/) unless it recently connected to the Zwift app. If that happens, pair the right remote and use **+** and **B**. Zwift publishes no specification for these remotes, and a firmware update may break support.
 
-![Chase view of the group climbing toward a bend, with the 205 W pacer seven meters ahead](../lake-aurora-chase.jpg)
+![Following a 205 W pacer uphill on Lake Aurora with the gap shown at lower right](../lake-aurora-chase.jpg)

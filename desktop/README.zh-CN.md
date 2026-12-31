@@ -15,6 +15,8 @@ Linux 和 macOS 版用 Electron 运行与网页版相同的骑行界面、本地
 
 ## ThreeRT 主画面
 
+![Linux 客户端的 Lake Aurora 湖畔弯道，小地图显示 ThreeRT 混合光追已开启，渲染分辨率为 1440p](../docs/desktop-threert.zh-CN.jpg)
+
 本机构建默认启动 ThreeRT，首帧到达前先显示 WebGL。右上角小地图的 `ThreeRT · Hybrid RT` 表示当帧启用了硬件光追，`ThreeRT · Raster` 表示 ThreeRT 正在使用光栅化。原生渲染器启动失败或失联时会退回 WebGL。“更多 → ThreeRT”或 Ctrl/Cmd + Shift + R 可在同一次骑行中切换。使用 `npm run desktop -- --webgl` 可跳过自动启动。安装新版本后请完整退出旧进程再启动。
 
 在“设置 → ThreeRT 分辨率”中选择 1280 × 720、1920 × 1080（默认）、2560 × 1440 或 3840 × 2160，点“保存设置”后下次启动仍会沿用。打开设置会暂停骑行，切换分辨率只重启渲染进程。小地图会在新画面到达后显示实际的 ThreeRT 分辨率。窗口按屏幕像素密度和宽高比合成画面。“画质”的自适应缩放只影响 WebGL 场景。

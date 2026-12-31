@@ -9,9 +9,13 @@
 
 Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power. Add [power pedals](docs/wiki/Trainers.md#power-meters), hold a target in [ERG mode](docs/wiki/Trainers.md#erg-mode) or [shift with a Zwift Click v2](docs/wiki/Trainers.md#virtual-gears-and-zwift-click-v2).
 
-![Lake Aurora with route distance, ascent and the Start ride button](docs/lake-aurora-group.jpg)
+**Lake Aurora · WebGL in the browser**
 
-![Chase camera on Lake Washington Loop in light rain](docs/lake-washington-rain.jpg)
+![Riders on the lakeshore below the snowy peaks at the start of Lake Aurora](docs/lake-aurora-group.jpg)
+
+| Lake Washington Loop · WebGL in the browser | Lake Aurora · ThreeRT Hybrid RT on Linux |
+| --- | --- |
+| ![Chase view in light rain on Lake Washington Loop with live power and cadence](docs/lake-washington-rain.jpg) | ![Lakeside bend on Lake Aurora in the Linux desktop app with the ThreeRT Hybrid RT badge showing 1440p](docs/desktop-threert.jpg) |
 
 ## Train solo
 

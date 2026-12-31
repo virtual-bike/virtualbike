@@ -52,9 +52,9 @@ Use `build.py` for an open route or select a section with `--start-km` and `--le
 
 ## Try the new landscapes
 
-| [Harbor Coast · beach at 0.92 km](../harbor-coast.jpg) | [Hurricane Ridge · snow at 30.85 km](../hurricane-ridge.jpg) |
+| [Harbor Coast · waterfront at the start](../harbor-coast.jpg) | [Hurricane Ridge · snowy bend at 29.91 km](../hurricane-ridge.jpg) |
 | --- | --- |
-| ![Harbor Coast](../harbor-coast.jpg) | ![Hurricane Ridge](../hurricane-ridge.jpg) |
+| ![Harbor Coast · waterfront at the start](../harbor-coast.jpg) | ![Hurricane Ridge · snowy bend at 29.91 km](../hurricane-ridge.jpg) |
 
 Select **Change route → Ride now → Harbor Coast** for a fictional 5.0 km offline ride. Preview the waterfront buildings at the start, the beach around 0.9 km and the cliffs around 2.3 km. Lake Aurora also passes through lakeside sand, town streets, open meadows and forest. For an imported GPS track, choose **Geographic** to place beaches and buildings using mapped features. Elevation alone cannot identify a coastline.
 
@@ -63,6 +63,10 @@ Select **Change route → Ride now → Hurricane Ridge** for the [public 3D asce
 ## Ride Lake Washington
 
 Choose **Change route → Ride now → Lake Washington Loop**. The [public world](https://huggingface.co/datasets/virtualbike/lake-washington-loop) follows the [OpenStreetMap cycling loop](https://www.openstreetmap.org/relation/6736531) clockwise for 77.80 km with about 656 m of climbing. No account or local build is required.
+
+| 9.45 km · Woodland | 70.30 km · Lakeshore |
+| --- | --- |
+| ![Sunlight through the trees on Lake Washington Loop](../lake-washington-woodland.jpg) | ![Riders following the shore with hills across Lake Washington](../lake-washington-shore.jpg) |
 
 At 70.3 km, look across the water toward the opposite shore. A regional elevation grid supplies the distant hills and mountain ranges. Forest colour and snow are simulated. Road grades still come from the route survey.
 

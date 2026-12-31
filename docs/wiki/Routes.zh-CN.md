@@ -58,9 +58,9 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 
 ## 试骑海岸和雪山
 
-| [Harbor Coast · 0.92 km 的海滩](../harbor-coast.jpg) | [Hurricane Ridge · 30.85 km 的雪山](../hurricane-ridge.jpg) |
+| [Harbor Coast · 起点的临海街区](../harbor-coast.zh-CN.jpg) | [Hurricane Ridge · 29.91 km 的雪山弯道](../hurricane-ridge.zh-CN.jpg) |
 | --- | --- |
-| ![Harbor Coast](../harbor-coast.jpg) | ![Hurricane Ridge](../hurricane-ridge.jpg) |
+| ![Harbor Coast · 起点的临海街区](../harbor-coast.zh-CN.jpg) | ![Hurricane Ridge · 29.91 km 的雪山弯道](../hurricane-ridge.zh-CN.jpg) |
 
 选择 **换路线 → 精选路线 → Harbor Coast**，离线试骑 5.0 km 的虚构滨海路线。起点是临海街区，0.9 km 附近是沙滩，2.3 km 附近是海崖。Lake Aurora 也有湖滩、街区、草甸和林地。仅凭海拔无法确定海岸线。导入 GPS 轨迹后，可选 **地理生成**，按地图数据布置沙滩和建筑。
 
@@ -69,6 +69,10 @@ python tools/geo/loop.py --gpx .local/loop.gpx --output .local/worlds/my-loop
 ## 骑行华盛顿湖
 
 选择 **换路线 → 精选路线 → Lake Washington Loop**。[公开版地图](https://huggingface.co/datasets/virtualbike/lake-washington-loop)沿 [OpenStreetMap 自行车环线](https://www.openstreetmap.org/relation/6736531)顺时针骑行，全长 77.80 km，爬升约 656 m，无需登录或在本地构建。
+
+| 9.45 km · 林荫路 | 70.30 km · 湖岸 |
+| --- | --- |
+| ![阳光穿过树冠，照在华盛顿湖环线的路面上](../lake-washington-woodland.zh-CN.jpg) | ![沿华盛顿湖岸骑行，远处可见对岸山丘](../lake-washington-shore.zh-CN.jpg) |
 
 在 70.3 km 处可以隔湖眺望对岸。远处的山丘和山脉由区域数字高程模型（DEM）绘制，林地颜色和积雪由程序模拟。骑行坡度仍来自原路线测绘数据。
 

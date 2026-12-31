@@ -87,4 +87,4 @@ python3 -m venv .venv
 
 两个遥控器都显示为“Zwift Click”。左侧会转发两侧的按键，但如果近期没有连接过 Zwift 应用，[可能在约一分钟后停止发送按键](https://bikecontrol.app/blog/zwift-click-v2-with-other-trainer-apps/)。遇到这种情况，请配对右侧遥控器，使用 **+** 和 **B**。Zwift 没有公开协议，固件更新后可能无法使用。
 
-![跟车视角下的爬坡车队，205 W 领骑员在前方 7 米](../lake-aurora-chase.zh-CN.jpg)
+![在 Lake Aurora 跟随 205 W 领骑员爬坡，右下角显示距离差](../lake-aurora-chase.zh-CN.jpg)

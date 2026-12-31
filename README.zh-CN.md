@@ -9,9 +9,13 @@
 
 两种模式都支持 Wahoo KICKR 等蓝牙 FTMS 骑行台，也可以用模拟功率试骑。还可以连接[功率脚踏](docs/wiki/Trainers.zh-CN.md#功率计)、使用 [ERG 模式](docs/wiki/Trainers.zh-CN.md#erg-模式)，或[用 Zwift Click v2 换档](docs/wiki/Trainers.zh-CN.md#虚拟变速与-zwift-click-v2)。
 
-![Lake Aurora 出发界面，显示距离、爬升和开始骑行按钮](docs/lake-aurora-group.zh-CN.jpg)
+**Lake Aurora · 网页端 WebGL**
 
-![小雨中的华盛顿湖环线，跟车视角下的林荫弯道](docs/lake-washington-rain.zh-CN.jpg)
+![Lake Aurora 起点，骑手沿着湖岸驶向雪山](docs/lake-aurora-group.zh-CN.jpg)
+
+| 华盛顿湖环线 · 网页端 WebGL | Lake Aurora · Linux 桌面端 ThreeRT 混合光追 |
+| --- | --- |
+| ![华盛顿湖环线小雨中的跟车视角，左侧显示实时功率和踏频](docs/lake-washington-rain.zh-CN.jpg) | ![Linux 客户端的 Lake Aurora 湖畔弯道，小地图显示 ThreeRT 混合光追已开启，渲染分辨率为 1440p](docs/desktop-threert.zh-CN.jpg) |
 
 ## 单人训练
 
