@@ -10,25 +10,21 @@ Import GPX files from Files and use the share sheet for FIT files and photos. Us
 
 Use Node 24, Xcode, XcodeGen and an iOS 17.4 or newer deployment target. Run from the repository root.
 
+Complete Xcode first launch, install the desired iOS runtime and install rustup. Device and Apple Silicon simulator builds use separate static libraries. Choose one build command for your destination.
+
 ```sh
 npm ci
-npm run ios:build -- --check
+rustup toolchain install 1.100.0 --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown
+npm run ios:setup-metal
+npm run ios:build -- --check             # iPhone / iPad
+npm run ios:build -- --simulator --check # Apple Silicon Simulator
 open .local/ios/VirtualBike.xcodeproj
 ```
 
-Select your development team and bundle identifier in Xcode or set `VB_IOS_TEAM` and `VB_IOS_ID` before generation. Choose a device and Run. Edit sources under `ios/` and regenerate after web or resource changes. The default build uses WebGL and can run in Simulator. It includes the available Lake Washington, Lake Washington Loop and Hurricane Ridge worlds in `.local/worlds`.
+The last build determines the destination. Configure device signing in Xcode or set `VB_IOS_TEAM` and `VB_IOS_ID` before generation. Edit sources under `ios/` and regenerate after web or resource changes.
 
-## ThreeRT on a device
+## ThreeRT and checks
 
-Install Rust 1.100.0 and its `aarch64-apple-ios` target. With a physical arm64 device, use the following commands before opening the same project.
+ThreeRT renders through Metal at 540p. The map reports Hybrid RT or Raster. Use **More → Retry ThreeRT** after a failure. Run **Product → Test** in Xcode for the ride test. Simulator Metal support varies. Without a Metal device the test checks the error state and ride controls only. Check ray tracing, signing, camera capture, Bluetooth permissions, background recovery and resistance release on compatible physical hardware.
 
-```sh
-npm run ios:setup-metal
-npm run ios:metal
-```
-
-This build starts ThreeRT behind the web controls and retains WebGL for fallback. Toggle the renderer in **More → ThreeRT**. The extra runtime and scenery increase the bundle size.
-
-## Verification
-
-On Linux, the build scripts stage assets and the XcodeGen specification only. After staging, use `npx playwright install webkit` and `npm run ios:check` to exercise the interface with simulated native messages. The test covers sensor decoding, ERG, interruption, FIT sharing and history. It does not run CoreBluetooth, Metal or UIKit. Verify permissions, background recovery, resistance release, rendering and signing on an iPhone or iPad before distribution.
+Run `npm run ios:build -- --assets-only`, `npx playwright install webkit` and `npm run ios:check` to exercise sensor decoding, ERG, interruption, renderer modes, restart, FIT sharing and history with simulated native messages. This check does not run UIKit, Metal or CoreBluetooth. Linux stages resources and project settings only.

@@ -25,10 +25,12 @@ npm test
 # 安装 Bleak 后可运行蓝牙桥接测试
 .venv/bin/python -m unittest discover -s tests
 npm run build
-npx playwright install chromium --only-shell
+npx playwright install chromium
 npm run test:browser
 npm run preview
 ```
+
+浏览器测试需要可用的 WebGPU 硬件。用已安装的 Chrome 运行时，执行 `VB_BROWSER=chrome npm run test:browser`。
 
 在同一端口启动预览前，请先停止开发服务。浏览器测试使用模拟骑行台，不会上传真实活动。
 
@@ -51,7 +53,7 @@ npm run preview
 | [FIT 导出](../../src/fit.ts) | 编码 GPS、海拔、传感器读数和汇总数据 |
 | [其他设备](../../src/sensors.ts) | 独立于骑行台连接功率计和 Zwift Click 遥控器 |
 | [骑行台](../../src/trainer.ts) | 解码 FTMS 数据包，通过两种蓝牙连接方式依次发送控制指令 |
-| [场景](../../src/scene.ts)、[景观](../../src/landscape.ts)与[骑手](../../src/rider.ts) | 使用 Three.js 渲染，按需载入道路和景观，依据踏板和车把位置计算骑手关节姿态 |
+| [场景](../../native/main.ts)、[景观](../../native/scenery.ts)与[骑手](../../src/cyclist-rig.ts) | 使用 Three.js 渲染，按需载入道路和景观，依据踏板和车把位置计算骑手关节姿态 |
 | [比赛客户端](../../src/race.ts)、[房间](../../server/races.mjs)与[比赛服务器](../../server/race-server.mjs) | 处理多人比赛、校验房主权限并计算排名，详见 [WebSocket API](Racing.md#api-and-limits) |
 | [本地服务](../../server/api.mjs) | 在服务端管理账号凭据，提供可选的 Linux 蓝牙桥接 |
 

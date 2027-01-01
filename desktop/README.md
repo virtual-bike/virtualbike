@@ -17,11 +17,11 @@ Use **Connect trainer** or the heart-rate button and select the intended device.
 
 ![Lakeside bend on Lake Aurora in the Linux desktop app with the ThreeRT Hybrid RT badge showing 1440p](../docs/desktop-threert.jpg)
 
-Local builds start ThreeRT automatically. WebGL covers startup until the first native frame arrives. The map badge shows `ThreeRT · Hybrid RT` when hardware ray tracing is active and `ThreeRT · Raster` when ThreeRT uses rasterization. The app falls back to WebGL on a renderer failure. Use **More → ThreeRT** or Ctrl/Cmd + Shift + R to switch during a ride. Launch with `npm run desktop -- --webgl` to skip automatic startup. Fully quit an older running version before launching a new build.
+Both Linux and macOS use ThreeRT. The map shows `ThreeRT · Hybrid RT` when hardware ray tracing is active and `ThreeRT · Raster` for rasterization. If the renderer fails, use **More → Retry ThreeRT**. Fully quit an older running version before launching a new build.
 
-In **Settings → ThreeRT resolution**, choose 1280 × 720, 1920 × 1080 (default), 2560 × 1440 or 3840 × 2160. **Save settings** keeps the choice across launches. Opening settings pauses the ride. Changing resolution restarts only the renderer. The map badge reports the actual ThreeRT render size once the first new frame arrives. The window fits that image to the display density and aspect ratio. Adaptive resolution in **Graphics** applies only to the WebGL scene.
+In **Settings → ThreeRT resolution**, choose 1280 × 720, 1920 × 1080 (default), 2560 × 1440 or 3840 × 2160. **Save settings** keeps the choice across launches. Opening settings pauses the ride. Changing resolution restarts only the renderer. The map badge reports the actual ThreeRT render size once the first new frame arrives. The window fits that image to the display density and aspect ratio.
 
-A local Unix socket carries the pixels to the desktop window. WebGL composites the image and filters. Each 4K frame transfers four times as much data as 1080p. Choose a lower resolution if motion is uneven. One ride owns the map, HUD, sensors and recording. Native light, materials, weather and camera framing differ from the web scene. Unmatched GPX routes use simplified scenery. Alternate photo angles use the web scene.
+A local Unix socket carries frames to a 2D canvas for display and photo capture. Each 4K frame transfers four times as much data as 1080p. Choose a lower resolution if motion is uneven. One ride owns the HUD, sensors and recording. Routes without matching bundled scenery use simplified surroundings.
 
 ## Build and check
 
@@ -36,8 +36,8 @@ npm run desktop
 npm run desktop:check
 ```
 
-Install the [native build prerequisites](../native/README.md) on the target system. Packaging builds ThreeRT automatically. To omit the native runtime, skip `native:setup` and use `VB_WEBGL=1 npm run desktop:package`. Use `VB_REQUIRE_RT=1 npm run desktop:check` to require hardware ray tracing in the ride window.
+Install the [native prerequisites](../native/README.md) on the target OS and architecture. Linux requires a Vulkan driver and JavaScriptCoreGTK 6.0. Packaging builds ThreeRT automatically.
 
 The builder includes available `lake-washington`, `lake-washington-loop` and `hurricane-ridge` worlds from `.local/worlds`. The latter two appear as offline rides on the first route screen. Installed worlds take priority over bundled copies. Other local maps and credentials stay out of the archive.
 
-Archives go to `.local/VirtualBike-Desktop-*`. To cross-package the WebGL app from Linux, install bsdtar and run `npm run desktop:package -- darwin arm64` or `npm run desktop:package -- darwin x64`. The desktop check runs the current platform's packaged executable with a temporary profile and requires a graphical session. It simulates Bluetooth discovery. On an Apple M5, run `VB_REQUIRE_RT=1 VB_TEST_RESOLUTIONS=1 npm run desktop:check` to check Metal ray tracing at all four resolutions, ride state and WebGL switching. Real trainer control, AirPlay and live Strava authorization require separate device checks.
+Archives go to `.local/VirtualBike-Desktop-*`. Tests use a graphical session, a temporary profile and simulated Bluetooth discovery. On Apple M5, run `VB_REQUIRE_RT=1 VB_TEST_RESOLUTIONS=1 npm run desktop:check` for Metal ray tracing at all four resolutions and `THREERT_HWRT=0 npm run desktop:check` for rasterization. Check real trainer control, AirPlay and live Strava authorization separately.

@@ -8,7 +8,7 @@
 
 Select **Finish** or reach the end of the course. The summary shows distance, time and ascent, followed by average and maximum power, heart rate, cadence and speed. Reopen it from **History**. Power averages include coasting. Average speed uses recorded distance and duration. Paused time is excluded from local rides. Heart rate and cadence are averaged over recorded samples. A dash means no reading is available.
 
-**Automatic ride photos** is on by default. VirtualBike takes up to five photos as you ride, including side and wide views, without switching your camera. Turn this off in Settings. Press **S** for a manual shot even while paused. The limit is 12 photos per ride. Only the 3D scene is captured. Photos stay with the activity in this browser. Use the arrows to choose a photo, then **Save JPEG** or **Save all (ZIP)**.
+**Automatic ride photos** is on by default. VirtualBike takes up to five photos from the current camera as you ride. Turn this off in Settings. Press **S** for a manual shot even while paused. The limit is 12 photos per ride. Only the 3D scene is captured. Photos stay with the activity in this browser. Use the arrows to choose a photo, then **Save JPEG** or **Save all (ZIP)**.
 
 [Connect Strava](Connections.md) to upload a ride. After a successful upload, select **Open on Strava**. The [public upload API](https://developers.strava.com/docs/uploads/) accepts activity files. Photos must be [added separately on Strava](https://support.strava.com/en-us/articles/15401859-how-do-i-add-videos-and-photos-to-my-activity). On the Strava website choose **Edit → Media**, add the JPEGs and save. Extract the ZIP first if you downloaded the whole set.
 

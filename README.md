@@ -9,13 +9,11 @@
 
 Connect a Wahoo KICKR or another Bluetooth FTMS trainer, or try either mode with simulated power. Add [power pedals](docs/wiki/Trainers.md#power-meters), hold a target in [ERG mode](docs/wiki/Trainers.md#erg-mode) or [shift with a Zwift Click v2](docs/wiki/Trainers.md#virtual-gears-and-zwift-click-v2).
 
-**Lake Aurora · WebGL in the browser**
+**Lake Aurora · ThreeRT in the browser (WebGPU)**
 
-![Riders on the lakeshore below the snowy peaks at the start of Lake Aurora](docs/lake-aurora-group.jpg)
+![Riding Lake Aurora with the ThreeRT raster badge on the map](docs/browser-threert.jpg)
 
-| Lake Washington Loop · WebGL in the browser | Lake Aurora · ThreeRT Hybrid RT on Linux |
-| --- | --- |
-| ![Chase view in light rain on Lake Washington Loop with live power and cadence](docs/lake-washington-rain.jpg) | ![Lakeside bend on Lake Aurora in the Linux desktop app with the ThreeRT Hybrid RT badge showing 1440p](docs/desktop-threert.jpg) |
+Use HTTPS or localhost with WebGPU and hardware acceleration enabled. ThreeRT uses rasterization in the browser and can use hybrid ray tracing on compatible native devices. Ride sessions no longer fall back to WebGL.
 
 ## Train solo
 
@@ -41,7 +39,7 @@ Got an invite? Open the link and select **Join race**.
 
 ## Run from source
 
-To try local changes, use [Node.js 22.18+](https://nodejs.org/) and a browser with WebGL 2 and hardware acceleration enabled.
+To try local changes, use [Node.js 22.18+](https://nodejs.org/) and a browser with WebGPU and hardware acceleration enabled.
 
 ```sh
 git clone https://github.com/virtual-bike/virtualbike.git
@@ -52,9 +50,9 @@ npm run dev
 
 Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/). On subsequent runs, start the server with `npm run dev` from the project root. See the [development guide](docs/wiki/Development.md) for tests and builds.
 
-The [Linux and macOS desktop app](desktop/README.md) shares the web ride screen, trainer connections, workouts, races and ride history. Local builds use ThreeRT in the main window by default.
+The [Linux and macOS desktop app](desktop/README.md) shares the web ride screen, trainer connections, workouts, races and ride history. Both use ThreeRT in the main window.
 
-The [iPhone and iPad preview](ios/README.md) includes a CoreBluetooth bridge and an optional ThreeRT Metal build.
+The [iPhone and iPad preview](ios/README.md) includes a CoreBluetooth bridge and ThreeRT on Metal.
 
 Try the [Linux and macOS native client with ThreeRT](native/README.md) for offline riding with hardware ray tracing and simulated power.
 

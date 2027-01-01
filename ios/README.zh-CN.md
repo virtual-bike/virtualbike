@@ -10,25 +10,21 @@
 
 准备 Node 24、Xcode 和 XcodeGen，部署目标为 iOS 17.4 或更新版本。以下命令都在仓库根目录执行。
 
+先在 Xcode 中完成首次启动设置并安装所需的 iOS 运行时。安装 rustup。模拟器和真机使用独立的静态库，按运行目标选择下面的一条构建命令。
+
 ```sh
 npm ci
-npm run ios:build -- --check
+rustup toolchain install 1.100.0 --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown
+npm run ios:setup-metal
+npm run ios:build -- --check             # iPhone / iPad
+npm run ios:build -- --simulator --check # Apple Silicon Simulator
 open .local/ios/VirtualBike.xcodeproj
 ```
 
-在 Xcode 中设置开发团队和应用标识，或在生成工程前设置 `VB_IOS_TEAM` 和 `VB_IOS_ID`。选好目标设备后运行。源文件在 `ios/` 下，网页或资源变化后重新生成工程。默认使用 WebGL，支持模拟器。如果 `.local/worlds` 中已安装华盛顿湖沿岸、环湖和 Hurricane Ridge 地图，构建时会一并打包。
+最后一次构建决定工程的运行目标。真机签名可在 Xcode 中配置，也可在生成前设置 `VB_IOS_TEAM` 和 `VB_IOS_ID`。修改 `ios/` 中的源码，网页或资源变化后重新生成工程。
 
-## 真机 ThreeRT
+## ThreeRT 与验证
 
-安装 Rust 1.100.0 及其 `aarch64-apple-ios` 目标。使用 arm64 真机时，先运行以下命令，再打开同一个 Xcode 工程。
+ThreeRT 通过 Metal 渲染，输出高度为 540p。小地图显示 Hybrid RT 或 Raster。渲染失败时，可在“更多”里选择“重新启动 ThreeRT”。在 Xcode 中选择 **Product → Test** 运行骑行测试。模拟器的 Metal 支持有限，无 Metal 设备时只验证错误提示和骑行控制。请在兼容真机上检查光追、签名、相机取景、蓝牙权限、后台恢复和阻力释放。
 
-```sh
-npm run ios:setup-metal
-npm run ios:metal
-```
-
-这个版本默认在网页控件下方显示 ThreeRT 画面，并保留 WebGL 回退。可在“更多 → ThreeRT”切换。另带的运行时和场景资源会增加安装包体积。
-
-## 验证范围
-
-Linux 上的构建脚本只准备资源和 XcodeGen 配置。生成资源后，运行 `npx playwright install webkit` 和 `npm run ios:check`，通过模拟原生消息检查传感器数据、ERG 控阻、暂停、FIT 分享和历史。测试不会运行 CoreBluetooth、Metal 或 UIKit。分发前还需在 iPhone 或 iPad 上验证权限、后台恢复、解除阻力、渲染和签名。
+执行 `npm run ios:build -- --assets-only`、`npx playwright install webkit` 和 `npm run ios:check` 可用模拟的原生消息测试传感器解码、ERG、暂停、渲染模式、重试、FIT 分享和历史记录。此测试不运行 UIKit、Metal 或 CoreBluetooth。Linux 只生成资源和工程配置。

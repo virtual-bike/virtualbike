@@ -26,19 +26,19 @@ The TV shows elapsed time, power, speed, cadence, grade, distance and course pro
 
 Open **Settings → Graphics**. Opening Settings pauses your ride. Save your selection and resume when ready. The browser remembers the preset locally. The controls and ride data stay at the display's native resolution.
 
-| Preset | Frame limit | Maximum 3D pixels | Shadow map |
-| --- | ---: | ---: | ---: |
-| Adaptive (default) | 60 fps | 2.07 million | 1536 × 1536 |
-| Power saver | 30 fps | 0.96 million | 768 × 768 |
-| High detail | 60 fps | 3.69 million | 2048 × 2048 |
+| Preset | Frame limit | Maximum 3D pixels |
+| --- | ---: | ---: |
+| Adaptive (default) | 60 fps | 2.07 million |
+| Power saver | 30 fps | 0.96 million |
+| High detail | 60 fps | 3.69 million |
 
-Adaptive lowers the 3D resolution during sustained slowdowns and restores it gradually. Power saver also skips light scattering and screen-space contact shading. Try it on battery or an integrated GPU. High detail keeps a fixed resolution for the current window and is intended for faster GPUs. Actual frame rates depend on the route and device.
+In the browser, Adaptive lowers the 3D resolution during sustained slowdowns and restores it gradually. Power saver limits both frame rate and resolution. Actual frame rates depend on the route and device.
 
-The nearest [trees](../trees.md) use 3D models, with up to eight in full detail or four in Power saver outside transitions. Grass, ferns and flowers use instanced geometry. The side camera shows the full [rider](../../tools/rider/README.md) and bicycle. Other views share their vertices with simplified meshes. The renderer reuses the scene depth for lighting and skips unchanged frames when stopped.
+On desktop use **Settings → ThreeRT resolution** to select the render size. The default is 1080p. The iOS preview renders at 540p.
 
 ### Weather
 
-Use the weather menu beside the camera button or press **W** to cycle through **Clear**, **Overcast**, **Light rain**, **Rain** and **Fog**. The light, visibility and wet road surface change gradually. Rain streaks move in 3D and disappear behind closer objects. Power saver draws half as many drops. Weather only affects the view. It leaves trainer resistance, simulated speed, elevation and FIT data unchanged.
+Use the weather menu or press **W** to cycle through **Clear**, **Overcast**, **Light rain**, **Rain** and **Fog**. Weather changes light, visibility and road reflections. It leaves trainer resistance, simulated speed, elevation and FIT data unchanged.
 
 The browser remembers manual selections. Open [Lake Aurora in light rain](http://127.0.0.1:5173/?weather=light-rain) to try a temporary override. Links accept `clear`, `overcast`, `light-rain`, `rain` and `fog` on any course.
 
@@ -46,8 +46,4 @@ The browser remembers manual selections. Open [Lake Aurora in light rain](http:/
 
 Press **F** to compare filters in any camera view, or choose **Settings → Camera filter**. The browser remembers the last filter independently of graphics quality. Only the 3D view changes.
 
-- **Cinema** is the default. It pairs cool shadows with warm highlights, softens distant detail and adds a light haze when riding toward the sun.
-- **Natural** keeps neutral grays and crisper distant scenery.
-- **Classic** uses the previous color curve and glow.
-
-Cinema and Natural use 33 × 33 × 33 color lookup tables generated locally. The renderer uses a packed floating-point buffer for bright reflections on devices with `EXT_color_buffer_float` and falls back to an eight-bit sRGB buffer elsewhere. Both paths produce a standard sRGB image. Power saver keeps the color transform and skips the additional light diffusion and backlit haze.
+In the browser and desktop app, **Cinema** (default) adds contrast, **Natural** reduces saturation and **Classic** preserves the original ThreeRT colors.

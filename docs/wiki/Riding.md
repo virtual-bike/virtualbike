@@ -4,7 +4,7 @@
 
 ## Run locally
 
-Use Node.js 22.18 or later with npm and a browser with WebGL 2 and hardware acceleration. No account or trainer is required to ride the included courses.
+Use Node.js 22.18 or later with npm and a browser with WebGPU and hardware acceleration. No account or trainer is required to ride the included courses.
 
 ```sh
 npx virtualbike

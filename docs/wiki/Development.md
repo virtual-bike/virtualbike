@@ -25,10 +25,12 @@ npm test
 # Optional bridge tests after installing Bleak
 .venv/bin/python -m unittest discover -s tests
 npm run build
-npx playwright install chromium --only-shell
+npx playwright install chromium
 npm run test:browser
 npm run preview
 ```
+
+Browser tests require hardware WebGPU. To use an installed Chrome, run `VB_BROWSER=chrome npm run test:browser`.
 
 Stop the dev server before running preview on the same port. Browser tests use a simulated trainer and never upload activities.
 
@@ -51,7 +53,7 @@ For a stable release, update the version in `package.json` and `package-lock.jso
 | [FIT export](../../src/fit.ts) | Encode rides with GPS, elevation, sensor readings and totals |
 | [Sensors](../../src/sensors.ts) | Pair power meters and Zwift Click remotes independently of the trainer |
 | [Trainer](../../src/trainer.ts) | Decode FTMS packets and serialize control procedures over either Bluetooth transport |
-| [Scene](../../src/scene.ts), [landscape](../../src/landscape.ts) and [rider](../../src/rider.ts) | Render with Three.js, stream road segments and scenery, and solve rider joints against the pedals and bars |
+| [Scene](../../native/main.ts), [landscape](../../native/scenery.ts) and [rider](../../src/cyclist-rig.ts) | Render with Three.js, stream road segments and scenery, and solve rider joints against the pedals and bars |
 | [Race client](../../src/race.ts), [rooms](../../server/races.mjs) and [shared server](../../server/race-server.mjs) | Run multiplayer races, enforce host permissions and calculate standings. See the [WebSocket API](Racing.md#api-and-limits). |
 | [Local server](../../server/api.mjs) | Keep account credentials server-side and broker optional Linux Bluetooth access |
 

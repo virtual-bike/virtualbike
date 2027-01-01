@@ -28,7 +28,7 @@ Linux 版需要兼容的系统、Vulkan 显卡驱动、桌面显示环境、系�
 
 ## 从源码构建
 
-准备 Node 24、npm、Git、Rust 1.100.0 和 Cargo、本地编译工具链、字体和 tar。macOS 可安装 Xcode Command Line Tools。Linux 还需要 pkg-config 和 JavaScriptCoreGTK 6.0 开发文件。首次构建需要联网下载依赖。
+准备 Node 24、npm、Git、Rust 1.100.0 和 Cargo、本地编译工具链、字体和 tar。macOS 可安装 Xcode Command Line Tools。Linux 还需要 pkg-config、FreeType、Fontconfig 和 JavaScriptCoreGTK 6.0 开发文件。首次构建需要联网下载依赖。
 
 ```sh
 npm ci

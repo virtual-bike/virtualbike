@@ -28,7 +28,7 @@ The default internal render scale is 1. For slower GPUs try `./VirtualBike --ren
 
 ## Build from the source checkout
 
-Use Node 24, npm, Git, Rust 1.100.0 with Cargo, a native build toolchain, fonts and tar. On macOS install Xcode Command Line Tools. Linux also needs pkg-config and JavaScriptCoreGTK 6.0 development files. The first build downloads dependencies.
+Use Node 24, npm, Git, Rust 1.100.0 with Cargo, a native build toolchain, fonts and tar. On macOS install Xcode Command Line Tools. Linux also needs pkg-config, FreeType, Fontconfig and JavaScriptCoreGTK 6.0 development files. The first build downloads dependencies.
 
 ```sh
 npm ci

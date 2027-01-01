@@ -17,11 +17,11 @@ Linux 和 macOS 版用 Electron 运行与网页版相同的骑行界面、本地
 
 ![Linux 客户端的 Lake Aurora 湖畔弯道，小地图显示 ThreeRT 混合光追已开启，渲染分辨率为 1440p](../docs/desktop-threert.zh-CN.jpg)
 
-本机构建默认启动 ThreeRT，首帧到达前先显示 WebGL。右上角小地图的 `ThreeRT · Hybrid RT` 表示当帧启用了硬件光追，`ThreeRT · Raster` 表示 ThreeRT 正在使用光栅化。原生渲染器启动失败或失联时会退回 WebGL。“更多 → ThreeRT”或 Ctrl/Cmd + Shift + R 可在同一次骑行中切换。使用 `npm run desktop -- --webgl` 可跳过自动启动。安装新版本后请完整退出旧进程再启动。
+Linux 和 macOS 均使用 ThreeRT。右上角小地图的 `ThreeRT · Hybrid RT` 表示当前启用了硬件光追，`ThreeRT · Raster` 表示光栅化。渲染器启动失败或失联时，在“更多”里选择“重新启动 ThreeRT”。升级前请完整退出旧版。
 
-在“设置 → ThreeRT 分辨率”中选择 1280 × 720、1920 × 1080（默认）、2560 × 1440 或 3840 × 2160，点“保存设置”后下次启动仍会沿用。打开设置会暂停骑行，切换分辨率只重启渲染进程。小地图会在新画面到达后显示实际的 ThreeRT 分辨率。窗口按屏幕像素密度和宽高比合成画面。“画质”的自适应缩放只影响 WebGL 场景。
+在“设置 → ThreeRT 分辨率”中选择 1280 × 720、1920 × 1080（默认）、2560 × 1440 或 3840 × 2160，点“保存设置”后下次启动仍会沿用。打开设置会暂停骑行，切换分辨率只重启渲染进程。小地图会在新画面到达后显示实际的 ThreeRT 分辨率。窗口按屏幕像素密度和宽高比合成画面。
 
-ThreeRT 通过本机 Unix 套接字将画面交给桌面窗口，WebGL 负责画面合成和滤镜。4K 每帧传输的数据量是 1080p 的四倍，如果卡顿可降低分辨率。地图、仪表、蓝牙控制和记录由同一个骑行会话维护。原生光照、材质、天气和镜头与网页端仍有差异。未匹配本地地图的 GPX 会生成简化的道路环境。其他角度的照片使用网页场景。
+ThreeRT 通过本机 Unix 套接字把画面交给桌面窗口，使用 2D 画布合成和拍照。4K 每帧传输的数据量是 1080p 的四倍，如果卡顿可降低分辨率。仪表、蓝牙和记录由同一个骑行会话维护。未匹配打包地图的路线会生成简化的道路环境。
 
 ## 构建与验证
 
@@ -36,8 +36,8 @@ npm run desktop
 npm run desktop:check
 ```
 
-请在目标机器上按[原生构建说明](../native/README.zh-CN.md)准备 Rust、系统依赖和驱动。打包命令会自动构建 ThreeRT。用 `VB_WEBGL=1 npm run desktop:package` 可跳过原生构建和此前的 `native:setup`。用 `VB_REQUIRE_RT=1 npm run desktop:check` 强制检查主窗口硬件光追。
+请在目标操作系统和架构上按[原生构建说明](../native/README.zh-CN.md)准备 Rust、系统依赖和驱动。Linux 需要 Vulkan 驱动和 JavaScriptCoreGTK 6.0。打包命令会自动构建 ThreeRT。
 
 打包时会读取 `.local/worlds` 下已有的 `lake-washington`、`lake-washington-loop` 和 `hurricane-ridge` 三张地图。后两张会直接出现在路线首页并标明离线可用。用户安装的同名地图优先。其他本地地图和密钥不会打包。
 
-压缩包输出到 `.local/VirtualBike-Desktop-*`。在 Linux 上交叉构建 Mac 的 WebGL 版时，需要安装 bsdtar，执行 `npm run desktop:package -- darwin arm64` 或 `npm run desktop:package -- darwin x64`。桌面测试需要图形环境，会使用临时数据目录和模拟蓝牙设备。在 Apple M5 上可用 `VB_REQUIRE_RT=1 VB_TEST_RESOLUTIONS=1 npm run desktop:check` 检查四档分辨率的 Metal 硬件光追、骑行状态和 WebGL 切换。真实骑行台、AirPlay 和 Strava 授权需单独验证。
+压缩包输出到 `.local/VirtualBike-Desktop-*`。桌面测试需要图形环境，会使用临时数据目录和模拟蓝牙设备。在 Apple M5 上可用 `VB_REQUIRE_RT=1 VB_TEST_RESOLUTIONS=1 npm run desktop:check` 检查四档分辨率的 Metal 硬件光追和骑行状态。使用 `THREERT_HWRT=0 npm run desktop:check` 检查光栅化。真实骑行台、AirPlay 和 Strava 授权需单独验证。
