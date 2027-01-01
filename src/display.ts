@@ -1,6 +1,7 @@
 import { desktopResolution } from './quality.ts'
 import type { RideGroup } from './group.ts'
-import type { Course } from './world.ts'
+import type { Terrain } from './geography.ts'
+import type { Course, Tile } from './world.ts'
 
 // One ride owns physics, clocks, sensor input and recording. Only send geometry
 // on route changes, never asset URLs, API tokens or activity records.
@@ -15,11 +16,12 @@ export type Frame = {
   weather?: string
   riders: { index: number; distance: number; offset: number; rpm: number }[]
 }
-interface Display {
-  autoStart?: boolean
+export interface Display {
+  reset?(course: Course, geography: Map<Tile, Terrain>): void
+  photo?(): Promise<Blob>
   resolution?(value: string): void
   present?(draw: (pixels: Uint8Array, width: number, height: number) => void): void
-  toggle(): void
+  start(): void
   listen(fn: (status: string, height?: number) => void): void
   send(packet: { road: Road } | Frame): void
 }
@@ -44,8 +46,7 @@ export function connectDisplay(button: HTMLButtonElement, failed: () => void) {
     next = 0,
     still = '',
     steady = 0
-  button.hidden = false
-  button.onclick = () => link.toggle()
+  button.onclick = () => link.start()
   const badge = button.ownerDocument?.getElementById('rendererMode')
   let mode = ''
   function report(height?: number) {
@@ -58,7 +59,7 @@ export function connectDisplay(button: HTMLButtonElement, failed: () => void) {
           (mode === 'hybrid' ? 'Hybrid RT' : 'Raster') +
           (height ? ' · ' + height + 'p' : '')
         : state === 'closed' || state === 'error'
-          ? 'WebGL'
+          ? 'ThreeRT ×'
           : 'ThreeRT …'
   }
   link.listen((status, height) => {
@@ -71,6 +72,7 @@ export function connectDisplay(button: HTMLButtonElement, failed: () => void) {
       mode = ''
       delete button.dataset.renderer
     }
+    button.hidden = status !== 'error'
     button.dataset.state = status
     report(height)
     if (status === 'rendered') return
@@ -78,15 +80,10 @@ export function connectDisplay(button: HTMLButtonElement, failed: () => void) {
     last = undefined
     still = ''
     steady = 0
-    button.ariaPressed = String(active || status === 'starting')
     if (status === 'error') failed()
   })
   link.resolution?.(savedResolution())
-  if (link.autoStart) link.toggle()
-  else if (link.present) {
-    button.dataset.state = 'closed'
-    report()
-  }
+  link.start()
   return (
     now: number,
     route: Course,

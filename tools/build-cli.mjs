@@ -40,3 +40,4 @@ copyFileSync(
   'node_modules/three/examples/jsm/libs/basis/README.md',
   'build/licenses/basis-universal.md',
 )
+copyFileSync('vendor/threert/LICENSE', 'build/licenses/ThreeRT-browser.txt')

@@ -1,95 +1,113 @@
-import * as T from 'three'
-import type { Look } from './film.ts'
+import { readLook, type Look } from './film.ts'
+import { FrameBudget, qualitySetting, type Quality } from './quality.ts'
+import type { Weather } from './weather.ts'
+import type { Course, Tile } from './world.ts'
+import type { Terrain } from './geography.ts'
 
-export type NativeFrame = { draw: () => void; width: number; height: number }
-
-export function desktopPresentation(
-  canvas: HTMLCanvasElement,
-  renderer: T.WebGLRenderer,
-  weather: T.Vector4,
-  look: () => Look,
-  show: (frame?: NativeFrame) => void,
-) {
-  // Present native pixels in the existing ride canvas, so TV capture, photos
-  // and the DOM controls share the same view. Only the blit uses WebGL.
-  const display = window.rideDisplay
-
-  if (display?.present) {
-    let image: T.DataTexture | undefined
-    const crop = new T.Vector2(1, 1)
-    const plane = new T.Mesh(
-      new T.PlaneGeometry(2, 2),
-      new T.ShaderMaterial({
-        uniforms: {
-          frame: { value: null as T.DataTexture | null },
-          crop: { value: crop },
-          style: { value: 0 },
-          rain: { value: 0 },
-          time: { value: 0 },
-        },
-        vertexShader:
-          'uniform vec2 crop; varying vec2 v; void main(){ v = (uv-0.5)*crop+0.5; gl_Position = vec4(position.xy,0.,1.); }',
-        fragmentShader: `
-        uniform sampler2D frame;
-        varying vec2 v;
-        uniform float style, rain, time;
-        void main(){
-          vec3 rgb=texture2D(frame,v).rgb;
-          if(style==1.) rgb=(rgb-.42)*1.045+.42+vec3(.009,.003,-.006);
-          if(style==2.) rgb=mix(rgb,vec3(dot(rgb,vec3(.2126,.7152,.0722))),.12);
-          if(rain>0.){
-            vec2 q=vec2(v.x+v.y*.09,v.y+time*1.32)*vec2(410.,20.);
-            vec2 cell=floor(q);
-            float id=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.54);
-            vec2 f=fract(q)-.5;
-            float streak=max(0.,1.-abs(f.x)*4.)*max(0.,1.-abs(f.y)*3.);
-            rgb+=.28*streak*step(1.-rain*.095,id);
-          }
-          gl_FragColor=vec4(rgb,1.);
-        }`,
-        depthTest: false,
-        depthWrite: false,
-      }),
-    )
-    plane.frustumCulled = false
-    const screen = new T.OrthographicCamera()
-    display.present((pixels, width, height) => {
-      if (pixels.length !== width * height * 4) return
-      const uniforms = plane.material.uniforms
-      const previous = image
-      if (!image || image.image.width !== width || image.image.height !== height) {
-        image?.dispose()
-        image = new T.DataTexture(null, width, height)
-        image.flipY = true
-        image.magFilter = image.minFilter = T.LinearFilter
-        uniforms.frame.value = image
+// The ride controller owns the HUD. It never allocates another 3D scene behind
+// a ThreeRT surface. Desktop frames stay on a canvas for TV and JPEG capture.
+export function createScene(canvas: HTMLCanvasElement, initial: Weather) {
+  const link = window.rideDisplay
+  let look = readLook(localStorage.getItem('look'))
+  let weather = initial
+  let camera = 0
+  const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
+  const geography = new Map<Tile, Terrain>()
+  let draw = () => {}
+  if (link?.present) {
+    const source = document.createElement('canvas')
+    const buffer = source.getContext('2d', { alpha: false })!
+    const output = canvas.getContext('2d', { alpha: false })!
+    draw = () => {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight
+      if (!w || !h || !canvas.dataset.resolution) return
+      const ratio = Math.min(devicePixelRatio, source.width / w, source.height / h)
+      const width = Math.round(w * ratio),
+        height = Math.round(h * ratio)
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width
+        canvas.height = height
       }
-      image.image.data = pixels
-      image.needsUpdate = true
-      uniforms.style.value = look() === 'Cinema' ? 1 : look() === 'Natural' ? 2 : 0
-      uniforms.rain.value = weather.w
-      uniforms.time.value = performance.now() / 1000
-      if (previous !== image) {
-        canvas.dataset.resolution = width + 'x' + height
-        show({
-          width,
-          height,
-          draw: () => {
-            const ratio = (canvas.width * height) / (Math.max(canvas.height, 1) * width)
-            crop.set(Math.min(1, ratio), Math.min(1, 1 / ratio))
-            renderer.render(plane, screen)
-          },
-        })
-      } else renderer.render(plane, screen)
-    })
-    display.listen((state) => {
-      if ((state === 'closed' || state === 'error') && image) {
-        image.dispose()
-        image = undefined
-        plane.material.uniforms.frame.value = null
-        delete canvas.dataset.resolution
-        show()
+      const scale = Math.max(width / source.width, height / source.height)
+      const sw = width / scale,
+        sh = height / scale
+      output.filter =
+        look === 'Cinema' ? 'contrast(105%)' : look === 'Natural' ? 'saturate(88%)' : 'none'
+      output.drawImage(
+        source,
+        (source.width - sw) / 2,
+        (source.height - sh) / 2,
+        sw,
+        sh,
+        0,
+        0,
+        width,
+        height,
+      )
+      output.filter = 'none'
+      if (weather === 'rain' || weather === 'light-rain') {
+        output.strokeStyle = '#ffffff33'
+        output.beginPath()
+        for (let n = weather === 'rain' ? 360 : 130; n > 0; --n) {
+          const x = Math.random() * width,
+            y = Math.random() * height
+          output.moveTo(x, y)
+          output.lineTo(x - 1, y + 9)
+        }
+        output.stroke()
       }
+    }
+    link.present((pixels, width, height) => {
+      if (pixels.byteLength !== width * height * 4) return
+      if (source.width !== width || source.height !== height) {
+        source.width = width
+        source.height = height
+      }
+      const rgba = new Uint8ClampedArray(
+        pixels.buffer as ArrayBuffer,
+        pixels.byteOffset,
+        pixels.byteLength,
+      )
+      buffer.putImageData(new ImageData(rgba, width, height), 0, 0)
+      canvas.dataset.resolution = width + 'x' + height
+      draw()
     })
+    new ResizeObserver(draw).observe(canvas)
+  }
+  return {
+    budget,
+    geography,
+    invalidate: () => draw(),
+    reset(course: Course) {
+      geography.clear()
+      link?.reset?.(course, geography)
+    },
+    camera: () => (camera = (camera + 1) % 4),
+    setWeather(value: Weather) {
+      weather = value
+    },
+    get look() {
+      return look
+    },
+    setLook(value: Look) {
+      look = value
+      localStorage.setItem('look', value)
+      draw()
+    },
+    quality(value: Quality) {
+      budget.set(value)
+    },
+    async photograph() {
+      if (link?.photo) return link.photo()
+      if (!canvas.dataset.resolution) throw Error('Waiting for ThreeRT')
+      return new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (image) => (image ? resolve(image) : reject(Error('Photo unavailable.'))),
+          'image/jpeg',
+          0.92,
+        )
+      })
+    },
   }
 }

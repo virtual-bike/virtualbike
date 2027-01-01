@@ -14,10 +14,10 @@ const env = {
   VB_DESKTOP_TEST: '1',
   LANG: 'en_US.UTF-8',
 }
-const launch = (webgl = false) =>
+const launch = () =>
   electron.launch({
     executablePath: binary,
-    args: ['--lang=en-US', ...(webgl ? ['--webgl'] : [])],
+    args: ['--lang=en-US'],
     env,
     timeout: 20000,
   })
@@ -77,7 +77,7 @@ try {
     await click('apply')
     await expectSize(width, height)
   }
-  if (process.env.VB_REQUIRE_RT) expect(linked).toBe(true)
+  expect(linked).toBe(true)
   if (linked) {
     await expect(mode).toHaveAttribute('data-state', 'rendered', { timeout: 45000 })
     if (process.env.VB_REQUIRE_RT)
@@ -140,11 +140,10 @@ try {
     await expect(page.locator('#threeRT')).toHaveAttribute('data-state', 'rendered', {
       timeout: 30000,
     })
-    console.log(
-      'ThreeRT after startup',
-      await page.locator('#threeRT').getAttribute('aria-pressed'),
-    )
-    await expect(page.locator('#threeRT')).toHaveAttribute('aria-pressed', 'true')
+    await expect(mode).toBeHidden()
+    expect(await canvas.evaluate((el) => !!el.getContext('2d'))).toBe(true)
+    await click('photo')
+    await expect(page.locator('#toast')).toContainText('Photo saved')
     await click('settings')
     await expect(page.locator('#threeRTResolution')).toHaveValue('1080')
     await page.selectOption('#threeRTResolution', '1440')
@@ -160,10 +159,7 @@ try {
     await expect(page.locator('#watts')).toHaveText('190')
     await click('toggle')
     await expect(page.locator('#time')).not.toHaveText(time, { timeout: 10000 })
-    await click('tools summary')
-    await click('threeRT')
-    await expect(page.locator('#threeRT')).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.locator('#rendererMode')).toHaveText('WebGL')
+    await expect(mode).toBeHidden()
   }
   await expect(page.locator('#toggle')).toContainText('Pause')
   await click('toggle')
@@ -184,9 +180,11 @@ try {
   await expect(tv.locator('.tv-view')).toBeVisible()
   await tv.close()
   await app.close()
-  app = await launch(true)
+  app = await launch()
   const again = await app.firstWindow()
-  if (linked) await expect(again.locator('#threeRT')).toHaveAttribute('aria-pressed', 'false')
+  await expect(again.locator('#threeRT')).toHaveAttribute('data-state', 'rendered', {
+    timeout: 60000,
+  })
   if (linked) {
     await again.click('#settings')
     await expect(again.locator('#threeRTResolution')).toHaveValue('1440')

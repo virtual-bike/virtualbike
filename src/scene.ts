@@ -1,4 +1,3 @@
-import { desktopPresentation, type NativeFrame } from './presentation.ts'
 import { photoreal, daylightDirection, lightFromSky } from './photoreal.ts'
 import type { Facade } from './buildings.ts'
 import { readPng } from './background.ts'
@@ -80,7 +79,6 @@ export function createScene(
   const weather = weatherState(initialWeather)
   const rain = precipitation()
   const pipeline = optics(renderer, weather.values)
-  let nativeFrame: NativeFrame | undefined
   const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
   const sunDir = new T.Vector3()
   renderer.shadowMap.enabled = true
@@ -158,20 +156,10 @@ export function createScene(
     const dpr = photoreal && budget.quality !== 'eco'
       ? Math.max(1.4, window.devicePixelRatio)
       : window.devicePixelRatio
-    // WebGL's adaptive budget applies to its own scene. Keep the native
-    // presentation sharp up to the display's physical pixel density.
-    const ratio = nativeFrame
-      ? Math.min(window.devicePixelRatio, nativeFrame.width / w, nativeFrame.height / h)
-      : budget.pixelRatio(w, h, dpr)
-    renderer.setPixelRatio(ratio)
+    renderer.setPixelRatio(budget.pixelRatio(w, h, dpr))
     renderer.setSize(w, h, false)
-    if (nativeFrame) nativeFrame.draw()
-    else pipeline.resize(canvas.width, canvas.height, budget.quality === 'eco')
+    pipeline.resize(canvas.width, canvas.height, budget.quality === 'eco')
   }
-  desktopPresentation(canvas, renderer, weather.values, () => pipeline.look, (frame) => {
-    nativeFrame = frame
-    resize()
-  })
   resize()
   new ResizeObserver(resize).observe(canvas)
   // Generated meshes already use world coordinates. Skip those beyond
@@ -492,8 +480,7 @@ export function createScene(
     if (photoreal) scene.environmentIntensity = 0.13 * (1 - 0.8 * cloud)
     rain.update(weather.values.w, dt, budget.quality === 'eco', forward, speed)
     preview?.beforeDraw(scene, camera)
-    // Keep camera and photo capture up to date while Metal presents below WebKit.
-    if (!nativeFrame && !document.documentElement.classList.contains('metal')) drawWithSplats(camera)
+    drawWithSplats(camera)
   }
   function drawWithSplats(view: T.PerspectiveCamera) {
     horizonLayer?.update(view, canvas, false)
@@ -527,8 +514,7 @@ export function createScene(
           bike.root.visible = true
           if (side) bike.update(0, 0, lastDistance, true)
         }
-        if (nativeFrame && shot === camera) nativeFrame.draw()
-        else drawWithSplats(shot)
+        drawWithSplats(shot)
         canvas.toBlob(
           (image) => (image ? resolve(image) : reject(Error('Photo unavailable.'))),
           'image/jpeg',
@@ -538,8 +524,7 @@ export function createScene(
         if (shot !== camera) {
           bike.root.visible = visible
           if (view === 'side') bike.update(0, 0, lastDistance, mode === 3)
-          if (nativeFrame) nativeFrame.draw()
-          else drawWithSplats(camera)
+          drawWithSplats(camera)
         }
       }
     })
@@ -572,7 +557,7 @@ export function createScene(
       resize()
     },
     adapt(dt: number) {
-      if (!nativeFrame && budget.observe(dt)) resize()
+      if (budget.observe(dt)) resize()
     },
     geography,
     get partial() {

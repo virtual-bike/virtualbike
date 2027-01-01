@@ -1,4 +1,4 @@
-/* UIKit supplies safe area insets. WebKit draws the controls over either renderer. */
+/* UIKit supplies safe area insets. WebKit draws the controls over the Metal layer. */
 html.metal,
 html.metal body {
   background: transparent;
@@ -19,10 +19,6 @@ html.metal #scene {
   max-height: calc(100dvh - 120px);
   overflow: auto;
   overscroll-behavior: contain;
-}
-.ios #threeRT[data-state='starting']::after,
-.ios #threeRT[data-state='ready']::after {
-  content: '…';
 }
 /* There is no Node credential service in an iOS app. File import and HTTPS races remain available. */
 .ios :is(#sync, #upload, #strava, #lake, #dir, #full, #localHost),

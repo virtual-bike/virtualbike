@@ -8,7 +8,7 @@ export const binary = resolve(
   name,
 )
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const proc = spawn(binary, process.argv.includes('--webgl') ? ['--webgl'] : [], {
+  const proc = spawn(binary, [], {
     stdio: 'inherit',
   })
   proc.on('error', (e) => {

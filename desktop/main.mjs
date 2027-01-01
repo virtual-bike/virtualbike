@@ -11,7 +11,6 @@ const port = process.env.VB_DESKTOP_PROFILE && process.env.VB_DESKTOP_TEST === '
 const origin = 'http://127.0.0.1:' + port
 const root = app.getAppPath()
 const native = join(root, 'native')
-const available = existsSync(join(native, 'virtualbike-renderer'))
 if (process.env.VB_DESKTOP_PROFILE) app.setPath('userData', process.env.VB_DESKTOP_PROFILE)
 const profile = app.getPath('userData')
 const worlds = join(profile, '.local/worlds')
@@ -55,11 +54,7 @@ async function start() {
       nodeIntegration: false,
       contextIsolation: true,
       backgroundThrottling: false,
-      additionalArguments: [
-        '--vb-maps=' + maps.join(','),
-        ...(available ? ['--vb-display'] : []),
-        ...(process.argv.includes('--webgl') ? ['--webgl'] : []),
-      ],
+      additionalArguments: ['--vb-maps=' + maps.join(',')],
     },
   })
   const web = win.webContents
@@ -74,9 +69,8 @@ async function start() {
   })
   let resolution = desktopResolution(null)
   let display
-  function toggle() {
-    if (display) return display.close()
-    if (!available) return
+  function startDisplay() {
+    if (display) return
     display = openDisplay(
       native,
       resolution,
@@ -98,14 +92,14 @@ async function start() {
     // sensor connections alive while replacing only the ThreeRT process.
     if (display) {
       display.close()
-      toggle()
+      startDisplay()
     }
   })
   ipcMain.on('display-presented', (e) => {
     if (trusted(e)) display?.presented()
   })
-  ipcMain.on('display-toggle', (e) => {
-    if (trusted(e)) toggle()
+  ipcMain.on('display-start', (e) => {
+    if (trusted(e)) startDisplay()
   })
   ipcMain.on('display-frame', (e, packet) => {
     if (trusted(e) && packet && typeof packet === 'object') display?.send(packet)
@@ -116,9 +110,6 @@ async function start() {
       {
         label: 'VirtualBike',
         submenu: [
-          ...(available
-            ? [{ label: 'ThreeRT', accelerator: 'CmdOrCtrl+Shift+R', click: toggle }]
-            : []),
           {
             label: zh ? '打开地图文件夹' : 'Open worlds folder',
             click: () => shell.openPath(worlds),

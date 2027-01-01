@@ -614,6 +614,11 @@ export function scenery(
   json: (file: string) => Promise<unknown>,
   b?: Relief,
   dem?: Uint8Array,
+  web?: {
+    around?(x: number, z: number): Iterable<import('../src/world.ts').Tile>
+    load(tile: import('../src/world.ts').Tile): Promise<import('../src/geography.ts').Terrain>
+    prune(keep: Set<string>): void
+  },
 ) {
   const group = new T.Group(),
     tiles = new Map<string, ReturnType<typeof ground>>()
@@ -643,13 +648,13 @@ export function scenery(
     prev = center
     const p = sample(c, center + 16)
     const wanted = new Set<string>()
-    for (const t of env?.tiles ?? []) {
+    for (const t of web?.around?.(p.x, p.z) ?? env?.tiles ?? []) {
       if (Math.hypot(p.x - t.positionM[0], p.z - t.positionM[2]) > t.radiusM + 255) continue
       wanted.add(t.path)
       if (tiles.has(t.path)) continue
-      const raw = await json(t.path)
+      const raw = web ? await web.load(t) : parseTerrain(await json(t.path))
       if (serial !== rev) return
-      const tile = gradeTerrain(parseTerrain(raw), nearest, env)
+      const tile = gradeTerrain(raw, nearest, env)
       // A newly requested tile is over 200 m away during regular riding.
       // Spread decoding, mesh construction and the road update across draws.
       if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -660,6 +665,7 @@ export function scenery(
       if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       if (serial !== rev) return
     }
+    web?.prune(wanted)
     for (const [key, obj] of tiles)
       if (!wanted.has(key)) {
         release(obj.group)

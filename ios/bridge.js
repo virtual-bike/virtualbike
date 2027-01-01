@@ -81,13 +81,15 @@
       document.documentElement.classList.toggle('metal', value === 'rendered')
     state(value, 540)
   }
-  if (window.bikeMetal)
-    window.rideDisplay = {
-      autoStart: true,
-      toggle: () => call('toggleMetal').catch(() => displayState('error')),
-      listen: (fn) => (state = fn),
-      send: (packet) => call('frame', { packet }).catch(() => displayState('error')),
-    }
+  window.rideDisplay = {
+    start: () => call('startMetal').catch(() => displayState('error')),
+    async photo() {
+      const jpeg = atob(await call('photo'))
+      return new Blob([Uint8Array.from(jpeg, (c) => c.charCodeAt(0))], { type: 'image/jpeg' })
+    },
+    listen: (fn) => (state = fn),
+    send: (packet) => call('frame', { packet }).catch(() => displayState('error')),
+  }
   window.bikeEvent = (event) => {
     if (event.state) {
       displayState(event.state)

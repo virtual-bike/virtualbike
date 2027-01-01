@@ -46,7 +46,7 @@ import { alpine, clamp, coast, geo, parseGPX, sample, type Choice, type Course }
 import { desktopResolutions, qualitySetting } from './quality.ts'
 import { conditions, forecasts, readWeather, type Weather } from './weather.ts'
 import { looks, readLook } from './film.ts'
-import { createScene } from './scene.ts'
+import { createScene } from './presentation.ts'
 import { api, hub, localWorld, ridge, installed, library } from './load.ts'
 import { listRides, saveRide, deleteRide, getRide, type RideSummary } from './history.ts'
 import { RideGroup, paceIndex, replayIndex } from './group.ts'
@@ -196,7 +196,11 @@ const weather = $<HTMLSelectElement>('weather')
 const initialWeather = readWeather(
   new URLSearchParams(location.search).get('weather') ?? localStorage.getItem('weather'),
 )
-const scene = createScene($('scene'), toast, initialWeather)
+if (import.meta.env.MODE !== 'app') {
+  const { browserDisplay } = await import('./browser.ts')
+  window.rideDisplay = browserDisplay($('scene'))
+}
+const scene = createScene($('scene'), initialWeather)
 let photos = new RidePhotos(scene.photograph)
 let autoPhotos = localStorage.getItem('autoPhotos') !== 'off'
 const heart = new HeartMonitor()
@@ -601,11 +605,7 @@ function updateSceneryLabel() {
     'sceneryMode',
     t(
       live
-        ? scene.partial
-          ? 'Geographic · partial'
-          : scene.geography.size
-            ? 'Geographic'
-            : 'Loading geography…'
+        ? scene.geography.size ? 'Geographic' : 'Procedural'
         : course.source
           ? 'Imported world'
           : 'Procedural',
@@ -748,9 +748,10 @@ on('full', () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen(),
 )
-const display = connectDisplay($<HTMLButtonElement>('threeRT'), () =>
-  toast(language === 'zh-CN' ? 'ThreeRT 不可用，已切回 WebGL' : 'ThreeRT unavailable. Switched to WebGL.'),
-)
+const display = connectDisplay($<HTMLButtonElement>('threeRT'), () => {
+  if (running || trainer.active) pause()
+  toast(language === 'zh-CN' ? 'ThreeRT 不可用，请在更多菜单中重试' : 'ThreeRT unavailable. Retry from More.')
+})
 let cameraMode = 0
 on('camera', () =>
   toast(['Chase camera', 'First person', 'Wide camera', 'Side camera'][(cameraMode = scene.camera())]),
@@ -1657,10 +1658,12 @@ function settings() {
   ftpField.dispatchEvent(new Event('input'))
   const quality = $<HTMLSelectElement>('quality')
   bindHeart()
+  quality.closest<HTMLElement>('.line')!.hidden = import.meta.env.MODE === 'app'
   quality.value = scene.budget.quality
   const resolution = document.querySelector<HTMLSelectElement>('#threeRTResolution')
   if (resolution) resolution.value = savedResolution()
   const look = $<HTMLSelectElement>('look')
+  look.closest<HTMLElement>('.line')!.hidden = !!window.bikeIOS
   look.value = scene.look
   on('apply', () => {
     const value = $<HTMLInputElement>('weight').valueAsNumber
@@ -2137,8 +2140,7 @@ const requested = new URLSearchParams(location.search).get('world')
 if (/^#race=[A-Z2-9]{6}$/i.test(location.hash)) openRace()
 else if (requested)
   void load(() => installed(requested), Number(new URLSearchParams(location.search).get('previewM')))
-let last = performance.now(),
-  lastTick = last
+let lastTick = performance.now()
 // Use a monotonic clock and fixed substeps even when the renderer drops frames.
 setInterval(() => {
   const now = performance.now(),
@@ -2163,9 +2165,6 @@ function frame(now: number) {
   if (now < nextFrame - 1) return
   const interval = 1000 / scene.budget.fps
   nextFrame = Math.max(nextFrame + interval, now + interval * 0.5)
-  const dt = clamp((now - last) / 1000, 0, 0.3)
-  last = now
-  if (running) scene.adapt(dt)
   // Interpolate the whole pack on the same clock between physics ticks.
   // The trainer, HUD and activity log continue to use measured ride distance.
   const blend =
@@ -2173,7 +2172,6 @@ function frame(now: number) {
       ? clamp((now - lastTick) / (group.tickDuration * 1000), 0, 1)
       : 1
   const s = group.previousPlayer + (position() - group.previousPlayer) * blend
-  scene.update(s, dt, running ? rpm() : 0, group, blend)
   display?.(
     now, course, group, blend, s, ride.speed, input(), running ? rpm() : 0,
     running, cameraMode, weather.value,
@@ -2183,10 +2181,10 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame)
 setInterval(() => {
-  const changed = lastRevision !== scene.mapRevision
+  const changed = lastRevision !== scene.geography.size
   if (changed) {
     updateSceneryLabel()
-    lastRevision = scene.mapRevision
+    lastRevision = scene.geography.size
   }
   guide()
   if (running || solo || measured()) hud()

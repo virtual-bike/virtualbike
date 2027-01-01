@@ -119,7 +119,7 @@
           guard check(threert_eval(try script(name), name)) else { return }
         }
         let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.preferredFramesPerSecond = 30
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
         link.add(to: .current, forMode: .common)
         while !isCancelled {
           autoreleasepool {
@@ -145,6 +145,9 @@
           ready = true
           send(value)
         case "hybrid", "raster": send(value)
+        case "error":
+          cancel()
+          send(value)
         default: break
         }
       case "error":

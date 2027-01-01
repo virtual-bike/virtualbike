@@ -14,18 +14,17 @@ final class RideTests: XCTestCase {
         if (try? await web.evaluateJavaScript(expression)) as? Bool == true { return }
         try await Task.sleep(nanoseconds: 250_000_000)
       }
-      let status = try? await web.evaluateJavaScript("document.getElementById('threeRT')?.dataset.state")
+      let status = try? await web.evaluateJavaScript(
+        "document.getElementById('threeRT')?.dataset.state")
       XCTFail("Timed out waiting for \(expression), renderer state \(String(describing: status))")
       throw CancellationError()
     }
 
     try await waitFor("!!window.bikeIOS && !!document.getElementById('routeName')?.textContent")
-    if try await web.evaluateJavaScript("window.bikeMetal") as? Bool == true {
-      try await waitFor("document.documentElement.classList.contains('metal')", seconds: 65)
-      try await waitFor("['hybrid','raster'].includes(document.getElementById('threeRT').dataset.renderer)")
-      _ = try await web.evaluateJavaScript("document.getElementById('threeRT').click()")
-      try await waitFor("document.getElementById('threeRT').dataset.state === 'closed' && !document.documentElement.classList.contains('metal')")
-    }
+    try await waitFor("document.documentElement.classList.contains('metal')", seconds: 125)
+    try await waitFor(
+      "['hybrid','raster'].includes(document.getElementById('threeRT').dataset.renderer)")
+    try await waitFor("document.getElementById('threeRT').hidden")
     _ = try await web.evaluateJavaScript("document.getElementById('toggle').click()")
     try await waitFor("document.getElementById('time').textContent !== '00:00'")
   }

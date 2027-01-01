@@ -13,7 +13,7 @@ test('linked display follows one ride and only transmits geometry on route chang
   const packets = []
   let status
   globalThis.window = {
-    rideDisplay: { listen: (fn) => (status = fn), send: (packet) => packets.push(packet) },
+    rideDisplay: { start() {}, listen: (fn) => (status = fn), send: (packet) => packets.push(packet) },
   }
   t.after(() => delete globalThis.window)
   const button = { dataset: {} }

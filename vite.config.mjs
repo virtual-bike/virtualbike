@@ -20,6 +20,7 @@ function install(server, port) {
   })
 }
 export default defineConfig({
+  build: { target: 'es2022' },
   server: {
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.local/**'] },
     host: '127.0.0.1',

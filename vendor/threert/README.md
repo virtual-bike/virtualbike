@@ -1,0 +1,1 @@
+ThreeRT browser entry, imported unchanged from [packages/three/src](https://github.com/meshy-dev/ThreeRT/tree/5a0fa8e94d2bc350d9e447fed499ad8b5a880c72/packages/three/src) at the same revision as native/build.mjs. The published 0.2.0 npm package lacks the start entry. Copy start.ts, input.ts and the repository LICENSE together when updating.

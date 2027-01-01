@@ -1,13 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { build } from 'esbuild'
 import { buildRenderer } from './renderer.mjs'
@@ -23,7 +15,6 @@ if (!['linux', 'darwin'].includes(platform) || !['arm64', 'x64'].includes(arch))
 mkdirSync(out, { recursive: true })
 const dir = mkdtempSync(join(out, 'stage-'))
 const copy = (source, dest = source) => cpSync(source, join(dir, dest), { recursive: true })
-const json = (file) => JSON.parse(readFileSync(file, 'utf8'))
 try {
   writeFileSync(
     join(dir, 'package.json'),
@@ -47,7 +38,7 @@ try {
   })
   copy('desktop/preload.cjs', 'build/preload.cjs')
   for (const path of [
-    'dist',
+    'build/app',
     'build/licenses',
     'LICENSE',
     'LICENSE-ART',
@@ -60,15 +51,14 @@ try {
     'server/requirements.txt',
     'server/cast.js',
   ])
-    copy(path)
+    copy(path, path === 'build/app' ? 'dist' : path)
 
   bundleWorlds(join(dir, 'worlds'))
   const host = '.local/VirtualBike'
-  const local =
-    platform === process.platform && arch === process.arch && process.env.VB_WEBGL !== '1'
-  if (local) execFileSync(process.execPath, ['native/build.mjs'], { stdio: 'inherit' })
-  const info = local && existsSync(host + '/platform.json') && json(host + '/platform.json')
-  if (info?.platform === platform && info.arch === arch && info.link === 1) {
+  if (platform !== process.platform || arch !== process.arch)
+    throw Error('Build ThreeRT on the target OS and architecture.')
+  execFileSync(process.execPath, ['native/build.mjs'], { stdio: 'inherit' })
+  {
     for (const file of [
       '_assets',
       'runtime.js',

@@ -359,6 +359,7 @@ export const zh: Readonly<Record<string, string>> = {
   'Recorded heart rate is included in FIT exports and Strava uploads.':
     '导出的 FIT 文件和上传至 Strava 的记录会包含测得的心率。',
   Graphics: '画质',
+  'Retry ThreeRT': '重新启动 ThreeRT',
   'ThreeRT resolution': 'ThreeRT 分辨率',
   Adaptive: '自适应',
   'Power saver': '节能',

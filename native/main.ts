@@ -11,14 +11,28 @@ import { scenery, materials, type Relief } from './scenery.ts'
 import { daylight, presets } from './lighting.ts'
 import { hud } from './hud.ts'
 
-const renderer = new T.WebGPURenderer({ antialias: true })
-document.body.appendChild(renderer.domElement)
+type Browser = {
+  canvas: HTMLCanvasElement
+  url(file: string): string
+  prepare(loader: GLTFLoader, renderer: T.WebGPURenderer): () => void
+  scale(): number
+  world(): NonNullable<Parameters<typeof scenery>[5]> & { course: import('../src/world.ts').Course }
+  drawn(): void
+}
+const browser = (globalThis as { bikeBrowser?: Browser & MobileHost }).bikeBrowser
+const renderer = new T.WebGPURenderer({
+  antialias: true,
+  ...(browser && { canvas: browser.canvas }),
+})
+if (browser) Object.assign(renderer, { _getFallback: null })
+else document.body.appendChild(renderer.domElement)
 await renderer.init()
 document.title = 'VirtualBike'
 const scene = new T.Scene()
 const camera = new T.PerspectiveCamera(56, 1, 0.12, 24000)
 function resize() {
-  renderer.setSize(innerWidth, innerHeight)
+  if (browser) renderer.setPixelRatio(browser.scale())
+  renderer.setSize(innerWidth, innerHeight, !browser)
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
 }
@@ -26,16 +40,18 @@ resize()
 window.addEventListener('resize', resize)
 renderer.toneMapping = T.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1
-const url = (path: string) => new URL('/assets/' + path, location.href).href
+const url = browser?.url ?? ((path: string) => new URL('/assets/' + path, location.href).href)
 async function read(path: string) {
   const response = await fetch(url(path))
   if (!response.ok) throw Error('Could not load ' + path)
   return response
 }
-const catalog: { id: string; name?: string; start: number; relief?: Relief }[] = await (
-  await read('catalog.json')
-).json()
-const glb = async (name: string) => (await new GLTFLoader().loadAsync(url(name + '.glb'))).scene
+const catalog: { id: string; name?: string; start: number; relief?: Relief }[] = browser
+  ? []
+  : await (await read('catalog.json')).json()
+const loader = new GLTFLoader()
+const release = browser?.prepare(loader, renderer)
+const glb = async (name: string) => (await loader.loadAsync(url(name + '.glb'))).scene
 const [skies, model, bike, aspen, spruce, birch, evergreen] = await Promise.all([
   Promise.all(presets.map((p) => new HDRLoader().loadAsync(url(p.file)))),
   glb('racer'),
@@ -45,6 +61,7 @@ const [skies, model, bike, aspen, spruce, birch, evergreen] = await Promise.all(
   glb('silver-birch'),
   glb('norway-spruce'),
 ])
+release?.()
 const lighting = daylight(scene, skies)
 let lightName = '',
   lightUntil = 0
@@ -90,7 +107,7 @@ const shared = await materials(url, [aspen, spruce, birch, evergreen])
 type Packet = Frame | { road: Road }
 type MobileHost = { post(value: string): void; onMessage(fn: (packet: Packet) => void): void }
 const host = (globalThis as { ThreeRT?: { host?: MobileHost } }).ThreeRT?.host
-const mobile = !address && host?.onMessage ? host : undefined
+const mobile = browser ?? (!address && host?.onMessage ? host : undefined)
 const overlay = mobile || address ? undefined : hud()
 let session: Session
 let active: ReturnType<typeof scenery>
@@ -124,7 +141,8 @@ async function select(index: number, remote?: Road, at = 0) {
             ) < 0.01 && p.gravel === q.gravel
           )
         }))
-    const route = useLocal ? course : { ...remote!, tiles: [] }
+    const web = browser?.world()
+    const route = web?.course ?? (useLocal ? course : { ...remote!, tiles: [] })
     const next = new Session(route, remote ? at : start)
     const nextScene = scenery(
       route,
@@ -132,6 +150,7 @@ async function select(index: number, remote?: Road, at = 0) {
       json,
       useLocal ? relief : undefined,
       useLocal && relief ? await source('relief.bin') : undefined,
+      web,
     )
     await nextScene.update(next.ride.distance)
     active?.dispose()
@@ -173,7 +192,8 @@ function receive(data: Packet) {
     if (pending)
       loadPending().catch((error) => {
         console.error(error)
-        window.close()
+        if (mobile) mobile.post('error')
+        else window.close()
       })
     else if (link && session && !loading) {
       // The offscreen host acquires its presentation texture at RAF entry.
@@ -277,6 +297,7 @@ function render(now: number) {
     if (mobile) mobile.post(status)
     else link?.send(status)
   }
+  browser?.drawn()
   if (!overlay) return
   overlay.draw(session, loading ? 'LOADING' : performance.now() < lightUntil ? lightName : mode)
   renderer.autoClear = false

@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process'
 import { bundleWorlds } from '../tools/bundle-worlds.mjs'
 import project from '../package.json' with { type: 'json' }
 
-const metal = process.argv.includes('--metal')
 const simulator = process.argv.includes('--simulator')
 const assetsOnly = process.argv.includes('--assets-only')
 if (assetsOnly && process.argv.includes('--check'))
@@ -12,7 +11,7 @@ if (assetsOnly && process.argv.includes('--check'))
 const base = resolve('.local/ios')
 const web = join(base, 'Web')
 const run = (name, args) => execFileSync(name, args, { stdio: 'inherit' })
-if (metal) {
+{
   const flags = ['--ios']
   if (simulator) flags.push('--simulator')
   if (assetsOnly) flags.push('--assets-only')
@@ -20,7 +19,7 @@ if (metal) {
 }
 mkdirSync(base, { recursive: true })
 rmSync(web, { recursive: true, force: true })
-cpSync('dist', web, { recursive: true })
+cpSync('build/app', web, { recursive: true })
 const worlds = bundleWorlds(join(web, 'api/worlds'))
 writeFileSync(join(web, 'worlds.json'), JSON.stringify(worlds))
 const html = readFileSync(join(web, 'index.html'), 'utf8')
@@ -33,9 +32,7 @@ writeFileSync(
 )
 writeFileSync(
   join(web, 'bridge.js'),
-  'window.bikeMetal=' +
-    metal +
-    ';window.desktopWorlds=' +
+  'window.desktopWorlds=' +
     JSON.stringify(worlds.map((w) => w.id)) +
     ';\n' +
     readFileSync('ios/bridge.js', 'utf8'),
@@ -63,7 +60,7 @@ const settings = {
   ...(process.env.VB_IOS_TEAM ? { DEVELOPMENT_TEAM: process.env.VB_IOS_TEAM } : {}),
 }
 const frameworks = ['WebKit', 'CoreBluetooth', 'Network']
-if (metal) {
+{
   folders.push('MetalRuntime', 'MetalGame')
   frameworks.push(
     'Metal',
@@ -85,7 +82,10 @@ if (metal) {
   Object.assign(settings, {
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) RIDE_METAL',
     SWIFT_OBJC_BRIDGING_HEADER: '$(SRCROOT)/threert.h',
-    LIBRARY_SEARCH_PATHS: ['$(inherited)', '$(SRCROOT)/lib/' + (simulator ? 'simulator' : 'device')],
+    LIBRARY_SEARCH_PATHS: [
+      '$(inherited)',
+      '$(SRCROOT)/lib/' + (simulator ? 'simulator' : 'device'),
+    ],
     OTHER_LDFLAGS: [
       '$(inherited)',
       '-lthreert_android',
@@ -145,7 +145,7 @@ const spec = {
     },
   },
 }
-if (!metal || simulator) {
+if (simulator) {
   spec.targets.RideTests = {
     type: 'bundle.unit-test',
     platform: 'iOS',
@@ -165,7 +165,7 @@ const path = join(base, 'project.json')
 writeFileSync(path, JSON.stringify(spec, null, 2))
 console.log(
   'Staged',
-  metal ? 'ThreeRT + WebGL' : 'WebGL',
+  'ThreeRT Metal',
   worlds.map((w) => w.id),
   path,
 )
@@ -178,7 +178,7 @@ if (process.platform === 'darwin') {
       '-scheme',
       'VirtualBike',
       '-destination',
-      'generic/platform=' + (metal && !simulator ? 'iOS' : 'iOS Simulator'),
+      'generic/platform=' + (!simulator ? 'iOS' : 'iOS Simulator'),
       '-derivedDataPath',
       join(base, 'DerivedData'),
       'CODE_SIGNING_ALLOWED=NO',

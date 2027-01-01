@@ -3,16 +3,15 @@ const { contextBridge, ipcRenderer } = require('electron')
 const maps = process.argv.find((x) => x.startsWith('--vb-maps='))
 if (process.isMainFrame && maps)
   contextBridge.exposeInMainWorld('desktopWorlds', maps.slice(10).split(','))
-if (process.isMainFrame && process.argv.includes('--vb-display')) {
+if (process.isMainFrame && maps) {
   contextBridge.exposeInMainWorld('rideDisplay', {
-    autoStart: !process.argv.includes('--webgl'),
     resolution: (value) => ipcRenderer.send('display-resolution', value),
     present: (draw) =>
       ipcRenderer.on('display-pixels', (_, pixels, width, height) => {
         draw(pixels, width, height)
         ipcRenderer.send('display-presented')
       }),
-    toggle: () => ipcRenderer.send('display-toggle'),
+    start: () => ipcRenderer.send('display-start'),
     send: (packet) => ipcRenderer.send('display-frame', packet),
     listen: (fn) => ipcRenderer.on('display-state', (_, state, height) => fn(state, height)),
   })

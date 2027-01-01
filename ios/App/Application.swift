@@ -157,9 +157,23 @@ final class RideController: UIViewController, WKScriptMessageHandlerWithReply, W
     switch op {
     case "share": share(body, reply)
     #if RIDE_METAL
-      case "toggleMetal":
-        if engine == nil { startMetal() } else { stopMetal("closed") }
+      case "startMetal":
+        if engine != nil { stopMetal("closed") }
+        startMetal()
         reply(true, nil)
+      case "photo":
+        guard engine?.presented == true, !surface.bounds.isEmpty else {
+          return reply(nil, "Waiting for ThreeRT.")
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = surface.pixels.height / surface.bounds.height
+        let image = UIGraphicsImageRenderer(bounds: surface.bounds, format: format)
+        var captured = false
+        let data = image.jpegData(withCompressionQuality: 0.92) { _ in
+          captured = surface.drawHierarchy(in: surface.bounds, afterScreenUpdates: false)
+        }
+        if captured { reply(data.base64EncodedString(), nil) }
+        else { reply(nil, "Photo unavailable.") }
       case "frame":
         if let packet = body["packet"] as? Object { engine?.update(packet) }
         reply(true, nil)
@@ -204,7 +218,12 @@ final class RideController: UIViewController, WKScriptMessageHandlerWithReply, W
         if state == "error" { self.stopMetal(state) } else { self.send(["state": state]) }
       }
       run.start()
-      DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self, weak run] in
+      #if targetEnvironment(simulator)
+        let timeout = 120
+      #else
+        let timeout = 45
+      #endif
+      DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(timeout)) { [weak self, weak run] in
         if let run, self?.engine === run, !run.presented { self?.stopMetal("error") }
       }
     }

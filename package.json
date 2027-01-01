@@ -45,13 +45,14 @@
     "native:check": "tsc -p native && node native/check.mjs",
     "native:bench": "node native/benchmark.mjs",
     "desktop:setup": "npm ci --prefix desktop --ignore-scripts --no-audit --no-fund",
-    "desktop:package": "npm run build && node tools/build-cli.mjs && node desktop/build.mjs",
+    "build:app": "tsc --noEmit && vite build --mode app --outDir build/app && node tools/build-cli.mjs",
+    "desktop:package": "npm run build:app && node desktop/build.mjs",
     "desktop": "node desktop/run.mjs",
     "desktop:run": "node desktop/run.mjs",
     "desktop:check": "node desktop/check.mjs",
-    "ios:build": "npm run build && node tools/build-cli.mjs && node ios/build.mjs",
+    "ios:build": "npm run build:app && node ios/build.mjs",
     "ios:setup-metal": "node native/build.mjs --setup --ios",
-    "ios:metal": "npm run ios:build -- --metal",
+    "ios:metal": "npm run ios:build --",
     "ios:check": "node ios/check.mjs"
   },
   "bundleDependencies": [
