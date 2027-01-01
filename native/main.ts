@@ -264,11 +264,18 @@ function render(now: number) {
   lighting.follow(rider.position)
   if (!loading) active.update(distance).catch(console.error)
   renderer.render(scene, camera)
-  const stats = (renderer as typeof renderer & { hybridStats?: { active: boolean } }).hybridStats
+  // The mobile page exposes a method, the standalone desktop host a property.
+  const rt = renderer as typeof renderer & {
+    hybridStats?: { active: boolean }
+    getHybridStats?(): { active: boolean } | null
+  }
+  const stats = rt.getHybridStats?.() ?? rt.hybridStats
   const mode = stats?.active ? 'HYBRID RT' : 'RASTER'
-  if (link && previousMode !== mode && link.readyState === 1) {
+  if (previousMode !== mode && (mobile || link?.readyState === 1)) {
     previousMode = mode
-    link.send(stats?.active ? 'hybrid' : 'raster')
+    const status = stats?.active ? 'hybrid' : 'raster'
+    if (mobile) mobile.post(status)
+    else link?.send(status)
   }
   if (!overlay) return
   overlay.draw(session, loading ? 'LOADING' : performance.now() < lightUntil ? lightName : mode)

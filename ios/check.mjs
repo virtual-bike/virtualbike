@@ -55,9 +55,17 @@ try {
     }
     window.writes = []
     let turns = 0
+    window.metalPackets = []
+    let active = false
     const send = (id, chr, bytes) => window.bikeEvent({ id, chr, bytes })
     const bike = {
-      postMessage: async ({ op, id, service, chr, bytes, name, data }) => {
+      postMessage: async ({ op, id, service, chr, bytes, name, data, packet }) => {
+        if (op === 'toggleMetal') {
+          active = !active
+          window.bikeEvent({ state: active ? 'starting' : 'closed' })
+          if (active) window.bikeEvent({ state: 'ready' })
+        }
+        if (op === 'frame') window.metalPackets.push(packet)
         if (op === 'scan') return { id: service, name: 'Sensor ' + service }
         if (op === 'connect') return routes[service]
         if (op === 'read') return [3, 64, 0, 0, 12, 96, 0, 0]
@@ -96,6 +104,34 @@ try {
     expect(page.locator('#' + selector)).toContainText(text, { timeout: 15000 })
   await page.goto('http://127.0.0.1:' + server.address().port + '/')
   await page.waitForFunction(() => document.documentElement.classList.contains('ios'))
+  const metal = await page.evaluate(() => window.bikeMetal)
+  if (metal) {
+    const state = (state) => page.evaluate((state) => window.bikeEvent({ state }), state)
+    const scene = page.locator('#scene')
+    await page.waitForFunction(() => window.metalPackets.length >= 2)
+    expect(await page.evaluate(() => window.metalPackets[0].road.name)).toBe('Lake Aurora')
+    await expect(scene).toBeVisible()
+    await state('raster')
+    await state('rendered')
+    await expect(scene).toBeHidden()
+    await check('rendererMode', 'ThreeRT · Raster · 540p')
+    await state('hybrid')
+    await expect(scene).toBeHidden()
+    await check('rendererMode', 'ThreeRT · Hybrid RT · 540p')
+    await page.locator('#threeRT').evaluate((el) => el.click())
+    await check('rendererMode', 'WebGL')
+    await expect(scene).toBeVisible()
+    await page.evaluate(() => {
+      window.metalPackets.length = 0
+      document.getElementById('threeRT').click()
+    })
+    await page.waitForFunction(() => window.metalPackets[0]?.road)
+    await state('rendered')
+    await state('error')
+    await check('rendererMode', 'WebGL')
+    await expect(scene).toBeVisible()
+    console.log('Metal bridge, mode changes, restart and fallback passed')
+  } else await expect(page.locator('#threeRT')).toBeHidden()
   await page.waitForTimeout(1500)
   await page.screenshot({ path: shots + '/ipad.jpg' })
   await click('pulse')
@@ -139,7 +175,7 @@ try {
     await page.waitForTimeout(900)
     await page.screenshot({ path: shots + '/lake.jpg' })
   }
-  if (existsSync(folder + '/MetalGame/files.json')) {
+  if (metal) {
     const plan = JSON.parse(readFileSync(folder + '/MetalGame/files.json'))
     expect(plan.renderer).toBe('hybrid')
     for (const f of Object.keys(plan.files))

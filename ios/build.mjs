@@ -5,10 +5,19 @@ import { bundleWorlds } from '../tools/bundle-worlds.mjs'
 import project from '../package.json' with { type: 'json' }
 
 const metal = process.argv.includes('--metal')
+const simulator = process.argv.includes('--simulator')
+const assetsOnly = process.argv.includes('--assets-only')
+if (assetsOnly && process.argv.includes('--check'))
+  throw Error('--check requires a native build. Remove --assets-only.')
 const base = resolve('.local/ios')
 const web = join(base, 'Web')
 const run = (name, args) => execFileSync(name, args, { stdio: 'inherit' })
-if (metal) run(process.execPath, ['native/build.mjs', '--ios'])
+if (metal) {
+  const flags = ['--ios']
+  if (simulator) flags.push('--simulator')
+  if (assetsOnly) flags.push('--assets-only')
+  run(process.execPath, ['native/build.mjs', ...flags])
+}
 mkdirSync(base, { recursive: true })
 rmSync(web, { recursive: true, force: true })
 cpSync('dist', web, { recursive: true })
@@ -76,7 +85,7 @@ if (metal) {
   Object.assign(settings, {
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) RIDE_METAL',
     SWIFT_OBJC_BRIDGING_HEADER: '$(SRCROOT)/threert.h',
-    LIBRARY_SEARCH_PATHS: ['$(inherited)', '$(SRCROOT)/lib'],
+    LIBRARY_SEARCH_PATHS: ['$(inherited)', '$(SRCROOT)/lib/' + (simulator ? 'simulator' : 'device')],
     OTHER_LDFLAGS: [
       '$(inherited)',
       '-lthreert_android',
@@ -85,7 +94,8 @@ if (metal) {
       '-lresolv',
       '-lcompression',
     ],
-    SUPPORTED_PLATFORMS: 'iphoneos',
+    SUPPORTED_PLATFORMS: simulator ? 'iphonesimulator' : 'iphoneos',
+    ...(simulator ? { 'EXCLUDED_ARCHS[sdk=iphonesimulator*]': 'x86_64' } : {}),
   })
 }
 const orientations = [
@@ -109,7 +119,7 @@ const spec = {
         path: 'Info.plist',
         properties: {
           CFBundleDisplayName: 'VirtualBike',
-          CFBundleShortVersionString: project.version,
+          CFBundleShortVersionString: project.version.split(/[-+]/)[0],
           CFBundleVersion: '1',
           UILaunchScreen: {},
           UIUserInterfaceStyle: 'Dark',
@@ -135,6 +145,22 @@ const spec = {
     },
   },
 }
+if (!metal || simulator) {
+  spec.targets.RideTests = {
+    type: 'bundle.unit-test',
+    platform: 'iOS',
+    sources: ['../../ios/Tests/RideTests.swift'],
+    dependencies: [{ target: 'VirtualBike' }],
+    settings: {
+      base: {
+        PRODUCT_BUNDLE_IDENTIFIER: settings.PRODUCT_BUNDLE_IDENTIFIER + '.tests',
+        GENERATE_INFOPLIST_FILE: 'YES',
+        SWIFT_VERSION: '5.0',
+      },
+    },
+  }
+  spec.schemes.VirtualBike.test = { targets: ['RideTests'] }
+}
 const path = join(base, 'project.json')
 writeFileSync(path, JSON.stringify(spec, null, 2))
 console.log(
@@ -152,7 +178,7 @@ if (process.platform === 'darwin') {
       '-scheme',
       'VirtualBike',
       '-destination',
-      'generic/platform=' + (metal ? 'iOS' : 'iOS Simulator'),
+      'generic/platform=' + (metal && !simulator ? 'iOS' : 'iOS Simulator'),
       '-derivedDataPath',
       join(base, 'DerivedData'),
       'CODE_SIGNING_ALLOWED=NO',

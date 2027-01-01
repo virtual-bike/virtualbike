@@ -75,17 +75,22 @@
   }
   Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice } })
   let state = () => {}
+  function displayState(value) {
+    // A change in ray tracing availability doesn't hide an already presented layer.
+    if (value !== 'hybrid' && value !== 'raster')
+      document.documentElement.classList.toggle('metal', value === 'rendered')
+    state(value, 540)
+  }
   if (window.bikeMetal)
     window.rideDisplay = {
       autoStart: true,
-      toggle: () => call('toggleMetal').catch(() => state('error')),
+      toggle: () => call('toggleMetal').catch(() => displayState('error')),
       listen: (fn) => (state = fn),
-      send: (packet) => call('frame', { packet }).catch(() => state('error')),
+      send: (packet) => call('frame', { packet }).catch(() => displayState('error')),
     }
   window.bikeEvent = (event) => {
     if (event.state) {
-      document.documentElement.classList.toggle('metal', event.state === 'rendered')
-      state(event.state)
+      displayState(event.state)
       return
     }
     const entry = devices.get(event.id)

@@ -1,0 +1,44 @@
+name: iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/ios-metal]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [webgl, simulator, device]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: |
+          command -v xcodegen || brew install xcodegen
+          npm ci
+      - if: matrix.target != 'webgl'
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown
+          npm run ios:setup-metal
+      - if: matrix.target == 'device'
+        run: npm run ios:metal -- --check
+      - if: matrix.target != 'device'
+        run: |
+          if [[ "${{ matrix.target }}" == simulator ]]; then
+            npm run ios:metal -- --simulator
+          else
+            npm run ios:build
+          fi
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -quiet -project .local/ios/VirtualBike.xcodeproj -scheme VirtualBike \
+            -destination "platform=iOS Simulator,id=$id" -parallel-testing-enabled NO

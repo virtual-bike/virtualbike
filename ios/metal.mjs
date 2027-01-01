@@ -42,9 +42,10 @@ export async function stageMetal(sdk, stage, work) {
   for (const file of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'node_modules/three/LICENSE'])
     cpSync(join(sdk, file), join(page, 'licenses/ThreeRT', file))
   cpSync(join(sdk, 'ios/Shell/threert.h'), join(base, 'threert.h'))
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin' && !process.argv.includes('--assets-only')) {
     const { nativePage } = await load('iphone/native.ts')
-    await nativePage({ page, lib: join(base, 'lib'), device: true })
+    const device = !process.argv.includes('--simulator')
+    await nativePage({ page, lib: join(base, 'lib', device ? 'device' : 'simulator'), device })
   }
   console.log('ThreeRT iOS assets:', game)
 }

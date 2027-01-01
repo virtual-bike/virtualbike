@@ -49,7 +49,7 @@ export function connectDisplay(button: HTMLButtonElement, failed: () => void) {
   const badge = button.ownerDocument?.getElementById('rendererMode')
   let mode = ''
   function report(height?: number) {
-    if (!badge || !link?.present) return
+    if (!badge) return
     const state = button.dataset.state
     badge.hidden = false
     badge.textContent =

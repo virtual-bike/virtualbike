@@ -31,6 +31,8 @@ export function buildRenderer(dest) {
   if (existsSync(cache) && existsSync(stamp) && readFileSync(stamp, 'utf8') === id)
     return copyFileSync(cache, dest)
   mkdirSync(cwd, { recursive: true })
+  // Use the same Rust toolchain as the SDK even when staging outside its tree.
+  copyFileSync(join(sdk, 'rust-toolchain.toml'), join(stage, 'rust-toolchain.toml'))
   for (const dir of ['gpu', 'renderer', 'runtime', 'contracts', 'raster', 'path']) {
     if (!existsSync(join(stage, dir))) symlinkSync(join(sdk, dir), join(stage, dir), 'dir')
   }

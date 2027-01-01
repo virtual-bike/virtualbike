@@ -139,9 +139,13 @@
       switch msg["type"] as? String {
       case "fetch": requests.append(msg)
       case "host":
-        if msg["value"] as? String == "ready" {
+        guard let value = msg["value"] as? String else { return }
+        switch value {
+        case "ready":
           ready = true
-          send("ready")
+          send(value)
+        case "hybrid", "raster": send(value)
+        default: break
         }
       case "error":
         NSLog("ThreeRT: %@", msg["message"] as? String ?? "runtime failure")
