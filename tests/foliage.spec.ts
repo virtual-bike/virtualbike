@@ -62,6 +62,7 @@ test('ThreeRT loads forest assets and draws a geographic tile using WebGPU', asy
     timeout: 30000,
   })
   await expect(page.locator('#threeRT')).toHaveAttribute('data-renderer', 'raster')
+  expect(await page.evaluate(() => (window as any).ThreeRT.host.id)).toBe('browser')
   expect(assets).toEqual(
     expect.arrayContaining([
       'silver-birch.glb',

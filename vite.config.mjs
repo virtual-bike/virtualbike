@@ -31,6 +31,23 @@ export default defineConfig({
   preview: { host: '127.0.0.1', port: 5173, strictPort: true, cors: false },
   plugins: [
     {
+      // App hosts install rideDisplay before the controller runs. In a tab
+      // load the WebGPU bridge in the same order, before enabling shortcuts.
+      name: 'native-display',
+      apply: (_, env) => env.mode === 'app',
+      transformIndexHtml: {
+        order: 'pre',
+        handler(html) {
+          const app = html.replace(
+            /^[ \t]*<script[^>]*src="\/src\/browser\.ts"[^>]*><\/script>\r?\n?/m,
+            '',
+          )
+          if (app === html) throw Error('Cannot isolate the native display')
+          return app
+        },
+      },
+    },
+    {
       name: 'bike',
       configureServer: (server) => install(server, server.config.server.port),
       configurePreviewServer: (server) => install(server, server.config.preview.port),

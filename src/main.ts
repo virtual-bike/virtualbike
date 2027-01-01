@@ -196,10 +196,6 @@ const weather = $<HTMLSelectElement>('weather')
 const initialWeather = readWeather(
   new URLSearchParams(location.search).get('weather') ?? localStorage.getItem('weather'),
 )
-if (import.meta.env.MODE !== 'app') {
-  const { browserDisplay } = await import('./browser.ts')
-  window.rideDisplay = browserDisplay($('scene'))
-}
 const scene = createScene($('scene'), initialWeather)
 let photos = new RidePhotos(scene.photograph)
 let autoPhotos = localStorage.getItem('autoPhotos') !== 'off'

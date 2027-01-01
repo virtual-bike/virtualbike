@@ -24,13 +24,14 @@ const trees = new Set(['aspen.glb', 'young-spruce.glb', 'silver-birch.glb', 'nor
 
 // A browser can share the actual Course and loader, without sending them to a
 // process or network peer. Use the same scene and follow packets as the apps.
-export function browserDisplay(canvas: HTMLCanvasElement): Display {
+function browserDisplay(canvas: HTMLCanvasElement): Display {
   let notify: Parameters<Display['listen']>[0] = () => {}
   let receive: Display['send'] = () => {}
   let course: Course
   let map: Map<Tile, Terrain>
   let atlas: ReturnType<typeof liveTerrain> | undefined
-  let capture: (() => void) | undefined
+  const captures = new Set<() => void>()
+  let unavailable = false
   const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
   let shown = false,
     started = false
@@ -68,7 +69,7 @@ export function browserDisplay(canvas: HTMLCanvasElement): Display {
     },
     tick(now: number) {
       const dt = now - previous
-      if (!capture && dt < 1000 / budget.fps - 1) return false
+      if (!captures.size && dt < 1000 / budget.fps - 1) return false
       previous = now
       budget.observe(dt / 1000)
       return true
@@ -96,8 +97,11 @@ export function browserDisplay(canvas: HTMLCanvasElement): Display {
         shown = true
         notify('rendered')
       }
-      capture?.()
-      capture = undefined
+      const capture = captures.values().next().value
+      if (capture) {
+        captures.delete(capture)
+        capture()
+      }
     },
     world() {
       const current = course,
@@ -120,6 +124,7 @@ export function browserDisplay(canvas: HTMLCanvasElement): Display {
     },
   }
   function failed(why: string, error?: unknown) {
+    unavailable = true
     console.warn('ThreeRT', why, error)
     const notice = document.createElement('p')
     notice.id = 'gpuError'
@@ -170,20 +175,29 @@ export function browserDisplay(canvas: HTMLCanvasElement): Display {
     },
     photo() {
       return new Promise((resolve, reject) => {
-        if (capture || !shown) return reject(Error('Photo unavailable.'))
+        if (unavailable) return reject(Error('Photo unavailable.'))
         const timer = setTimeout(() => {
-          capture = undefined
+          captures.delete(capture)
           reject(Error('Photo timed out.'))
         }, 4000)
-        capture = () => {
+        const capture = () => {
           clearTimeout(timer)
-          canvas.toBlob(
+          const image = document.createElement('canvas')
+          image.width = canvas.width
+          image.height = canvas.height
+          const output = image.getContext('2d', { alpha: false })!
+          output.filter = canvas.style.filter
+          output.drawImage(canvas, 0, 0)
+          image.toBlob(
             (blob) => (blob ? resolve(blob) : reject(Error('Photo unavailable.'))),
             'image/jpeg',
             0.92,
           )
         }
+        captures.add(capture)
       })
     },
   }
 }
+
+window.rideDisplay = browserDisplay(document.querySelector<HTMLCanvasElement>('#scene')!)
