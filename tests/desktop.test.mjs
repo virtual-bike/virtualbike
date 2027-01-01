@@ -13,7 +13,11 @@ test('linked display follows one ride and only transmits geometry on route chang
   const packets = []
   let status
   globalThis.window = {
-    rideDisplay: { start() {}, listen: (fn) => (status = fn), send: (packet) => packets.push(packet) },
+    rideDisplay: {
+      start() {},
+      listen: (fn) => (status = fn),
+      send: (packet) => packets.push(packet),
+    },
   }
   t.after(() => delete globalThis.window)
   const button = { dataset: {} }
@@ -82,4 +86,58 @@ test('installed worlds take precedence without mixing bundled and local files', 
     await handler('/api/worlds/lake/terrain.json', {}, assert.fail, (_message, code) => code),
     404,
   )
+})
+
+test('native terrain replies stay bound to the selected world and request', async (t) => {
+  const { TerrainRequests } = await import('../src/terrain-link.ts')
+  const requests = new TerrainRequests()
+  let status, road
+  const replies = []
+  globalThis.window = {
+    rideDisplay: {
+      start() {},
+      listen(fn) {
+        status = fn
+      },
+      send(packet) {
+        if (packet.road) road = packet.road
+        if (packet.tile) {
+          replies.push(packet)
+          requests.reply(packet)
+        }
+      },
+    },
+  }
+  t.after(() => delete globalThis.window)
+  const button = { dataset: {} }
+  const push = connectDisplay(button, assert.fail)
+  const course = alpine()
+  const reads = []
+  course.environment = {
+    kind: 'geographic',
+    waterLevelM: 3,
+    attribution: 'test',
+    tiles: [{ path: 'private/home.json', radiusM: 130, positionM: [0, 0, 0] }],
+  }
+  course.source = async (path) => {
+    reads.push(path)
+    return new TextEncoder().encode('{"buildings":[]}')
+  }
+  status('ready')
+  push(0, course, { riders: [] }, 0, 0, 0, 0, 0, false, 0)
+  status('rendered')
+  const world = road.world
+  assert.equal(road.environment.tiles[0].path, '0')
+  assert.equal(await requests.load(world, '0', status), '{"buildings":[]}')
+  assert.equal(await requests.load(world, '2', status), null)
+  assert.deepEqual(reads, ['private/home.json'])
+  assert.equal(button.dataset.state, 'rendered')
+  const stale = requests.load(world, '0', status)
+  requests.reset()
+  push(1, alpine(), { riders: [] }, 0, 0, 0, 0, 0, false, 0)
+  status('tile:' + world + ':4:0')
+  assert.equal(await stale, null)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(replies.length, 2)
+  assert.equal(reads.length, 2)
 })

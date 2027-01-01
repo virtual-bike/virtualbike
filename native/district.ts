@@ -34,7 +34,7 @@ export function insidePlot(t: Terrain, p: T.Vector3, margin = 0) {
     p.z <= t.z + (t.rows - 1) * t.step - margin
   )
 }
-export function facades(c: Course, nearest: RoadIndex, t: Terrain) {
+export function facades(c: Course, nearest: RoadIndex, t?: Terrain) {
   const brick = new Surface(),
     timber = new Surface(),
     trim = new Surface(),
@@ -72,8 +72,7 @@ export function facades(c: Course, nearest: RoadIndex, t: Terrain) {
         normal.dot(forward) > 0.86 &&
         Math.abs(station - s) < 15 &&
         !bridgeAt(c.environment, station) &&
-        insidePlot(t, entry, 0.6) &&
-        insidePlot(t, end, 0.6) &&
+        (!t || (insidePlot(t, entry, 0.6) && insidePlot(t, end, 0.6))) &&
         Math.abs(ground(end.x, end.z) - end.y) < 0.46
       ) {
         const across = new T.Vector3(forward.z, 0, -forward.x)
@@ -108,7 +107,7 @@ export function facades(c: Course, nearest: RoadIndex, t: Terrain) {
         const fenceDepth = Math.min(edge - 3, 7)
         const fits = [0, Math.min(w, 15)].every((x) => {
           const p = at(x, 0, fenceDepth)
-          return insidePlot(t, p, 0.1) && nearest(p.x, p.z).edge > 2.4
+          return (!t || insidePlot(t, p, 0.1)) && nearest(p.x, p.z).edge > 2.4
         })
         if (fits && w > 6 && edge > 9 && seed % 3 !== 0) {
           const oak = new T.Color(seed % 2 ? 0xe6e0cf : 0x9a7958)

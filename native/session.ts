@@ -1,6 +1,7 @@
 import type { Frame } from '../src/display.ts'
+import { RidingPose, effortRatio } from '../src/cycling.ts'
 import { Ride } from '../src/ride.ts'
-import { clamp, type Course } from '../src/world.ts'
+import { clamp, sample, type Course } from '../src/world.ts'
 
 export class Session {
   ride: Ride
@@ -8,6 +9,7 @@ export class Session {
   paused = false
   firstPerson = false
   angle = 0
+  posture = new RidingPose()
   constructor(course: Course, start = 0) {
     this.ride = new Ride(course)
     this.ride.distance = clamp(start, 0, course.length)
@@ -33,6 +35,7 @@ export class Session {
       }
       this.ride.distance = clamp(positions[code], 0, route.length)
       this.angle = 0
+      this.posture = new RidingPose()
     }
   }
   frame?: Frame
@@ -45,13 +48,18 @@ export class Session {
     this.watts = frame.watts
     this.paused = !frame.running
     this.firstPerson = frame.camera === 1
-    if (frame.running) this.angle += (clamp(seconds, 0, 0.2) * frame.rpm * Math.PI) / 30
+    if (frame.running) this.animate(clamp(seconds, 0, 0.2), frame.rpm, frame.effort)
+  }
+  private animate(dt: number, rpm: number, effort = effortRatio(this.watts)) {
+    this.angle += (dt * rpm * Math.PI) / 30
+    const { route, distance, speed } = this.ride
+    this.posture.update(dt, effort, rpm, speed, sample(route, distance).grade)
   }
   tick(seconds: number) {
     if (this.paused || this.finished) return
     const dt = clamp(seconds, 0, 0.2)
     const cadence = this.watts ? clamp(60 + this.watts / 8, 60, 110) : 0
     this.ride.tick(dt, this.watts, cadence, 75)
-    this.angle += (dt * cadence * Math.PI) / 30
+    this.animate(dt, cadence)
   }
 }

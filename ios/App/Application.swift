@@ -217,7 +217,7 @@ final class RideController: UIViewController, WKScriptMessageHandlerWithReply, W
       engine = run
       run.status = { [weak self, weak run] state in
         guard let self, let run, self.engine === run else { return }
-        NSLog("ThreeRT display %@", state)
+        if !state.hasPrefix("tile:") { NSLog("ThreeRT display %@", state) }
         if state == "error" { self.stopMetal(state) } else { self.send(["state": state]) }
       }
       run.start()

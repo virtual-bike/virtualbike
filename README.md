@@ -25,6 +25,8 @@ npx virtualbike
 
 Select **Start ride** to try Lake Aurora. To ride your own route, [connect Ride with GPS or Strava locally](docs/wiki/Connections.md), then select **Change route → Import route** and paste the route link. You can also open a GPX file.
 
+Under **Settings → Frame color**, choose one of eight presets or save a custom color. The rider rocks the bike during hard efforts and tucks on fast descents. Set your FTP to tailor the standing effort to you. These animations leave ride physics unchanged.
+
 Under **Change route → Ride now**, try [Harbor Coast or Hurricane Ridge](docs/wiki/Routes.md#try-the-new-landscapes). Harbor Coast works offline. Hurricane Ridge streams a 30.87 km climb through three tunnels to the Olympic Mountains. On a Mac, press **T** to [cast to a TV](docs/wiki/Display.md#cast-directly-to-tv).
 
 ## Race friends online

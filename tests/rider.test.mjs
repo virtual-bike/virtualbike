@@ -126,3 +126,60 @@ test('the bike shares vertices across views and restores the original side geome
   change(false)
   assert.equal(geometry.index, reduced)
 })
+
+test('rocking and descending preserve hand and foot contacts through transitions', async () => {
+  const root = new Group()
+  const bike = await model('road-bicycle')
+  const pose = rigCyclist(root, await model('racer'), bike)
+  const at = (name) => root.getObjectByName(name).getWorldPosition(new Vector3())
+  const offsets = new Map()
+  pose(0, 0)
+  const seat = at('hips').y
+  const head = at('head').y
+  for (const [standing, tuck] of [
+    [0, 0],
+    [1, 0],
+    [0.4, 0.6],
+    [0, 1],
+  ]) {
+    for (let i = 0; i < 36; i++) {
+      pose((i * Math.PI) / 18, i, { standing, tuck })
+      if (standing === 1) {
+        assert.ok(at('hips').y > seat + 0.02)
+        if (i === 0) assert.ok(bike.rotation.z < -0.08)
+        if (i === 18) assert.ok(bike.rotation.z > 0.08)
+      }
+      if (tuck === 1) assert.ok(at('head').y < head - 0.09)
+      for (const side of ['L', 'R']) {
+        for (const part of ['hand', 'foot', 'toe']) {
+          const key = part + '_' + side
+          const anchor = part === 'hand' ? 'handlebar_mesh' : 'pedal_' + side
+          const p = root.getObjectByName(anchor).worldToLocal(at(key))
+          if (!offsets.has(key)) offsets.set(key, p)
+          assert.ok(p.distanceTo(offsets.get(key)) < 0.001, key)
+        }
+      }
+    }
+  }
+})
+
+test('frame paint leaves fittings and other riders untouched', async () => {
+  const { framePaint } = await import('../src/cyclist-rig.ts')
+  const bike = await model('road-bicycle')
+  const other = bike.clone()
+  const stock = other.getObjectByName('body')
+  const paint = framePaint(bike)
+  const body = bike.getObjectByName('body')
+  const coat = bike.getObjectByName('frame-paint')
+  paint('#bf0451')
+  assert.equal(coat.material.color.getHexString(), 'bf0451')
+  assert.equal(body.material, stock.material)
+  assert.equal(stock.material.color.getHexString(), 'ffffff')
+  assert.deepEqual(
+    [...coat.geometry.index.array, ...body.geometry.index.array],
+    [...stock.geometry.index.array],
+  )
+  assert.equal(Math.max(...coat.geometry.index.array), 2323)
+  assert.ok(body.geometry.index.array.every((i) => i >= 2324))
+  assert.equal(other.getObjectByName('frame-paint'), undefined)
+})

@@ -27,6 +27,7 @@
     private let lock = NSLock()
     private var road: Object?
     private var frame: Object?
+    private var terrain: [Object] = []
     private var size: CGSize
     private var resized: CGSize?
     private var active = true
@@ -50,6 +51,9 @@
         if packet["road"] != nil {
           road = packet
           frame = nil
+          terrain.removeAll()
+        } else if packet["tile"] != nil {
+          terrain.append(packet)
         } else {
           frame = packet
         }
@@ -145,6 +149,7 @@
           ready = true
           send(value)
         case "hybrid", "raster": send(value)
+        case let request where request.hasPrefix("tile:"): send(request)
         case "error":
           cancel()
           send(value)
@@ -174,15 +179,16 @@
     }
     @objc private func tick() {
       guard !isCancelled else { return }
-      let (visible, newSize, route, position) = lock.withLock {
+      let (visible, newSize, route, position, tiles) = lock.withLock {
         defer {
           if active {
             resized = nil
             road = nil
             frame = nil
+            terrain.removeAll()
           }
         }
-        return (active, resized, road, frame)
+        return (active, resized, road, frame, terrain)
       }
       if visible != running {
         running = visible
@@ -196,7 +202,7 @@
       let batch = requests
       requests.removeAll()
       for request in batch { serve(request) }
-      for packet in [route, position].compactMap({ $0 }) {
+      for packet in [route, position].compactMap({ $0 }) + tiles {
         check(threert_event(json(["type": "host", "value": packet]), nil, 0))
       }
       var drawn = false

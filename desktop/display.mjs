@@ -105,7 +105,7 @@ export function openDisplay(dir, { width, height }, status, present) {
     socket.on('message', (data) => {
       const value = data.toString()
       if (value === 'next') waiting = false
-      if (value === 'hybrid' || value === 'raster') status(value)
+      if (value === 'hybrid' || value === 'raster' || value.startsWith('tile:')) status(value)
     })
     status('ready')
   })
@@ -120,8 +120,11 @@ export function openDisplay(dir, { width, height }, status, present) {
       shown = true
     },
     send(packet) {
-      if (socket?.readyState !== 1 || (!packet.road && (waiting || drawing))) return
-      if (!packet.road) waiting = true
+      if (socket?.readyState !== 1) return
+      if (!packet.road && packet.tile === undefined) {
+        if (waiting || drawing) return
+        waiting = true
+      }
       socket.send(JSON.stringify(packet))
     },
   }

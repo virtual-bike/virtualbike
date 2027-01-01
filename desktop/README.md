@@ -21,7 +21,7 @@ Both Linux and macOS use ThreeRT. The map shows `ThreeRT · Hybrid RT` when hard
 
 In **Settings → ThreeRT resolution**, choose 1280 × 720, 1920 × 1080 (default), 2560 × 1440 or 3840 × 2160. **Save settings** keeps the choice across launches. Opening settings pauses the ride. Changing resolution restarts only the renderer. The map badge reports the actual ThreeRT render size once the first new frame arrives. The window fits that image to the display density and aspect ratio.
 
-A local Unix socket carries frames to a 2D canvas for display and photo capture. Each 4K frame transfers four times as much data as 1080p. Choose a lower resolution if motion is uneven. One ride owns the HUD, sensors and recording. Routes without matching bundled scenery use simplified surroundings.
+A local Unix socket carries frames to a 2D canvas for display and photo capture. Each 4K frame transfers four times as much data as 1080p. Choose a lower resolution if motion is uneven. One ride owns the HUD, sensors and recording. For unbundled geographic worlds such as Lake Washington Loop, the app loads terrain, trees and buildings near the rider on demand. Online maps require a network connection.
 
 ## Build and check
 

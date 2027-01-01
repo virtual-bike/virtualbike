@@ -1,3 +1,4 @@
+import { bikeColor, bikeColors, effortRatio } from './cycling.ts'
 import { connectDisplay, savedResolution } from './display.ts'
 import { raceClient } from './race.ts'
 import './style.css'
@@ -222,6 +223,7 @@ let course: Course = alpine(),
   ride = new Ride(course),
   running = false,
   watts = 180,
+  paint = bikeColor(localStorage.getItem('bikeColor')),
   zoom = 1,
   kg = Number(localStorage.getItem('kg')) || 75,
   // Zero until the rider sets it. Zones need a real value.
@@ -1614,6 +1616,17 @@ function settings() {
     <div class="line"><label for="weight">Rider weight (kg)</label><input aria-label="Rider weight" id="weight" type="number" min="30" max="220" value="${kg}"></div>
     <div class="line"><label for="ftp">FTP (W)</label><input id="ftp" type="number" min="50" max="600" placeholder="Not set" value="${ftp || ''}"></div>
     <div id="zoneTable" hidden></div>
+    <div class="bike-paint" role="group" aria-labelledby="paintLabel">
+      <div class="line"><span id="paintLabel">Frame color</span>
+        <label class="custom-paint" for="bikeColor"><span>Custom</span>
+          <output id="paintHex" for="bikeColor" translate="no"></output>
+          <input type="color" id="bikeColor" aria-label="Custom frame color" value="${paint}">
+        </label>
+      </div>
+      <div class="paint-options">
+        ${bikeColors.map(([name, color]) => `<button type="button" aria-label="${name}" title="${name}" data-paint="${color}" style="--paint:${color}"></button>`).join('')}
+      </div>
+    </div>
  <div class="line"><label for="quality">Graphics</label><select id="quality">
  <option value="auto">Adaptive</option><option value="eco">Power saver</option><option value="high">High detail</option>
  </select></div>
@@ -1640,6 +1653,17 @@ function settings() {
     refresh()
     text('error', '')
   }
+  const paintInput = $<HTMLInputElement>('bikeColor')
+  const swatches = document.querySelectorAll<HTMLButtonElement>('[data-paint]')
+  function previewPaint(value: string) {
+    paintInput.value = value
+    text('paintHex', value.toUpperCase())
+    for (const swatch of swatches)
+      swatch.setAttribute('aria-pressed', String(swatch.dataset.paint === value))
+  }
+  for (const swatch of swatches) swatch.onclick = () => previewPaint(swatch.dataset.paint!)
+  paintInput.oninput = () => previewPaint(paintInput.value)
+  previewPaint(paint)
   const ftpField = $<HTMLInputElement>('ftp')
   const ftpValid = () => ftpField.valueAsNumber >= 50 && ftpField.valueAsNumber <= 600
   ftpField.oninput = () => {
@@ -1669,6 +1693,8 @@ function settings() {
     if ((ftpField.value || !ftpField.validity.valid) && !ftpValid())
       throw Error('Enter an FTP from 50 to 600 W, or leave it empty.')
     kg = value
+    paint = bikeColor(paintInput.value)
+    localStorage.setItem('bikeColor', paint)
     ftp = Math.round(ftpField.valueAsNumber) || 0
     localStorage.setItem('ftp', String(ftp))
     autoPhotos = $<HTMLInputElement>('autoPhotos').checked
@@ -2170,9 +2196,10 @@ function frame(now: number) {
       ? clamp((now - lastTick) / (group.tickDuration * 1000), 0, 1)
       : 1
   const s = group.previousPlayer + (position() - group.previousPlayer) * blend
+  const power = input()
   display?.(
-    now, course, group, blend, s, ride.speed, input(), running ? rpm() : 0,
-    running, cameraMode, weather.value,
+    now, course, group, blend, s, ride.speed, power, running ? rpm() : 0,
+    running, cameraMode, weather.value, paint, effortRatio(power, ftp, kg),
   )
   if (running && now - kept > 10000) void keep()
   if (running && autoPhotos) photos.automatic(ride.time, s, course.length)

@@ -1,4 +1,4 @@
-import { shore, shorePoint } from './shore.ts'
+import { shore, shorePoint, town, shoreLots } from './shore.ts'
 import { buildings } from '../src/buildings.ts'
 import * as T from 'three/webgpu'
 import { section } from '../src/road-section.ts'
@@ -169,10 +169,15 @@ function road(
   end: number,
   m: Palette,
   urban: ReturnType<typeof sidewalks>,
+  nearest: RoadIndex,
 ) {
   const group = new T.Group()
   const shoreline = !c.environment && (c.theme === 'alpine' || c.theme === 'coast')
-  if (shoreline) group.add(shore(c, start, end, m.grass, m.water, m.mountain))
+  if (shoreline) {
+    group.add(shore(c, start, end, m.grass, m.water, m.mountain))
+    const lots = shoreLots(c, start, end)
+    if (lots.length) addHouses(group, c, m, nearest, lots, (x, z) => nearest(x, z).y - 0.075)
+  }
   const tar = new Surface(),
     white = new Surface(),
     yellow = new Surface(),
@@ -200,7 +205,7 @@ function road(
   white.add(group, m.white)
   yellow.add(group, m.yellow)
   verge.add(group, m.soil)
-  if (c.environment) pavement(group, c, start, end, urban, m)
+  if (c.environment || shoreline) pavement(group, c, start, end, urban, m)
   return group
 }
 function release(group: T.Group) {
@@ -212,10 +217,50 @@ function release(group: T.Group) {
     } else if (node instanceof T.Mesh) node.geometry.dispose()
   })
 }
+function addHouses(
+  group: T.Group,
+  c: Course,
+  m: Palette,
+  nearest: RoadIndex,
+  lots: Terrain['buildings'],
+  floor: (x: number, z: number) => number,
+  t?: Terrain,
+) {
+  const shrubs = new Surface()
+  const district = facades(c, nearest, t)
+  if (lots.length) {
+    // Allocate the shared builder's per-tile detail budget to the closest homes first.
+    const priority = lots
+      .map((b) => {
+        let edge = Infinity
+        for (const [x, z] of b.ring) edge = Math.min(edge, nearest(x, z).edge)
+        return { b, edge }
+      })
+      .sort((a, b) => a.edge - b.edge)
+    const houses = buildings(
+      priority.map((item) => item.b),
+      nearest,
+      floor,
+      {
+        tree: (p, h, w, a) => card(shrubs, p, h, w, a, 6),
+      },
+      district.wall,
+    )
+    district.build(group, m)
+    houses.material.dispose()
+    const uv = houses.geometry.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) if (uv.getX(i) < 32) uv.setXY(i, 0, 0)
+    const mesh = new T.Mesh(houses.geometry, m.house)
+    mesh.name = 'houses'
+    mesh.castShadow = mesh.receiveShadow = true
+    group.add(mesh)
+    shrubs.add(group, m.leaf)
+  }
+  return district.fronts
+}
 function ground(c: Course, t: Terrain, m: Palette, nearest: RoadIndex, level: number) {
   const group = new T.Group(),
     floor = new Surface(),
-    shrubs = new Surface(),
     ponds = new Surface()
   for (let i = 0; i < t.heights.length; i++) {
     const x = t.x + (i % t.cols) * t.step,
@@ -244,35 +289,8 @@ function ground(c: Course, t: Terrain, m: Palette, nearest: RoadIndex, level: nu
       floor.index.push(i - t.cols - 1, i - 1, i, i, i - t.cols, i - t.cols - 1)
   }
   floor.add(group, m.grass)!.geometry.setAttribute('color', groundColors(t))
-  const district = facades(c, nearest, t)
   ponds.add(group, m.water)
-  if (t.buildings.length) {
-    // Allocate the shared builder's per-tile detail budget to the closest homes first.
-    const priority = t.buildings
-      .map((b) => {
-        let edge = Infinity
-        for (const [x, z] of b.ring) edge = Math.min(edge, nearest(x, z).edge)
-        return { b, edge }
-      })
-      .sort((a, b) => a.edge - b.edge)
-    const houses = buildings(
-      priority.map((item) => item.b),
-      nearest,
-      (x, z) => elevation(t, x, z),
-      {
-        tree: (p, h, w, a) => card(shrubs, p, h, w, a, 6),
-      },
-      district.wall,
-    )
-    district.build(group, m)
-    houses.material.dispose()
-    const uv = houses.geometry.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) if (uv.getX(i) < 32) uv.setXY(i, 0, 0)
-    const mesh = new T.Mesh(houses.geometry, m.house)
-    mesh.castShadow = mesh.receiveShadow = true
-    group.add(mesh)
-    shrubs.add(group, m.leaf)
-  }
+  const fronts = addHouses(group, c, m, nearest, t.buildings, (x, z) => elevation(t, x, z), t)
   const trees: Tree[] = []
   for (const [x, z, h, kind] of t.trees) {
     const { edge, s } = nearest(x, z)
@@ -286,7 +304,7 @@ function ground(c: Course, t: Terrain, m: Palette, nearest: RoadIndex, level: nu
     )
     trees.push({ p: new T.Vector3(x, y - 0.19, z), h, w, angle, pine, edge, s })
   }
-  return { group, trees, t, fronts: district.fronts }
+  return { group, trees, t, fronts }
 }
 type Tree = {
   p: T.Vector3
@@ -492,6 +510,7 @@ function vegetation(c: Course, m: Palette) {
       let near = 0
       for (let s = center - 34; s <= center + 228; s += 3) {
         for (let row = 0; row < 12; row++) {
+          if (row < 4 && town(c, s)) continue
           const u = variation(s, row + 0.19),
             v = variation(row + 0.7, s)
           const d = 2.9 + row * 4.7 + 3.25 * v
@@ -648,22 +667,41 @@ export function scenery(
     prev = center
     const p = sample(c, center + 16)
     const wanted = new Set<string>()
+    const needed = []
     for (const t of web?.around?.(p.x, p.z) ?? env?.tiles ?? []) {
       if (Math.hypot(p.x - t.positionM[0], p.z - t.positionM[2]) > t.radiusM + 255) continue
       wanted.add(t.path)
-      if (tiles.has(t.path)) continue
-      const raw = web ? await web.load(t) : parseTerrain(await json(t.path))
+      if (!tiles.has(t.path)) needed.push(t)
+    }
+    for (let i = 0; i < needed.length; i += 4) {
+      const batch = needed.slice(i, i + 4)
+      const result = await Promise.all(
+        batch.map(async (t) => {
+          try {
+            if (web) return await web.load(t)
+            const data = await json(t.path)
+            return data === null ? null : parseTerrain(data)
+          } catch (error) {
+            if (serial === rev) console.warn('Terrain unavailable', t.path, error)
+            return null
+          }
+        }),
+      )
       if (serial !== rev) return
-      const tile = gradeTerrain(raw, nearest, env)
-      // A newly requested tile is over 200 m away during regular riding.
-      // Spread decoding, mesh construction and the road update across draws.
-      if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      if (serial !== rev) return
-      const obj = ground(c, tile, m, nearest, env!.waterLevelM)
-      tiles.set(t.path, obj)
-      group.add(obj.group)
-      if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      if (serial !== rev) return
+      for (const [j, t] of batch.entries()) {
+        const raw = result[j]
+        if (!raw) continue
+        const tile = gradeTerrain(raw, nearest, env)
+        // A newly requested tile is over 200 m away during regular riding.
+        // Spread decoding, mesh construction and the road update across draws.
+        if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        if (serial !== rev) return
+        const obj = ground(c, tile, m, nearest, env!.waterLevelM)
+        tiles.set(t.path, obj)
+        group.add(obj.group)
+        if (streaming) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        if (serial !== rev) return
+      }
     }
     web?.prune(wanted)
     for (const [key, obj] of tiles)
@@ -674,11 +712,21 @@ export function scenery(
     if (!track || Math.abs(center - roadAt) > 96) {
       if (track) release(track)
       roadAt = center
-      urban = sidewalks(
+      urban =
+        !env && (c.theme === 'coast' || c.theme === 'alpine')
+          ? (s, side) => side > 0 && town(c, s)
+          : sidewalks(
+              c,
+              Array.from(tiles.values()).flatMap((tile) => tile.fronts),
+            )
+      track = road(
         c,
-        Array.from(tiles.values()).flatMap((tile) => tile.fronts),
+        center - 160,
+        Math.min(center + 530, Math.ceil(c.length) + 35),
+        m,
+        urban,
+        nearest,
       )
-      track = road(c, center - 160, Math.min(center + 530, Math.ceil(c.length) + 35), m, urban)
       group.add(track)
     }
     grove.update(tiles.values(), center, p.x, p.z, urban)
@@ -696,6 +744,9 @@ export function scenery(
   return {
     group,
     update,
+    cancel() {
+      rev++
+    },
     dispose() {
       rev++
       release(group)

@@ -25,6 +25,8 @@ npx virtualbike
 
 点击 **开始骑行** 即可试骑 Lake Aurora。想骑自己的路线，先[在本机连接 Ride with GPS 或 Strava](docs/wiki/Connections.zh-CN.md)，再点 **换路线 → 导入路线**，粘贴路线链接。也可以直接打开 GPX 文件。
 
+在 **设置 → 车架颜色** 里选择八种预设色之一，或自定义颜色并保存。大功率踩踏时骑手会起身摇车，快速下坡时会俯身。设置 FTP 后，摇车动作会按你的功率水平调整。骑姿只影响画面。
+
 在 **换路线 → 精选路线** 中试骑[海岸和雪山](docs/wiki/Routes.zh-CN.md#试骑海岸和雪山)。Harbor Coast 支持离线骑行。Hurricane Ridge 需联网加载，全程 30.87 km，穿过三座隧道，爬上奥林匹克山脉。在 Mac 上按 **T** 可[投屏到电视](docs/wiki/Display.zh-CN.md#直接投屏到电视)。
 
 ## 联机对战

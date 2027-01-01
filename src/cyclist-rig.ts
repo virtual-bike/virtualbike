@@ -1,3 +1,4 @@
+import { bikeColor, type RidingPose } from './cycling.ts'
 import * as T from 'three'
 import { headgear } from './helmet.ts'
 import { dress } from './kit.ts'
@@ -39,18 +40,38 @@ function limb(upper: T.Object3D, lower: T.Object3D, tip: T.Object3D, pole: T.Vec
   }
 }
 
-// The frame shares its stock material with the bottle, tape and tires.
-function paintFrame(frame: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>) {
-  const paint = frame.material.clone()
-  frame.material = paint
-  paint.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
-      vec3 coat = diffuseColor.rgb;
-      float enamel = smoothstep(.005,.04,coat.b-coat.r);
-      diffuseColor.rgb = mix(coat, vec3(.87,.064,.018),enamel);`,
-    )
+// The shipped road-bicycle body starts with 2,920 enamel triangles. The
+// saddle, bottle, cables and fittings use the same atlas, but separate indices.
+// Keep their original texture and share the vertex buffers across riders.
+export function framePaint(bike: T.Group) {
+  const body = bike.getObjectByName('body') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+  const geometry = body.geometry
+  const indices = geometry.index!
+  const split = 2920 * 3
+  function section(start: number, end: number) {
+    const part = new T.BufferGeometry()
+    for (const [name, attribute] of Object.entries(geometry.attributes))
+      part.setAttribute(name, attribute)
+    part.setIndex(new T.BufferAttribute(indices.array.slice(start, end), 1))
+    return part
+  }
+  const material = body.material.clone()
+  material.map = null
+  material.metalness = 0.24
+  material.roughness = 0.48
+  const coat = new T.Mesh(section(0, split), material)
+  coat.name = 'frame-paint'
+  coat.castShadow = body.castShadow
+  coat.receiveShadow = body.receiveShadow
+  coat.frustumCulled = body.frustumCulled
+  body.geometry = section(split, indices.count)
+  body.add(coat)
+  let previous = ''
+  return (value?: string) => {
+    const color = bikeColor(value)
+    if (previous === color) return
+    previous = color
+    material.color.set(color)
   }
 }
 
@@ -106,7 +127,6 @@ export function rigCyclist(
       if (part instanceof T.Mesh) head.add(part.clone())
     }
   else headgear(head)
-  paintFrame(part('body') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>)
   // Cache the IK chains before posing the pelvis or the spine.
   const sides = ['L', 'R'].map((letter, index) => {
     const sign = index === 0 ? 1 : -1
@@ -123,9 +143,9 @@ export function rigCyclist(
   })
   hips.position.set(0, 0.972, -0.183)
   hips.rotation.set(0.398, 0, 0)
-  bone('spine').rotation.set(0.381, 0, 0)
-  bone('spine1').rotation.set(0.244, 0, 0)
-  bone('neck').rotation.set(-0.54, 0, 0)
+  const spine = bone('spine'),
+    upperSpine = bone('spine1'),
+    neck = bone('neck')
   const rig = new T.Group()
   rig.add(model, bike)
   // A soft fill keeps the rider legible against the bright sky.
@@ -145,27 +165,43 @@ export function rigCyclist(
   // Freeze the root matrix while solving joints, then place the rig in road space.
   rig.matrixWorldAutoUpdate = false
   root.add(rig)
-  return (angle: number, distance: number) => {
+  return (angle: number, distance: number, posture?: RidingPose) => {
     rig.matrixWorld.identity()
     shadow.rotation.z = root.rotation.z
-    const sway = Math.cos(angle) * 0.027
+    const stand = posture?.standing ?? 0
+    const tuck = posture?.tuck ?? 0
+    const drive = -Math.cos(angle)
     const pedalStroke = Math.sin(2 * angle - 0.6)
+    const sway = -drive * (0.027 + stand * 0.05 - tuck * 0.018)
+    // Pivot at the contact line. The bike leans away from the loaded pedal
+    // while the rider shifts over it and the head stays comparatively level.
+    const roll = drive * stand * 0.093
+    bike.rotation.z = roll
     cranks.rotation.x = angle
     rear.rotation.x = distance / 0.336
     front.rotation.x = distance / 0.336 + 0.31
-    chest.rotation.set(0.055 + 0.009 * pedalStroke, sway, -sway)
-    head.rotation.set(-0.36 - 0.006 * pedalStroke, -sway, 0.7 * sway)
-    hips.position.y = 0.972 + 0.0015 * pedalStroke
-    hips.position.x = 0.007 * Math.sin(angle)
+    hips.position.set(
+      0.007 * Math.sin(angle) + drive * stand * 0.029,
+      0.972 + stand * 0.041 + (0.0015 + stand * 0.009) * pedalStroke,
+      -0.183 + stand * 0.126 + tuck * 0.01,
+    )
+    hips.rotation.set(0.398 - 0.02 * stand + 0.145 * tuck, 0, -roll * 0.4)
+    spine.rotation.x = 0.381 - 0.018 * stand + 0.126 * tuck
+    upperSpine.rotation.x = 0.244 + 0.08 * tuck
+    chest.rotation.set(0.055 + 0.009 * pedalStroke, sway, -sway + roll * 0.36)
+    neck.rotation.x = -0.54 + 0.025 * stand - 0.21 * tuck
+    head.rotation.set(-0.36 - 0.006 * pedalStroke + 0.013 * stand - 0.12 * tuck, -sway, 0.7 * sway)
     for (const { arm, leg, pedal, sign } of sides) {
-      const pitch = 0.2 - 0.083 * Math.cos(angle - 0.56) * sign
+      const pitch = 0.2 - 0.083 * Math.cos(angle - 0.56) * sign + 0.48 * stand
       pedal.rotation.x = pitch - angle
-      // The ankle sits behind the spindle. Rotate its offset with the shoe sole.
-      const foot = position(pedal).add(
-        v(0.022 * sign, 0.101, -0.132).applyAxisAngle(v(1, 0, 0), pitch),
+      // Both target position and orientation follow the tilted bicycle.
+      const shoe = bike.quaternion.clone().multiply(turn(pitch))
+      const foot = position(pedal).add(v(0.022 * sign, 0.101, -0.132).applyQuaternion(shoe))
+      leg(foot, shoe.multiply(turn(0, -0.05 * sign)))
+      arm(
+        v(0.21 * sign, 0.959, 0.472).applyQuaternion(bike.quaternion),
+        turn(-0.76, -sign * 1.24, 0).premultiply(bike.quaternion),
       )
-      leg(foot, turn(pitch, -0.05 * sign))
-      arm(v(0.21 * sign, 0.959, 0.472), turn(-0.76, -sign * 1.24, 0))
     }
     rig.matrixWorld.makeRotationY(Math.PI)
     rig.matrixWorld.premultiply(root.matrixWorld)

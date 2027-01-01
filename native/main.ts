@@ -1,10 +1,12 @@
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { TerrainRequests, type TerrainReply } from '../src/terrain-link.ts'
 import type { Frame, Road } from '../src/display.ts'
 import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { alpine, manifest, direction, sample } from '../src/world.ts'
-import { rigCyclist } from '../src/cyclist-rig.ts'
+import { bikeColors } from '../src/cycling.ts'
+import { rigCyclist, framePaint } from '../src/cyclist-rig.ts'
 import { section } from '../src/road-section.ts'
 import { Session } from './session.ts'
 import { scenery, materials, type Relief } from './scenery.ts'
@@ -102,18 +104,22 @@ function cyclist(jersey: number) {
   return { rider, pose, angle: 0 }
 }
 const { rider, pose } = cyclist(0xfa3b0d)
+const paint = framePaint(rider)
+let paintIndex = 0
 const others = new Map<number, ReturnType<typeof cyclist>>()
 const jerseys = [
   0x20d8bd, 0xffbb25, 0xbb84ff, 0xc8ff41, 0x42caff, 0xff7399, 0xff8641, 0x6795ff, 0xfbf5d7,
 ]
 const shared = await materials(url, [aspen, spruce, birch, evergreen], browser?.pavement)
-type Packet = Frame | { road: Road }
+type Packet = Frame | { road: Road } | TerrainReply
+const terrain = new TerrainRequests()
 type MobileHost = { post(value: string): void; onMessage(fn: (packet: Packet) => void): void }
 const host = (globalThis as { ThreeRT?: { host?: MobileHost } }).ThreeRT?.host
 const mobile = browser ?? (!address && host?.onMessage ? host : undefined)
 const overlay = mobile || address ? undefined : hud()
 let session: Session
 let active: ReturnType<typeof scenery>
+let preparing: typeof active | undefined
 let selected = 0,
   loading = false
 async function select(index: number, remote?: Road, at = 0) {
@@ -147,15 +153,36 @@ async function select(index: number, remote?: Road, at = 0) {
     const web = browser?.world()
     const route = web?.course ?? (useLocal ? course : { ...remote!, tiles: [] })
     const next = new Session(route, remote ? at : start)
+    const streamed = !useLocal && !web && remote?.environment && remote.world
+    const loadTile = streamed
+      ? async (index: string) => {
+          const data = await terrain.load(streamed, index, (request) => {
+            if (mobile) mobile.post(request)
+            else link?.send(request)
+          })
+          return data === null ? null : JSON.parse(data)
+        }
+      : json
+    if (pending) return
     const nextScene = scenery(
       route,
       shared,
-      json,
+      loadTile,
       useLocal ? relief : undefined,
       useLocal && relief ? await source('relief.bin') : undefined,
       web,
     )
-    await nextScene.update(next.ride.distance)
+    preparing = nextScene
+    try {
+      await nextScene.update(next.ride.distance)
+    } catch (error) {
+      nextScene.dispose()
+      throw error
+    }
+    if (pending) {
+      nextScene.dispose()
+      return
+    }
     active?.dispose()
     active = nextScene
     scene.add(active.group)
@@ -169,6 +196,7 @@ async function select(index: number, remote?: Road, at = 0) {
       Math.round(session.ride.distance),
     )
   } finally {
+    preparing = undefined
     loading = false
   }
 }
@@ -191,7 +219,11 @@ async function loadPending(): Promise<void> {
   if (pending) return loadPending()
 }
 function receive(data: Packet) {
+  if ('tile' in data) return terrain.reply(data)
   if ('road' in data) {
+    terrain.reset()
+    preparing?.cancel()
+    active?.cancel()
     pending = data.road
     frame = undefined
   } else {
@@ -228,6 +260,10 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (loading) return
+  if (e.code === 'KeyB' && !e.repeat) {
+    paintIndex = (paintIndex + 1) % bikeColors.length
+    return
+  }
   if (e.code === 'KeyL' && !e.repeat) {
     lightName = lighting.next()
     lightUntil = performance.now() + 2200
@@ -264,7 +300,8 @@ function render(now: number) {
   rider.rotation.set(Math.atan(p.grade / 100), -direction(route, distance, 7), 0, 'YXZ')
   rider.updateMatrixWorld()
   rider.visible = !session.firstPerson
-  if (rider.visible) pose(session.angle, distance)
+  paint(session.frame?.bikeColor ?? bikeColors[paintIndex][1])
+  if (rider.visible) pose(session.angle, distance, session.posture)
   for (const other of others.values()) other.rider.visible = false
   for (const r of session.frame?.riders ?? []) {
     if (!others.has(r.index)) others.set(r.index, cyclist(jerseys[r.index % jerseys.length]))
@@ -284,7 +321,17 @@ function render(now: number) {
   const view = session.frame?.camera
   const s = session.firstPerson ? distance + 0.4 : distance - (link ? 5.8 : 4.5)
   camera.position.copy(section(route, s).pos(offset, session.firstPerson ? 1.54 : 1.94))
-  camera.lookAt(section(route, distance + 10).pos(offset, session.firstPerson ? 1.25 : 0.66))
+  const target = section(route, distance + 10).pos(offset, session.firstPerson ? 1.25 : 0.66)
+  // On a narrow screen keep the bike in frame around bends. Preserve the
+  // chase camera's pitch by projecting the rider onto the look-ahead radius.
+  if (!session.firstPerson && camera.aspect < 1) {
+    const ahead = target.clone().sub(camera.position).setY(0)
+    const through = rider.position.clone().sub(camera.position).setY(0).setLength(ahead.length())
+    ahead.lerp(through, Math.min(1, (1 - camera.aspect) * 1.75))
+    target.x = camera.position.x + ahead.x
+    target.z = camera.position.z + ahead.z
+  }
+  camera.lookAt(target)
   if (view === 2 || view === 3) {
     const side = view === 3
     camera.position.copy(

@@ -18,6 +18,7 @@ The x86-64 build needs a compatible Linux runtime, Vulkan graphics driver, deskt
 | Page Down / Page Up | Seek 1 km back or forward |
 | End / R | Jump to the last kilometre / restart |
 | 1–3 / N | Select by order in routes.json / next route |
+| B | Cycle through frame colors |
 | L | Cycle daylight, low sun and overcast skies |
 | F6 / F7 | Toggle ray tracing / change ray resolution |
 | Esc | Quit |

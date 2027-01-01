@@ -77,6 +77,7 @@
   let state = () => {}
   function displayState(value) {
     // A change in ray tracing availability doesn't hide an already presented layer.
+    if (value.startsWith('tile:')) return state(value)
     if (value !== 'hybrid' && value !== 'raster')
       document.documentElement.classList.toggle('metal', value === 'rendered')
     state(value, 540)
