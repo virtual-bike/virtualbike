@@ -11,9 +11,17 @@ export function createScene(canvas: HTMLCanvasElement, initial: Weather) {
   let look = readLook(localStorage.getItem('look'))
   let weather = initial
   let camera = 0
-  const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
+  const budget = link?.budget ?? new FrameBudget(qualitySetting(localStorage.getItem('quality')))
   const geography = new Map<Tile, Terrain>()
   let draw = () => {}
+  const filter = () =>
+    look === 'Cinema' ? 'contrast(105%)' : look === 'Natural' ? 'saturate(88%)' : 'none'
+  if (link?.budget) {
+    draw = () => {
+      canvas.style.filter = filter()
+    }
+    draw()
+  }
   if (link?.present) {
     const source = document.createElement('canvas')
     const buffer = source.getContext('2d', { alpha: false })!
@@ -32,8 +40,7 @@ export function createScene(canvas: HTMLCanvasElement, initial: Weather) {
       const scale = Math.max(width / source.width, height / source.height)
       const sw = width / scale,
         sh = height / scale
-      output.filter =
-        look === 'Cinema' ? 'contrast(105%)' : look === 'Natural' ? 'saturate(88%)' : 'none'
+      output.filter = filter()
       output.drawImage(
         source,
         (source.width - sw) / 2,

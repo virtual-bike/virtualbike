@@ -1,3 +1,4 @@
+import Metal
 import UIKit
 import WebKit
 
@@ -211,10 +212,12 @@ final class RideController: UIViewController, WKScriptMessageHandlerWithReply, W
   #if RIDE_METAL
     private func startMetal() {
       send(["state": "starting"])
+      guard MTLCreateSystemDefaultDevice() != nil else { return stopMetal("error") }
       let run = MetalRide(layer: surface.metal, size: surface.pixels)
       engine = run
       run.status = { [weak self, weak run] state in
         guard let self, let run, self.engine === run else { return }
+        NSLog("ThreeRT display %@", state)
         if state == "error" { self.stopMetal(state) } else { self.send(["state": state]) }
       }
       run.start()

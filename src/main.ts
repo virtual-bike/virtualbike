@@ -605,7 +605,9 @@ function updateSceneryLabel() {
     'sceneryMode',
     t(
       live
-        ? scene.geography.size ? 'Geographic' : 'Procedural'
+        ? [...scene.geography.values()].some(tile => tile.missing?.length)
+          ? 'Geographic · partial'
+          : scene.geography.size ? 'Geographic' : 'Procedural'
         : course.source
           ? 'Imported world'
           : 'Procedural',

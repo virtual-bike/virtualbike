@@ -47,7 +47,7 @@ function siding() {
   t.anisotropy = 4
   return t
 }
-export async function materials(url: (file: string) => string, trees: T.Group[]) {
+export async function materials(url: (file: string) => string, trees: T.Group[], pavement = true) {
   async function texture(file: string, linear = false) {
     const t = await new T.TextureLoader().loadAsync(url(file))
     if (!linear) t.colorSpace = T.SRGBColorSpace
@@ -69,10 +69,10 @@ export async function materials(url: (file: string) => string, trees: T.Group[])
     concreteNormal,
   ] = await Promise.all([
     texture('asphalt_01.jpg'),
-    texture('asphalt_01_nor_gl.jpg', true),
+    pavement ? texture('asphalt_01_nor_gl.jpg', true) : null,
     texture('grass_ground.jpg'),
     texture('canopy.webp'),
-    texture('asphalt_01_arm.jpg', true),
+    pavement ? texture('asphalt_01_arm.jpg', true) : null,
     texture('grass_ground_nor_gl.jpg', true),
     texture('fine_grained_wood.jpg'),
     texture('brick_wall_001_diffuse.jpg'),

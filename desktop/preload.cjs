@@ -1,9 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 const maps = process.argv.find((x) => x.startsWith('--vb-maps='))
-if (process.isMainFrame && maps)
-  contextBridge.exposeInMainWorld('desktopWorlds', maps.slice(10).split(','))
-if (process.isMainFrame && maps) {
+if (process.isMainFrame) {
+  const ids = maps?.slice(10)
+  contextBridge.exposeInMainWorld('desktopWorlds', ids && ids !== 'none' ? ids.split(',') : [])
   contextBridge.exposeInMainWorld('rideDisplay', {
     resolution: (value) => ipcRenderer.send('display-resolution', value),
     present: (draw) =>

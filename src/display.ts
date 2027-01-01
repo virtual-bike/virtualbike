@@ -17,6 +17,7 @@ export type Frame = {
   riders: { index: number; distance: number; offset: number; rpm: number }[]
 }
 export interface Display {
+  budget?: import('./quality.ts').FrameBudget
   reset?(course: Course, geography: Map<Tile, Terrain>): void
   photo?(): Promise<Blob>
   resolution?(value: string): void

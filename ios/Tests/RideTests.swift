@@ -1,3 +1,4 @@
+import Metal
 import UIKit
 import WebKit
 import XCTest
@@ -5,7 +6,7 @@ import XCTest
 final class RideTests: XCTestCase {
   @MainActor
   func testRenderer() async throws {
-    let window = try XCTUnwrap(UIApplication.shared.windows.first { $0.isKeyWindow })
+    let window = try XCTUnwrap(UIApplication.shared.delegate?.window ?? nil)
     let controller = try XCTUnwrap(window.rootViewController)
     let web = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
 
@@ -21,10 +22,18 @@ final class RideTests: XCTestCase {
     }
 
     try await waitFor("!!window.bikeIOS && !!document.getElementById('routeName')?.textContent")
-    try await waitFor("document.documentElement.classList.contains('metal')", seconds: 125)
-    try await waitFor(
-      "['hybrid','raster'].includes(document.getElementById('threeRT').dataset.renderer)")
-    try await waitFor("document.getElementById('threeRT').hidden")
+    if let device = MTLCreateSystemDefaultDevice() {
+      print("Testing ThreeRT on \(device.name)")
+      try await waitFor("document.documentElement.classList.contains('metal')", seconds: 125)
+      try await waitFor(
+        "['hybrid','raster'].includes(document.getElementById('threeRT').dataset.renderer)")
+      try await waitFor("document.getElementById('threeRT').hidden")
+    } else {
+      print("No Metal device. Testing error handling and ride controls.")
+      try await waitFor("document.getElementById('threeRT').dataset.state === 'error'")
+      try await waitFor("!document.getElementById('threeRT').hidden")
+      try await waitFor("!document.documentElement.classList.contains('metal')")
+    }
     _ = try await web.evaluateJavaScript("document.getElementById('toggle').click()")
     try await waitFor("document.getElementById('time').textContent !== '00:00'")
   }

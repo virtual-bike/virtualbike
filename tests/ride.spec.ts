@@ -178,20 +178,11 @@ test('graphics settings change render budgets and survive a reload', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('camera filters work during a ride and persist without float render targets', async ({
-  page,
-}) => {
+test('camera filters work during a ThreeRT ride and persist', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
-  })
-  await page.addInitScript(() => {
-    const proto = WebGL2RenderingContext.prototype
-    const getExtension = proto.getExtension
-    proto.getExtension = function (name: string) {
-      return name === 'EXT_color_buffer_float' ? null : getExtension.call(this, name)
-    }
   })
   await page.goto('/')
   await page.locator('#toggle').click()

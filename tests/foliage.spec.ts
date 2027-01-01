@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('forest preview toggles crown and ground shading on a geographic tile', async ({ page }) => {
+test('ThreeRT loads forest assets and draws a geographic tile using WebGPU', async ({ page }) => {
   const errors: string[] = []
   const assets: string[] = []
   page.on('response', (response) => {
@@ -11,18 +11,6 @@ test('forest preview toggles crown and ground shading on a geographic tile', asy
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text())
-  })
-  await page.addInitScript(() => {
-    const gl = WebGL2RenderingContext.prototype
-    const compile = gl.shaderSource
-    gl.shaderSource = function (shader, source) {
-      if (source.includes('canopyShade') && source.includes('soilMap'))
-        document.documentElement.dataset.floor = 'yes'
-      if (source.includes('groundVisibility') && source.includes('#define PHOTO'))
-        document.documentElement.dataset.photo = 'yes'
-      if (source.includes('thinLeaf')) document.documentElement.dataset.leaves = 'yes'
-      return compile.call(this, shader, source)
-    }
   })
   const files: Record<string, unknown> = {
     'world.json': {
@@ -68,35 +56,42 @@ test('forest preview toggles crown and ground shading on a geographic tile', asy
   await page.route('**/api/worlds/forest-test/*', (route) =>
     route.fulfill({ json: files[route.request().url().split('/').pop()!] }),
   )
-  for (const mode of ['flora=on', 'photoreal=on', 'flora=off']) {
-    assets.length = 0
-    await page.goto('/?world=forest-test&' + mode)
-    await expect(page.locator('#routeName')).toHaveText('Forest')
-    const root = page.locator('html')
-    if (mode !== 'flora=off') {
-      await expect(root).toHaveAttribute('data-floor', 'yes')
-      await expect(root).toHaveAttribute('data-leaves', 'yes')
-    }
-    await page.selectOption('#weather', 'light-rain')
-    await page.locator('#scene').screenshot()
-    if (mode === 'photoreal=on') {
-      await expect(root).toHaveAttribute('data-photo', 'yes')
-      await expect
-        .poll(() => [...assets].sort())
-        .toEqual([
-          'kloofendal_48d_partly_cloudy_puresky_2k.hdr',
-          'norway-spruce.glb',
-          'silver-birch.glb',
-        ])
-      await page.locator('#scene').screenshot()
-    } else {
-      expect(assets).toEqual([])
-      expect(await root.getAttribute('data-photo')).toBeNull()
-    }
-    if (mode === 'flora=off') {
-      expect(await root.getAttribute('data-floor')).toBeNull()
-      expect(await root.getAttribute('data-leaves')).toBeNull()
-    }
-    expect(errors).toEqual([])
-  }
+  await page.goto('/?world=forest-test')
+  await expect(page.locator('#routeName')).toHaveText('Forest')
+  await expect(page.locator('#threeRT')).toHaveAttribute('data-state', 'rendered', {
+    timeout: 30000,
+  })
+  await expect(page.locator('#threeRT')).toHaveAttribute('data-renderer', 'raster')
+  expect(assets).toEqual(
+    expect.arrayContaining([
+      'silver-birch.glb',
+      'norway-spruce.glb',
+      'kloofendal_48d_partly_cloudy_puresky_2k.hdr',
+    ]),
+  )
+  expect(
+    await page.locator('#scene').evaluate((c: HTMLCanvasElement) => !!c.getContext('webgpu')),
+  ).toBe(true)
+  await page.selectOption('#weather', 'light-rain')
+  await page.locator('#scene').screenshot()
+  expect(errors).toEqual([])
+})
+
+test('missing WebGPU leaves an actionable message without requesting WebGL', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'gpu', { value: undefined })
+    const old = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      name: string,
+      ...args: unknown[]
+    ) {
+      if (name.includes('webgl')) document.documentElement.dataset.webgl = name
+      return Reflect.apply(old, this, [name, ...args])
+    } as typeof old
+  })
+  await page.goto('/')
+  await expect(page.locator('#gpuError')).toContainText('WebGPU')
+  await expect(page.locator('#threeRT')).toHaveAttribute('data-state', 'error')
+  expect(await page.locator('html').getAttribute('data-webgl')).toBeNull()
 })

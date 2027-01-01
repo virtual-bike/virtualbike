@@ -15,6 +15,9 @@ type Browser = {
   canvas: HTMLCanvasElement
   url(file: string): string
   prepare(loader: GLTFLoader, renderer: T.WebGPURenderer): () => void
+  pavement: boolean
+  sky(x: number, z: number): { texture: T.Texture; yaw: number } | undefined
+  tick(now: number): boolean
   scale(): number
   world(): NonNullable<Parameters<typeof scenery>[5]> & { course: import('../src/world.ts').Course }
   drawn(): void
@@ -103,7 +106,7 @@ const others = new Map<number, ReturnType<typeof cyclist>>()
 const jerseys = [
   0x20d8bd, 0xffbb25, 0xbb84ff, 0xc8ff41, 0x42caff, 0xff7399, 0xff8641, 0x6795ff, 0xfbf5d7,
 ]
-const shared = await materials(url, [aspen, spruce, birch, evergreen])
+const shared = await materials(url, [aspen, spruce, birch, evergreen], browser?.pavement)
 type Packet = Frame | { road: Road }
 type MobileHost = { post(value: string): void; onMessage(fn: (packet: Packet) => void): void }
 const host = (globalThis as { ThreeRT?: { host?: MobileHost } }).ThreeRT?.host
@@ -176,11 +179,15 @@ async function loadPending(): Promise<void> {
   if (!pending || loading || !frame) return
   const road = pending
   pending = undefined
-  await select(
-    catalog.findIndex((c) => c.name === road.name),
-    road,
-    frame.distance,
-  )
+  try {
+    await select(
+      catalog.findIndex((c) => c.name === road.name),
+      road,
+      frame.distance,
+    )
+  } catch (error) {
+    if (!pending) throw error
+  }
   if (pending) return loadPending()
 }
 function receive(data: Packet) {
@@ -236,6 +243,10 @@ window.addEventListener('keydown', (e) => {
 })
 let last = 0
 function render(now: number) {
+  if (browser) {
+    if (!browser.tick(now)) return
+    if (renderer.getPixelRatio() !== browser.scale()) resize()
+  }
   const dt = last ? Math.min((now - last) * 0.001, 0.2) : 0
   last = now
   if (mobile || link) {
@@ -283,7 +294,18 @@ function render(now: number) {
   }
   lighting.follow(rider.position)
   if (!loading) active.update(distance).catch(console.error)
+  const panorama = browser?.sky(p.x, p.z)
+  const sky = scene.background
+  const yaw = scene.backgroundRotation.y
+  if (panorama) {
+    scene.background = panorama.texture
+    scene.backgroundRotation.y = panorama.yaw
+  }
   renderer.render(scene, camera)
+  if (panorama) {
+    scene.background = sky
+    scene.backgroundRotation.y = yaw
+  }
   // The mobile page exposes a method, the standalone desktop host a property.
   const rt = renderer as typeof renderer & {
     hybridStats?: { active: boolean }

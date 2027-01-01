@@ -1,11 +1,17 @@
 import { start } from '../vendor/threert/start.ts'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import type { WebGPURenderer } from 'three/webgpu'
+import { readPng } from './png.ts'
+import {
+  Texture,
+  EquirectangularReflectionMapping,
+  SRGBColorSpace,
+  type WebGPURenderer,
+} from 'three/webgpu'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { FrameBudget, qualitySetting } from './quality.ts'
 import { liveTerrain } from './atlas.ts'
-import { parseTerrain, type Terrain } from './geography.ts'
+import { backgroundAt, parseTerrain, type Background, type Terrain } from './geography.ts'
 import type { Course, Tile } from './world.ts'
 import type { Display } from './display.ts'
 
@@ -28,7 +34,45 @@ export function browserDisplay(canvas: HTMLCanvasElement): Display {
   const budget = new FrameBudget(qualitySetting(localStorage.getItem('quality')))
   let shown = false,
     started = false
+  let previous = 0
+  let selected: Background | undefined
+  let panorama: Texture | undefined
+  function clearSky() {
+    selected = undefined
+    panorama?.image.close()
+    panorama?.dispose()
+    panorama = undefined
+  }
   const host = {
+    pavement: new URLSearchParams(location.search).get('pavement') !== 'off',
+    sky(x: number, z: number) {
+      const env = course.environment
+      const target = env && backgroundAt(env, x, z)
+      if (target !== selected) {
+        clearSky()
+        selected = target
+        if (target?.kind === 'panorama' && course.source) {
+          void readPng(target.path, course.source)
+            .then((image) => {
+              if (selected !== target) return image.close()
+              panorama = new Texture(image)
+              panorama.mapping = EquirectangularReflectionMapping
+              panorama.colorSpace = SRGBColorSpace
+              panorama.needsUpdate = true
+            })
+            .catch((error) => console.warn('Panorama unavailable', error))
+        }
+      }
+      if (panorama && selected?.kind === 'panorama')
+        return { texture: panorama, yaw: ((selected.yawDeg ?? 0) * Math.PI) / 180 }
+    },
+    tick(now: number) {
+      const dt = now - previous
+      if (!capture && dt < 1000 / budget.fps - 1) return false
+      previous = now
+      budget.observe(dt / 1000)
+      return true
+    },
     canvas,
     url(file: string) {
       return String(
@@ -76,14 +120,32 @@ export function browserDisplay(canvas: HTMLCanvasElement): Display {
     },
   }
   function failed(why: string, error?: unknown) {
-    console.error('ThreeRT', why, error)
+    console.warn('ThreeRT', why, error)
+    const notice = document.createElement('p')
+    notice.id = 'gpuError'
+    notice.setAttribute('role', 'alert')
+    notice.style.cssText =
+      'position:fixed;top:44%;left:50%;transform:translateX(-50%);max-width:80vw;padding:1rem;background:#122126ef;color:white;text-align:center;border-radius:.75rem;pointer-events:none'
+    const zh = document.documentElement.lang.startsWith('zh')
+    notice.textContent =
+      why === 'webgpu'
+        ? zh
+          ? 'ThreeRT 需要 WebGPU。请启用浏览器硬件加速，通过 HTTPS 或 localhost 打开。'
+          : 'ThreeRT needs WebGPU. Enable hardware acceleration and open this page over HTTPS or localhost.'
+        : zh
+          ? 'ThreeRT 无法渲染。请在“更多”中重试。'
+          : 'ThreeRT could not render. Retry from More.'
+    document.getElementById('gpuError')?.remove()
+    canvas.after(notice)
     notify('error')
   }
   return {
+    budget,
     listen(fn) {
       notify = fn
     },
     reset(next, geography) {
+      clearSky()
       atlas?.stop()
       course = next
       map = geography

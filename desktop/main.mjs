@@ -54,7 +54,7 @@ async function start() {
       nodeIntegration: false,
       contextIsolation: true,
       backgroundThrottling: false,
-      additionalArguments: ['--vb-maps=' + maps.join(',')],
+      additionalArguments: ['--vb-maps=' + (maps.join(',') || 'none')],
     },
   })
   const web = win.webContents

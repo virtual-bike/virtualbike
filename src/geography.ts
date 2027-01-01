@@ -9,6 +9,7 @@ export type Terrain = {
   rows: number
   heights: number[]
   cover?: Uint8Array
+  missing?: string[]
   water: Pair[][]
   streets: Pair[][]
   buildings: { ring: Pair[]; height: number; frontUV?: [number, number, number, number] }[]
