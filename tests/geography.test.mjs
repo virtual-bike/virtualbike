@@ -80,7 +80,10 @@ test('local world library ignores incomplete builds and rejects private paths an
   writeFileSync(join(root, 'demo/world.json'), JSON.stringify({ ...read('world'), environment }))
   writeFileSync(join(root, 'private.json'), '{}')
   symlinkSync(join(root, 'private.json'), join(root, 'demo/other.json'))
-  const handler = localWorlds(root)
+  const alias = join(root, 'library-link')
+  symlinkSync(root, alias, 'dir')
+  symlinkSync(join(root, 'demo'), join(root, 'redirect'), 'dir')
+  const handler = localWorlds(alias)
   const run = (path) =>
     handler(
       '/api/worlds' + path,
@@ -94,6 +97,7 @@ test('local world library ignores incomplete builds and rejects private paths an
   for (const path of [
     '/demo/../private.json',
     '/demo/other.json',
+    '/redirect/world.json',
     '/demo/.env.local',
     '/demo/secret.js',
     '/../demo/world.json',

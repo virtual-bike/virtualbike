@@ -7,7 +7,7 @@ The Linux and macOS app uses the same ride screen, local API, race server and pr
 ## Run a package
 
 - **Linux** — Extract the tarball and run `./VirtualBike` inside the extracted folder. Keep the folder intact. Press Alt to access the application menu.
-- **macOS** — Choose arm64 for Apple Silicon or x64 for Intel. Extract the ZIP and move VirtualBike.app to Applications. Cross-built packages have no Developer ID signature or notarization. macOS may block them. To create a local ad-hoc signed build, run the build steps below on the Mac.
+- **macOS** — Choose arm64 for Apple Silicon or x64 for Intel. Extract the ZIP and move VirtualBike.app to Applications. Local builds use ad hoc signing and have no Developer ID signature or notarization. macOS may block a downloaded copy. You can also build from source on the Mac.
 
 The app has its own storage. History and settings persist across launches. Use FIT export and import to move activities between the web and desktop profiles. The VirtualBike menu opens the data and worlds folders. The app reads `.env.local` from its data folder or your home directory for [route and Strava credentials](../docs/wiki/Routes.md). Strava authorization opens in the system browser. Leave the app running during authorization. To race on different computers, select the same shared HTTPS server.
 
@@ -40,4 +40,4 @@ Install the [native build prerequisites](../native/README.md) on the target syst
 
 The builder includes available `lake-washington`, `lake-washington-loop` and `hurricane-ridge` worlds from `.local/worlds`. The latter two appear as offline rides on the first route screen. Installed worlds take priority over bundled copies. Other local maps and credentials stay out of the archive.
 
-Archives go to `.local/VirtualBike-Desktop-*`. To cross-package the WebGL app from Linux, install bsdtar and run `npm run desktop:package -- darwin arm64` or `npm run desktop:package -- darwin x64`. The desktop check runs the current platform's packaged executable with a temporary profile and requires a graphical session. It simulates Bluetooth discovery. Real trainer control, AirPlay, live Strava authorization and Mac builds require separate device checks.
+Archives go to `.local/VirtualBike-Desktop-*`. To cross-package the WebGL app from Linux, install bsdtar and run `npm run desktop:package -- darwin arm64` or `npm run desktop:package -- darwin x64`. The desktop check runs the current platform's packaged executable with a temporary profile and requires a graphical session. It simulates Bluetooth discovery. On an Apple M5, run `VB_REQUIRE_RT=1 VB_TEST_RESOLUTIONS=1 npm run desktop:check` to check Metal ray tracing at all four resolutions, ride state and WebGL switching. Real trainer control, AirPlay and live Strava authorization require separate device checks.

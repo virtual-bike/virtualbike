@@ -1,4 +1,4 @@
-# VirtualBike for Linux · ThreeRT preview
+# VirtualBike for Linux and macOS · ThreeRT preview
 
 For trainer support, workouts, races and history, use [VirtualBike Desktop](../desktop/README.md). This guide covers the standalone renderer.
 
@@ -8,7 +8,7 @@ For trainer support, workouts, races and history, use [VirtualBike Desktop](../d
 
 Extract the archive and keep the directory intact. Run `./VirtualBike` from that directory or `.local/VirtualBike/VirtualBike` from the source checkout. The launcher opens a native 1280 × 720 window. Use `./VirtualBike --size 1920x1080` to change resolution or `./VirtualBike --mode raster` to skip ray tracing.
 
-The x86-64 build needs a compatible Linux runtime, Vulkan graphics driver, desktop display, system fonts and JavaScriptCoreGTK 6.0. Check shared libraries with `ldd ./threert-hybrid`. There is no browser, Node.js or local server to run. This is a dynamically linked preview. Only Linux x86-64 has been tested.
+The x86-64 build needs a compatible Linux runtime, Vulkan graphics driver, desktop display, system fonts and JavaScriptCoreGTK 6.0. Check shared libraries with `ldd ./threert-hybrid`. There is no browser, Node.js or local server to run. This is a dynamically linked preview. The macOS arm64 build uses system JavaScriptCore and Metal. The GPU checks cover both hybrid and raster rendering on Apple M5.
 
 | Keys | Action |
 | --- | --- |
@@ -28,7 +28,7 @@ The default internal render scale is 1. For slower GPUs try `./VirtualBike --ren
 
 ## Build from the source checkout
 
-Use Node 24, npm, Git, Rust 1.100.0 with Cargo, a native build toolchain, pkg-config, JavaScriptCoreGTK 6.0 development files, fonts and tar. The first build downloads dependencies.
+Use Node 24, npm, Git, Rust 1.100.0 with Cargo, a native build toolchain, fonts and tar. On macOS install Xcode Command Line Tools. Linux also needs pkg-config and JavaScriptCoreGTK 6.0 development files. The first build downloads dependencies.
 
 ```sh
 npm ci

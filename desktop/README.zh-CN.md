@@ -7,7 +7,7 @@ Linux 和 macOS 版用 Electron 运行与网页版相同的骑行界面、本地
 ## 使用安装包
 
 - **Linux** — 解压 tar.gz，在解压目录内运行 `./VirtualBike`。请保留完整目录。按 Alt 可以打开应用菜单。
-- **macOS** — Apple Silicon 选 arm64，Intel 选 x64。解压 ZIP 后将 VirtualBike.app 移到“应用程序”。交叉构建包没有 Developer ID 签名和公证，macOS 可能阻止启动。可在 Mac 上执行下方构建步骤，生成带本机临时签名的版本。
+- **macOS** — Apple Silicon 选 arm64，Intel 选 x64。解压 ZIP 后将 VirtualBike.app 移到“应用程序”。本机构建包采用临时签名，未经 Developer ID 签名和公证。macOS 可能阻止下载的应用启动，也可以在 Mac 上按下方步骤从源码构建。
 
 桌面端独立保存历史和设置，重启后仍可使用。可以导出、导入 FIT 文件，在浏览器和桌面端之间转移骑行活动。VirtualBike 菜单可打开数据和地图文件夹。[路线与 Strava 密钥](../docs/wiki/Routes.zh-CN.md)放在数据目录或用户主目录的 `.env.local` 中。Strava 授权会打开系统浏览器，授权期间请保持客户端运行。跨电脑比赛需要选择相同的共享 HTTPS 服务器。
 
@@ -40,4 +40,4 @@ npm run desktop:check
 
 打包时会读取 `.local/worlds` 下已有的 `lake-washington`、`lake-washington-loop` 和 `hurricane-ridge` 三张地图。后两张会直接出现在路线首页并标明离线可用。用户安装的同名地图优先。其他本地地图和密钥不会打包。
 
-压缩包输出到 `.local/VirtualBike-Desktop-*`。在 Linux 上交叉构建 Mac 的 WebGL 版时，需要安装 bsdtar，执行 `npm run desktop:package -- darwin arm64` 或 `npm run desktop:package -- darwin x64`。桌面测试需要图形环境，会使用临时数据目录和模拟蓝牙设备。真实骑行台控制、AirPlay、真实 Strava 授权和 Mac 启动需另做真机测试。
+压缩包输出到 `.local/VirtualBike-Desktop-*`。在 Linux 上交叉构建 Mac 的 WebGL 版时，需要安装 bsdtar，执行 `npm run desktop:package -- darwin arm64` 或 `npm run desktop:package -- darwin x64`。桌面测试需要图形环境，会使用临时数据目录和模拟蓝牙设备。在 Apple M5 上可用 `VB_REQUIRE_RT=1 VB_TEST_RESOLUTIONS=1 npm run desktop:check` 检查四档分辨率的 Metal 硬件光追、骑行状态和 WebGL 切换。真实骑行台、AirPlay 和 Strava 授权需单独验证。

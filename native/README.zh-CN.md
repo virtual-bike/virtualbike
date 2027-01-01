@@ -1,4 +1,4 @@
-# VirtualBike Linux 原生客户端 · ThreeRT 预览版
+# VirtualBike Linux 和 macOS 原生客户端 · ThreeRT 预览版
 
 如需骑行台、训练、联机与历史记录，请使用[桌面客户端](../desktop/README.zh-CN.md)。本页介绍独立渲染预览版。
 
@@ -8,7 +8,7 @@
 
 解压后保留整个目录，在里面运行 `./VirtualBike`。在源码仓库根目录也可直接运行 `.local/VirtualBike/VirtualBike`。默认窗口为 1280 × 720。用 `./VirtualBike --size 1920x1080` 调整分辨率，用 `./VirtualBike --mode raster` 直接进入光栅模式。
 
-运行需要兼容的 Linux 系统、Vulkan 显卡驱动、桌面显示环境、系统字体和 JavaScriptCoreGTK 6.0。可用 `ldd ./threert-hybrid` 检查动态库。无需打开浏览器、安装 Node.js 或启动本地服务。目前仅验证了 Linux x86-64。
+Linux 版需要兼容的系统、Vulkan 显卡驱动、桌面显示环境、系统字体和 JavaScriptCoreGTK 6.0。可用 `ldd ./threert-hybrid` 检查动态库。无需打开浏览器、安装 Node.js 或启动本地服务。macOS arm64 版使用系统 JavaScriptCore 和 Metal，已在 Apple M5 上验证混合光追和光栅模式。
 
 | 按键 | 功能 |
 | --- | --- |
@@ -28,7 +28,7 @@
 
 ## 从源码构建
 
-准备 Node 24、npm、Git、Rust 1.100.0 和 Cargo、本地编译工具链、pkg-config、JavaScriptCoreGTK 6.0 开发文件、字体以及 tar。首次构建需要联网下载依赖。
+准备 Node 24、npm、Git、Rust 1.100.0 和 Cargo、本地编译工具链、字体和 tar。macOS 可安装 Xcode Command Line Tools。Linux 还需要 pkg-config 和 JavaScriptCoreGTK 6.0 开发文件。首次构建需要联网下载依赖。
 
 ```sh
 npm ci

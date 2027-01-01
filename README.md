@@ -56,7 +56,7 @@ The [Linux and macOS desktop app](desktop/README.md) shares the web ride screen,
 
 The [iPhone and iPad preview](ios/README.md) includes a CoreBluetooth bridge and an optional ThreeRT Metal build.
 
-Try the [Linux native client with ThreeRT](native/README.md) for offline riding with hardware ray tracing and simulated power.
+Try the [Linux and macOS native client with ThreeRT](native/README.md) for offline riding with hardware ray tracing and simulated power.
 
 ## Guides
 

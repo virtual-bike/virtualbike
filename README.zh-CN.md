@@ -56,7 +56,7 @@ npm run dev
 
 [iPhone 和 iPad 预览版](ios/README.zh-CN.md)支持 CoreBluetooth 桥接和可选的 ThreeRT Metal 构建。
 
-也可以试用 [ThreeRT Linux 原生客户端](native/README.zh-CN.md)，体验硬件光追和模拟功率离线骑行。
+也可以试用 [ThreeRT Linux 和 macOS 原生客户端](native/README.zh-CN.md)，体验硬件光追和模拟功率离线骑行。
 
 ## 使用指南
 

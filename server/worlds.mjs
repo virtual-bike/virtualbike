@@ -6,7 +6,9 @@ import { pipeline } from 'node:stream/promises'
 
 const validId = /^[a-zA-Z0-9_-]{1,96}$/
 async function fileIn(root, id, file) {
-  const base = resolve(root, id)
+  // macOS aliases /var to /private/var. Canonicalize only the library root
+  // so an individual world cannot redirect the containment check.
+  const base = resolve(await realpath(root), id)
   const target = await realpath(resolve(base, file))
   if (!target.startsWith(base + sep)) throw Error('Invalid local world path')
   return target
